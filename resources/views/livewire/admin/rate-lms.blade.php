@@ -148,9 +148,9 @@
                     <div class="px-6 py-6 space-y-5">
 
                         {{-- Rating Display --}}
-                        <div>
+                        <div class="text-center">
                             <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">Your Rating</p>
-                            <div class="flex items-center gap-1">
+                            <div class="flex items-center justify-center gap-1">
                                 @for ($i = 1; $i <= 5; $i++)
                                     <svg class="w-7 h-7 {{ $i <= $rating ? 'text-amber-400 fill-amber-400' : 'text-gray-200 fill-gray-100' }}"
                                         stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
@@ -170,12 +170,15 @@
                             </div>
                         </div>
 
-                        {{-- Feedback Display --}}
+                        {{-- Feedback Display, in the superlms.in website's colours and
+                             fonts: its teal, and its reviews' ink and Geist (site.css) --}}
                         @if ($feedback)
                             <div class="border-t border-gray-100 pt-5">
-                                <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">Your Comments</p>
-                                <div class="bg-gray-50 border-l-2 border-blue-500 rounded-r-md px-4 py-3">
-                                    <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-line">{{ $feedback }}</p>
+                                <p class="text-xs uppercase tracking-wider mb-2"
+                                    style="font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-weight: 700; color: #0f766e">Your Comments</p>
+                                <div class="border-l-2 rounded-r-md px-4 py-3" style="background-color: #effaf7; border-color: #0d9488">
+                                    <p class="whitespace-pre-line"
+                                        style="font-family: 'Geist', 'Segoe UI', system-ui, sans-serif; font-size: 15.5px; line-height: 1.6; color: #0c2620">"{{ $feedback }}"</p>
                                 </div>
                             </div>
                         @endif
