@@ -547,14 +547,18 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto px-6 py-6 space-y-5">
-                    {{-- Sent from the website: its photo and signature, and every answer of the form. --}}
-                    @php $pics = array_values(array_filter($viewEnquiryData['documents'] ?? [], fn ($d) => !empty($d['image']))); @endphp
+                    {{-- Sent from the website: its photo, signature and marksheet, and every answer of the form. --}}
+                    @php $pics = array_values(array_filter($viewEnquiryData['documents'] ?? [], fn ($d) => !empty($d['image']) || !empty($d['pdf']))); @endphp
                     @if (!empty($viewEnquiryData['from_website']) && $pics)
                         <div class="flex items-end gap-4 flex-wrap">
                             @foreach ($pics as $pic)
-                                <a href="{{ $pic['image'] }}" target="_blank" rel="noopener" class="block text-center" title="Open {{ $pic['name'] }}">
-                                    <img src="{{ $pic['image'] }}" alt="{{ $pic['name'] }}"
-                                        class="{{ $pic['name'] === 'Signature' ? 'h-16 w-40 object-contain bg-white' : 'h-24 w-20 object-cover' }} rounded-md border border-gray-200">
+                                <a href="{{ $pic['image'] ?: $pic['pdf'] }}" target="_blank" rel="noopener" class="block text-center" title="Open {{ $pic['name'] }}">
+                                    @if ($pic['image'])
+                                        <img src="{{ $pic['image'] }}" alt="{{ $pic['name'] }}"
+                                            class="{{ $pic['name'] === 'Signature' ? 'h-16 w-40 object-contain bg-white' : 'h-24 w-20 object-cover' }} rounded-md border border-gray-200">
+                                    @else
+                                        <span class="h-24 w-20 mx-auto flex items-center justify-center rounded-md border border-gray-200 bg-gray-50 text-xs font-semibold text-red-600">PDF</span>
+                                    @endif
                                     <span class="block mt-1 text-[11px] text-gray-500">{{ $pic['name'] }}</span>
                                 </a>
                             @endforeach

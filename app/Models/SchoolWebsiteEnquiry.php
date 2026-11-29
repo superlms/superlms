@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AdmissionFile;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -47,9 +48,10 @@ class SchoolWebsiteEnquiry extends Model
     }
 
     /**
-     * The pictures sent with it — the Online Admission form's student photo
-     * and signature — as [label => url]. They are kept in data as
-     * {label, file: the S3 path}.
+     * The files sent with it — the Online Admission form's student photo and
+     * signature, and a Class 11 student's Class 10 marksheet (a picture or a
+     * PDF) — as [label => url]. They are kept in data as {label, file: the
+     * S3 path}.
      */
     public function files(): array
     {
@@ -58,7 +60,7 @@ class SchoolWebsiteEnquiry extends Model
             $label = trim((string) ($f['label'] ?? ''));
             $path  = trim((string) ($f['file'] ?? ''));
             if ($label !== '' && $path !== '') {
-                $out[$label] = str_starts_with($path, 'http') ? $path : \Illuminate\Support\Facades\Storage::disk('s3')->url($path);
+                $out[$label] = AdmissionFile::url($path);
             }
         }
 

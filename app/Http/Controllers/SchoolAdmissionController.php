@@ -4,29 +4,52 @@ namespace App\Http\Controllers;
 
 use App\Helpers\Constants;
 use App\Models\Admin\AdmissionEnquiry;
-use App\Models\Admin\Transportation;
 use App\Models\SchoolWebsiteEnquiry;
-use App\Models\Student\Section;
 use App\Models\Student\Standard;
+use App\Support\AdmissionFile;
+use App\Support\BoardClasses;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
  * POST /api/website/school-admission — a school website's Online Admission
- * form (user's ask of 2026-11-25): every field of the admin's Add Student
- * form, a student photo and a signature of 15 KB to 25 KB each. One sending
- * lands in both of the admin's inboxes: Admissions (a pending admission, the
- * photo and signature as its documents, the form's answers as its details)
- * and Enquiries → Website Enquiries (an Online Admission enquiry).
+ * form (user's ask of 2026-11-25): the fields of the admin's Add Student
+ * form but its section, date of admission and transport, which are the
+ * school's to fill in (user's ask of 2026-11-29), a student photo and a
+ * signature of 15 KB to 25 KB each. A student asking for Class 11 must also
+ * give their Class 10 board, their marks out of the total, and the Class 10
+ * marksheet (a picture or a PDF, kept privately — App\Support\AdmissionFile).
+ * One sending lands in both of the admin's inboxes: Admissions (a pending
+ * admission, the photo, signature and marksheet as its documents, the form's
+ * answers as its details) and Enquiries → Website Enquiries (an Online
+ * Admission enquiry).
  */
 class SchoolAdmissionController extends Controller
 {
     /** The photo's and the signature's size, in KB (1 KB = 1024 bytes). */
     public const MIN_KB = 15;
     public const MAX_KB = 25;
+
+    /** The class that asks for the Class 10 details. */
+    public const TENTH_FOR = 11;
+
+    /** The Class 10 boards to pick from; OTHER_BOARD is typed in. */
+    public const BOARDS = ['CBSE', 'ICSE', 'UP Board', 'Bihar Board', 'Chhattisgarh Board', 'Haryana Board', 'Himachal Pradesh Board',
+        'Jharkhand Board', 'Madhya Pradesh Board', 'Punjab Board', 'Rajasthan Board', 'Uttarakhand Board', 'NIOS', self::OTHER_BOARD];
+    public const OTHER_BOARD = 'Other';
+
+    /** The marksheet's largest size, in MB. */
+    public const MARKSHEET_MB = 5;
+
+    /** Whether a class of this name asks for the Class 10 details ("Class 11", "XI Science", "11th"…). */
+    public static function asksTenth(?string $className): bool
+    {
+        return BoardClasses::level($className) === self::TENTH_FOR;
+    }
 
     public const THANKS = 'Thank you! Your admission form has been sent to the school. The school office will get in touch with you soon.';
 
@@ -43,9 +66,7 @@ class SchoolAdmissionController extends Controller
             'gender'              => 'required|in:' . implode(',', Constants::GENDER),
             'standard_id'         => 'nullable|integer',
             'class_name'          => 'required_without:standard_id|nullable|string|max:60',
-            'section_id'          => 'nullable|integer',
             'dob'                 => 'required|date|before:today',
-            'date_of_admission'   => 'nullable|date',
             'religion'            => 'nullable|string|max:20',
             'aadhar_no'           => 'nullable|digits:12',
             'father_name'         => 'required|string|max:50',
@@ -55,8 +76,6 @@ class SchoolAdmissionController extends Controller
             'state'               => 'nullable|string|max:60',
             'city'                => 'nullable|string|max:80',
             'pincode'             => 'nullable|digits:6',
-            'transport'           => 'required|in:0,1',
-            'route_id'            => 'nullable|integer',
             'local_address'       => 'nullable|string|max:250',
             'permanent_address'   => 'nullable|string|max:250',
             'photo'               => $image,
@@ -95,7 +114,7 @@ class SchoolAdmissionController extends Controller
 
         $orgId = (int) $v['organization_id'];
 
-        // The class, its section and the route must be the school's own.
+        // The class must be the school's own.
         $standard = null;
         if (! empty($v['standard_id'])) {
             $standard = Standard::where('organization_id', $orgId)->where('is_active', true)->find((int) $v['standard_id']);
@@ -103,37 +122,21 @@ class SchoolAdmissionController extends Controller
                 throw ValidationException::withMessages(['standard_id' => 'Please select a class.']);
             }
         }
-        $section = null;
-        if ($standard) {
-            $sections = Section::where('standard_id', $standard->id)->where('is_active', true)->get(['id', 'name']);
-            if ($sections->isNotEmpty()) {
-                $section = $sections->firstWhere('id', (int) ($v['section_id'] ?? 0));
-                if (! $section) {
-                    throw ValidationException::withMessages(['section_id' => 'Please select a section.']);
-                }
-            }
-        }
-        $route = null;
-        if ((string) $v['transport'] === '1') {
-            $route = Transportation::where('organization_id', $orgId)->where('is_active', true)->find((int) ($v['route_id'] ?? 0));
-            if (! $route) {
-                throw ValidationException::withMessages(['route_id' => 'Please select a transport route.']);
-            }
-        }
 
         $className = $standard ? trim((string) $standard->name) : trim((string) $v['class_name']);
+        $tenth     = self::asksTenth($className) ? $this->tenth($request) : null;
         $date      = fn ($d) => $d ? Carbon::parse($d)->format('d M Y') : '';
 
-        // Every answer, labelled and in the order of the admin's Add Student form.
+        // Every answer, labelled and in the form's order.
         $answers = [
             'Full Name'           => $v['name'],
             'Email'               => $v['email'] ?? '',
             'Mobile'              => $v['mobile'],
             'Gender'              => ucfirst($v['gender']),
             'Class'               => $className,
-            'Section'             => $section ? $section->name : '',
             'Date of Birth'       => $date($v['dob']),
-            'Date of Admission'   => $date($v['date_of_admission'] ?? null),
+            'Class 10 Board'      => $tenth['board'] ?? '',
+            'Class 10 Marks'      => $tenth['marks'] ?? '',
             'Religion'            => $v['religion'] ?? '',
             'Aadhar Number'       => $v['aadhar_no'] ?? '',
             "Father's Name"       => $v['father_name'],
@@ -143,8 +146,6 @@ class SchoolAdmissionController extends Controller
             'State'               => $v['state'] ?? '',
             'City'                => $v['city'] ?? '',
             'Pincode'             => $v['pincode'] ?? '',
-            'Transport Required'  => $route ? 'Yes' : 'No',
-            'Route'               => $route ? $route->route_name . ' — ₹' . number_format((float) $route->monthly_fee, 0) . '/mo' : '',
             'Local Address'       => $v['local_address'] ?? '',
             'Permanent Address'   => $v['permanent_address'] ?? '',
         ];
@@ -156,11 +157,23 @@ class SchoolAdmissionController extends Controller
             }
         }
 
-        $dir   = 'admin/admissions/website/' . $orgId;
-        $files = [
-            ['label' => 'Student Photo', 'file' => $request->file('photo')->store($dir, 's3'), 'original_name' => $request->file('photo')->getClientOriginalName()],
-            ['label' => 'Signature',     'file' => $request->file('signature')->store($dir, 's3'), 'original_name' => $request->file('signature')->getClientOriginalName()],
-        ];
+        $dir    = 'admin/admissions/website/' . $orgId;
+        $sent   = [['Student Photo', 'photo', $dir], ['Signature', 'signature', $dir]];
+        if ($tenth) {
+            $sent[] = ['Class 10 Marksheet', 'marksheet', AdmissionFile::MARKSHEETS . '/' . $orgId];
+        }
+        $files = [];
+        foreach ($sent as [$label, $field, $folder]) {
+            $file = $request->file($field);
+            $path = $file->store($folder, 's3');
+            if (! $path) {
+                // Nothing is saved without its files: they are asked to send it again.
+                Storage::disk('s3')->delete(array_column($files, 'file'));
+
+                return response()->json(['success' => false, 'message' => 'Your files could not be uploaded. Please try again.'], 503);
+            }
+            $files[] = ['label' => $label, 'file' => $path, 'original_name' => $file->getClientOriginalName()];
+        }
 
         $message = implode("\n", array_map(
             fn ($r) => $r['label'] . ': ' . $r['value'],
@@ -196,5 +209,46 @@ class SchoolAdmissionController extends Controller
         });
 
         return response()->json(['success' => true, 'message' => self::THANKS]);
+    }
+
+    /**
+     * A Class 11 student's Class 10 details, all of them required: the board
+     * (typed in for Other), the marks out of the total, and the marksheet.
+     *
+     * @return array{board: string, marks: string}
+     */
+    private function tenth(Request $request): array
+    {
+        $mb = self::MARKSHEET_MB;
+
+        $v = $request->validate([
+            'tenth_board'       => 'required|in:' . implode(',', self::BOARDS),
+            'tenth_board_other' => 'required_if:tenth_board,' . self::OTHER_BOARD . '|nullable|string|max:80',
+            'tenth_obtained'    => 'required|numeric|decimal:0,2|gt:0|max:9999',
+            'tenth_total'       => 'required|numeric|decimal:0,2|gt:0|max:9999|gte:tenth_obtained',
+            'marksheet'         => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:' . ($mb * 1024)],
+        ], [
+            'tenth_board.required'          => 'Please select the Class 10 board.',
+            'tenth_board.in'                => 'Please select the Class 10 board.',
+            'tenth_board_other.required_if' => 'Please enter the name of the Class 10 board.',
+            'tenth_board_other.max'         => "The board's name may not be longer than 80 characters.",
+            'tenth_obtained.required'       => 'Please enter the marks obtained in Class 10.',
+            'tenth_obtained.*'              => 'Please enter the marks obtained in Class 10 correctly.',
+            'tenth_total.required'          => 'Please enter the total marks of Class 10.',
+            'tenth_total.gte'               => 'Class 10 marks obtained may not be more than the total marks.',
+            'tenth_total.*'                 => 'Please enter the total marks of Class 10 correctly.',
+            'marksheet.required'            => 'Please add the Class 10 marksheet.',
+            'marksheet.mimes'               => 'The Class 10 marksheet must be a JPG, PNG, WebP or PDF file.',
+            'marksheet.max'                 => "The Class 10 marksheet must be {$mb} MB or smaller.",
+            'marksheet.uploaded'            => "The Class 10 marksheet must be {$mb} MB or smaller.",
+        ]);
+
+        $got   = (float) $v['tenth_obtained'];
+        $total = (float) $v['tenth_total'];
+
+        return [
+            'board' => $v['tenth_board'] === self::OTHER_BOARD ? trim((string) $v['tenth_board_other']) : $v['tenth_board'],
+            'marks' => $got . ' out of ' . $total . ' (' . round($got / $total * 100, 2) . '%)',
+        ];
     }
 }

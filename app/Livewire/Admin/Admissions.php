@@ -6,6 +6,7 @@ use App\Models\Admin\AdmissionEnquiry;
 use App\Models\Admin\AdmissionExamPaper;
 use App\Models\Organization;
 use App\Models\Student\Standard;
+use App\Support\AdmissionFile;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -298,10 +299,10 @@ class Admissions extends Component
                 'index'    => $i,
                 'name'     => $d['name'] ?? ($d['original_name'] ?? 'Document'),
                 'has_file' => !empty($d['path']),
-                // A picture (the website form's photo and signature) is shown, not only downloaded.
-                'image'    => !empty($d['path']) && preg_match('/\.(jpe?g|png|webp)$/i', (string) $d['path'])
-                    ? Storage::disk('s3')->url($d['path'])
-                    : null,
+                // A picture (the website form's photo, signature and marksheet) is shown, not only downloaded.
+                'image'    => !empty($d['path']) && AdmissionFile::isImage($d['path']) ? AdmissionFile::url($d['path']) : null,
+                // A marksheet sent as a PDF opens in a tab.
+                'pdf'      => !empty($d['path']) && AdmissionFile::isPdf($d['path']) ? AdmissionFile::url($d['path']) : null,
             ])->all(),
             // Sent from the school website's Online Admission form: every answer of it.
             'from_website'   => $enquiry->fromWebsite(),

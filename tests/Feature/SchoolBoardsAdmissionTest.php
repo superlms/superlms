@@ -34,7 +34,9 @@ use Tests\TestCase;
  *  - the admin's More → Boards lists the Class 9–12 students only;
  *  - the website's Online Admission form has the admin's Add Student fields,
  *    a student photo and a signature of 15–25 KB, and lands in both
- *    Admissions and Website Enquiries.
+ *    Admissions and Website Enquiries;
+ *  - (2026-11-29) it asks for no section, date of admission or transport, and
+ *    for Class 11 it must have the Class 10 board, marks and marksheet.
  */
 class SchoolBoardsAdmissionTest extends TestCase
 {
@@ -335,14 +337,20 @@ class SchoolBoardsAdmissionTest extends TestCase
     {
         DB::table('transportations')->insert(['id' => 5, 'organization_id' => 1, 'route_name' => 'Route 1 — Civil Lines', 'monthly_fee' => 800]);
 
+        // No Class 11, no Class 10 details.
+        $html = app(SchoolSiteController::class)->render($this->site(), 'admission')->getContent();
+        $this->assertStringNotContainsString('Class 10 Details', $html);
+        $this->classEleven();
+
         foreach (['classic', 'mint'] as $tpl) {
             SchoolWebsite::where('organization_id', 1)->update(['template' => $tpl]);
             $html = app(SchoolSiteController::class)->render($this->site(), 'admission')->getContent();
             $text = html_entity_decode(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<(style|script)\b.*?</\1>#s', '', $html))));
             $at = -1;
-            foreach (['Student Profile Photo', 'Full Name', 'Email', 'Mobile', 'Gender', 'Class', 'Section', 'Date of Birth', 'Date of Admission', 'Religion',
+            foreach (['Student Profile Photo', 'Full Name', 'Email', 'Mobile', 'Gender', 'Class', 'Date of Birth', 'Class 10 Details',
+                         'Class 10 Board', 'CBSE', 'UP Board', 'Other', 'Board Name', 'Class 10 Marks', 'out of', 'Class 10 Marksheet', 'up to 5 MB', 'Religion',
                          'Aadhar Number', "Father's Name", "Mother's Name", 'Apaar ID', 'Registration Number', 'State', 'City', 'Pincode',
-                         'Transport Required?', 'Select Route', 'Local Address', 'Permanent Address', 'Signature', 'Submit'] as $label) {
+                         'Local Address', 'Permanent Address', 'Signature', 'Submit'] as $label) {
                 $pos = strpos($text, $label, $at + 1);
                 $this->assertNotFalse($pos, "{$tpl}: {$label}");
                 $this->assertGreaterThan($at, $pos, "{$tpl}: {$label} in the Add Student order");
@@ -350,20 +358,32 @@ class SchoolBoardsAdmissionTest extends TestCase
             }
             $this->assertStringContainsString('15 KB to 25 KB', $text);
             $this->assertStringContainsString('<option value="10">Class 10</option>', $html);
+            $this->assertStringContainsString('<option value="111" data-tenth>Class XI Science</option>', $html);
+            $this->assertSame(1, preg_match_all('#<option [^>]*data-tenth#', $html));
+            foreach (['section_id', 'date_of_admission', 'transport', 'route_id'] as $gone) {
+                $this->assertStringNotContainsString('name="' . $gone . '"', $html, "{$tpl}: {$gone}");
+            }
+            $this->assertStringNotContainsString('Route 1 — Civil Lines — ₹800/mo', $html);
             $this->assertStringContainsString('<option value="Uttar Pradesh">Uttar Pradesh</option>', $html);
-            $this->assertStringContainsString('Route 1 — Civil Lines — ₹800/mo', $html);
             $this->assertStringContainsString('data-af-form data-org="1"', $html);
             $this->assertStringNotContainsString('<form class="sform"', $html);   // not the JSON enquiry form
         }
+    }
+
+    /** School 1's Class XI Science (id 111), which asks for the Class 10 details. */
+    private function classEleven(): void
+    {
+        DB::table('standards')->insert(array_merge((array) DB::table('standards')->where('id', 10)->first(),
+            ['id' => 111, 'name' => 'Class XI Science']));
     }
 
     private function admission(array $over = [], array $files = []): \Illuminate\Testing\TestResponse
     {
         return $this->post('/api/website/school-admission', array_merge([
             'organization_id' => 1, 'name' => 'Kavya Sharma', 'email' => 'parent@example.com', 'mobile' => '9812345678', 'gender' => 'female',
-            'standard_id' => 10, 'section_id' => 32, 'dob' => '2011-08-15', 'religion' => 'Hindu', 'aadhar_no' => '111122223333',
+            'standard_id' => 10, 'dob' => '2011-08-15', 'religion' => 'Hindu', 'aadhar_no' => '111122223333',
             'father_name' => 'Rajesh Sharma', 'mother_name' => 'Meena Sharma', 'appar_id' => 'AP-1', 'state' => 'Uttar Pradesh', 'city' => 'Meerut',
-            'pincode' => '250001', 'transport' => '1', 'route_id' => 5, 'local_address' => '7 Abu Lane', 'permanent_address' => '',
+            'pincode' => '250001', 'local_address' => '7 Abu Lane', 'permanent_address' => '',
             'photo'     => $files['photo'] ?? UploadedFile::fake()->image('kavya.jpg', 300, 400)->size(20),
             'signature' => $files['signature'] ?? UploadedFile::fake()->image('sign.png', 400, 120)->size(16),
         ], $over), ['Accept' => 'application/json']);
@@ -371,30 +391,31 @@ class SchoolBoardsAdmissionTest extends TestCase
 
     public function test_an_admission_lands_in_admissions_and_website_enquiries_with_its_photo_and_signature(): void
     {
-        DB::table('transportations')->insert(['id' => 5, 'organization_id' => 1, 'route_name' => 'Route 1', 'monthly_fee' => 800]);
-
         // The photo and signature must each be 15 KB to 25 KB.
         $this->admission([], ['photo' => UploadedFile::fake()->image('small.jpg')->size(10)])
             ->assertStatus(422)->assertJsonValidationErrors(['photo' => 'The student photo must be 15 KB to 25 KB.']);
         $this->admission([], ['signature' => UploadedFile::fake()->image('big.png')->size(30)])
             ->assertStatus(422)->assertJsonValidationErrors(['signature' => 'The signature must be 15 KB to 25 KB.']);
         $this->admission(['signature' => null])->assertStatus(422)->assertJsonValidationErrors('signature');
-        // A class with sections needs one; another school's class or route is turned away.
-        $this->admission(['section_id' => null])->assertStatus(422)->assertJsonValidationErrors('section_id');
+        // Another school's class is turned away.
         $this->admission(['standard_id' => 20])->assertStatus(422)->assertJsonValidationErrors('standard_id');
-        $this->admission(['route_id' => 99])->assertStatus(422)->assertJsonValidationErrors('route_id');
         $this->assertSame(0, AdmissionEnquiry::count() + SchoolWebsiteEnquiry::count());
 
-        $this->admission()->assertOk()->assertJson(['success' => true]);
+        // Class 10 has sections and needs none; a page opened before they went
+        // still sends the fields no longer asked, and they are left out — as
+        // are Class 10 details for a class that does not ask for them.
+        $this->admission(['section_id' => 32, 'date_of_admission' => '2026-04-01', 'transport' => '1', 'route_id' => 99,
+            'tenth_board' => 'CBSE', 'tenth_obtained' => '9', 'tenth_total' => '1',
+            'marksheet' => UploadedFile::fake()->create('virus.exe', 10)])->assertOk()->assertJson(['success' => true]);
 
         // Website Enquiries: an Online Admission with every answer, the photo and the signature.
         $web = SchoolWebsiteEnquiry::sole();
         $this->assertSame(['admission', 'Kavya Sharma', '9812345678', 'Online Admission — Class 10'], [$web->type, $web->name, $web->phone, $web->subject]);
         $fields = $web->fields();
         $this->assertSame(['Full Name' => 'Kavya Sharma', 'Email' => 'parent@example.com', 'Mobile' => '9812345678', 'Gender' => 'Female',
-            'Class' => 'Class 10', 'Section' => 'B', 'Date of Birth' => '15 Aug 2011', 'Religion' => 'Hindu', 'Aadhar Number' => '111122223333',
+            'Class' => 'Class 10', 'Date of Birth' => '15 Aug 2011', 'Religion' => 'Hindu', 'Aadhar Number' => '111122223333',
             "Father's Name" => 'Rajesh Sharma', "Mother's Name" => 'Meena Sharma', 'Apaar ID' => 'AP-1', 'State' => 'Uttar Pradesh', 'City' => 'Meerut',
-            'Pincode' => '250001', 'Transport Required' => 'Yes', 'Route' => 'Route 1 — ₹800/mo', 'Local Address' => '7 Abu Lane'], $fields);
+            'Pincode' => '250001', 'Local Address' => '7 Abu Lane'], $fields);
         $this->assertSame(['Student Photo', 'Signature'], array_keys($web->files()));
 
         // Admissions: a pending admission from the website, the father as guardian, the pictures as its documents.
@@ -412,12 +433,74 @@ class SchoolBoardsAdmissionTest extends TestCase
         $list = Livewire::test(Admissions::class);
         $this->assertStringContainsString('Website</span>', $list->html());
         $view = $list->call('viewEnquiry', $adm->id)->html();
-        foreach (['From your website', 'Admission Form', 'Aadhar Number', '111122223333', 'Route 1 — ₹800/mo', 'alt="Student Photo"', 'alt="Signature"'] as $see) {
+        foreach (['From your website', 'Admission Form', 'Aadhar Number', '111122223333', 'alt="Student Photo"', 'alt="Signature"'] as $see) {
             $this->assertStringContainsString($see, html_entity_decode($view), $see);
         }
         Livewire::test(Enqueries::class)->call('showTab', 'website')->call('viewEnquiry', $web->id)
             ->assertSee(['Online Admission Enquiry', "Father's Name", 'Rajesh Sharma'])
             ->assertSeeHtml(['alt="Student Photo"', 'alt="Signature"']);
+    }
+
+    public function test_class_11_must_have_its_class_10_board_marks_and_marksheet(): void
+    {
+        $this->classEleven();
+        $sheet = fn () => UploadedFile::fake()->create('marksheet.pdf', 900, 'application/pdf');
+        $send  = fn (array $over = []) => $this->admission(array_merge(['standard_id' => 111, 'tenth_board' => 'CBSE',
+            'tenth_obtained' => '452', 'tenth_total' => '500', 'marksheet' => $sheet()], $over));
+
+        // Every one of them is required.
+        $this->admission(['standard_id' => 111])->assertStatus(422)->assertJsonValidationErrors([
+            'tenth_board'    => 'Please select the Class 10 board.',
+            'tenth_obtained' => 'Please enter the marks obtained in Class 10.',
+            'tenth_total'    => 'Please enter the total marks of Class 10.',
+            'marksheet'      => 'Please add the Class 10 marksheet.',
+        ]);
+        $send(['tenth_board' => 'Hogwarts'])->assertStatus(422)->assertJsonValidationErrors('tenth_board');
+        $send(['tenth_board' => 'Other'])->assertStatus(422)
+            ->assertJsonValidationErrors(['tenth_board_other' => 'Please enter the name of the Class 10 board.']);
+        $send(['tenth_obtained' => '501'])->assertStatus(422)
+            ->assertJsonValidationErrors(['tenth_total' => 'Class 10 marks obtained may not be more than the total marks.']);
+        $send(['tenth_obtained' => 'many'])->assertStatus(422)
+            ->assertJsonValidationErrors(['tenth_obtained' => 'Please enter the marks obtained in Class 10 correctly.']);
+        $send(['tenth_total' => '0'])->assertStatus(422)->assertJsonValidationErrors('tenth_total');
+        $send(['marksheet' => UploadedFile::fake()->create('marks.docx', 100)])->assertStatus(422)
+            ->assertJsonValidationErrors(['marksheet' => 'The Class 10 marksheet must be a JPG, PNG, WebP or PDF file.']);
+        $send(['marksheet' => UploadedFile::fake()->create('marks.pdf', 5121, 'application/pdf')])->assertStatus(422)
+            ->assertJsonValidationErrors(['marksheet' => 'The Class 10 marksheet must be 5 MB or smaller.']);
+        $this->assertSame(0, AdmissionEnquiry::count() + SchoolWebsiteEnquiry::count());
+
+        // A PDF marksheet: in both inboxes, in the private folder, opened on a link.
+        $send()->assertOk()->assertJson(['success' => true]);
+        $web = SchoolWebsiteEnquiry::sole();
+        $adm = AdmissionEnquiry::sole();
+        $this->assertSame('Online Admission — Class XI Science', $web->subject);
+        $this->assertSame(['CBSE', '452 out of 500 (90.4%)'], [$web->fields()['Class 10 Board'], $web->fields()['Class 10 Marks']]);
+        $this->assertSame($web->fields(), $adm->detailRows());
+        $this->assertSame(['Student Photo', 'Signature', 'Class 10 Marksheet'], array_keys($web->files()));
+        $this->assertSame(['Student Photo', 'Signature', 'Class 10 Marksheet'], array_column($adm->documents, 'name'));
+        $path = $adm->documents[2]['path'];
+        $this->assertStringStartsWith('boards/marksheets/1/', $path);
+        $this->assertStringEndsWith('.pdf', $path);
+        Storage::disk('s3')->assertExists($path);
+
+        $view = html_entity_decode(Livewire::test(Admissions::class)->call('viewEnquiry', $adm->id)->html());
+        foreach (['Class 10 Board', 'CBSE', 'Class 10 Marks', '452 out of 500 (90.4%)', 'title="Open Class 10 Marksheet"', '>PDF</span>'] as $see) {
+            $this->assertStringContainsString($see, $view, $see);
+        }
+        $this->assertStringNotContainsString('alt="Class 10 Marksheet"', $view);
+        Livewire::test(Enqueries::class)->call('showTab', 'website')->call('viewEnquiry', $web->id)
+            ->assertSee(['Class 10 Marks', '452 out of 500 (90.4%)', 'Open PDF'])
+            ->assertDontSeeHtml('alt="Class 10 Marksheet"');
+
+        // A picture of it, another board and marks with a point in them.
+        $send(['tenth_board' => 'Other', 'tenth_board_other' => ' Kerala Board ', 'tenth_obtained' => '9.5', 'tenth_total' => '10',
+            'marksheet' => UploadedFile::fake()->image('marks.jpg', 900, 1200)])->assertOk();
+        $web = SchoolWebsiteEnquiry::latest('id')->first();
+        $this->assertSame(['Kerala Board', '9.5 out of 10 (95%)'], [$web->fields()['Class 10 Board'], $web->fields()['Class 10 Marks']]);
+        Livewire::test(Enqueries::class)->call('showTab', 'website')->call('viewEnquiry', $web->id)
+            ->assertSeeHtml('alt="Class 10 Marksheet"');
+        $this->assertStringContainsString('alt="Class 10 Marksheet"',
+            Livewire::test(Admissions::class)->call('viewEnquiry', AdmissionEnquiry::latest('id')->first()->id)->html());
     }
 
     public function test_more_boards_lists_the_class_9_to_12_students_only(): void

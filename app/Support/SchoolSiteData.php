@@ -90,40 +90,15 @@ class SchoolSiteData
     }
 
     /**
-     * The Online Admission form's Class and Section lists, as the admin's Add
-     * Student form has them: the active classes in order with their ids and
-     * their active sections — [{id, name, sections: [{id, name}]}].
+     * The Online Admission form's Class list, as the admin's Add Student form
+     * has it: the active classes in order with their ids — [{id, name}].
      */
     public function admissionClasses(): array
     {
-        return $this->memo['admissionClasses'] ??= $this->read(function () {
-            $standards = Standard::where('organization_id', $this->orgId)
-                ->where('is_active', true)->inClassOrder()->get(['id', 'name']);
-            $sections = Section::where('organization_id', $this->orgId)
-                ->whereIn('standard_id', $standards->pluck('id'))->where('is_active', true)
-                ->orderBy('name')->orderBy('id')->get(['id', 'standard_id', 'name'])
-                ->groupBy('standard_id');
-
-            return $standards
-                ->filter(fn ($s) => trim((string) $s->name) !== '')
-                ->map(fn ($s) => [
-                    'id'       => (int) $s->id,
-                    'name'     => trim((string) $s->name),
-                    'sections' => collect($sections->get($s->id) ?? [])
-                        ->map(fn ($x) => ['id' => (int) $x->id, 'name' => trim((string) $x->name)])
-                        ->values()->all(),
-                ])->values()->all();
-        });
-    }
-
-    /** The active transport routes the form's Select Route lists: [{id, name, monthly}]. */
-    public function admissionRoutes(): array
-    {
-        return $this->memo['admissionRoutes'] ??= $this->read(fn () => Transportation::where('organization_id', $this->orgId)
-            ->where('is_active', true)->orderBy('route_name')->orderBy('id')
-            ->get(['id', 'route_name', 'monthly_fee'])
-            ->filter(fn ($r) => trim((string) $r->route_name) !== '')
-            ->map(fn ($r) => ['id' => (int) $r->id, 'name' => trim((string) $r->route_name), 'monthly' => (float) $r->monthly_fee])
+        return $this->memo['admissionClasses'] ??= $this->read(fn () => Standard::where('organization_id', $this->orgId)
+            ->where('is_active', true)->inClassOrder()->get(['id', 'name'])
+            ->filter(fn ($s) => trim((string) $s->name) !== '')
+            ->map(fn ($s) => ['id' => (int) $s->id, 'name' => trim((string) $s->name)])
             ->values()->all());
     }
 

@@ -2,7 +2,8 @@
     Online Admission → Admission: the online admission form alone (user's ask
     of 2026-10-20) — the classes, fees and rules have pages of their own. Its
     fields are the admin's Add Student form's, with the student's photo and
-    signature (shared.admission-form, user's ask of 2026-11-25); it arrives in
+    signature, and the Class 10 details for Class 11 (shared.admission-form,
+    user's asks of 2026-11-25 and 2026-11-29); it arrives in
     the admin's Admissions and Enquiries → Website Enquiries both.
 --}}
 @extends('school-site.classic.layout', ['title' => 'Online Admission'])

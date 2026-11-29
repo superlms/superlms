@@ -1,12 +1,17 @@
 {{--
     The Online Admission form on every template (user's ask of 2026-11-25):
     the fields of the admin's Add Student form, in its order and with its
-    marks — Full Name, Email, Mobile, Gender, Class, Section, Date of Birth,
-    Date of Admission, Religion, Aadhar Number, Father's and Mother's Name,
-    Apaar ID, Registration Number, State, City, Pincode, Transport (and its
-    route), Local and Permanent Address — with the student's photo and a
-    signature of 15 KB to 25 KB each. A bigger picture is made smaller in the
-    browser until it is in that range; a smaller one is turned down.
+    marks — Full Name, Email, Mobile, Gender, Class, Date of Birth, Religion,
+    Aadhar Number, Father's and Mother's Name, Apaar ID, Registration Number,
+    State, City, Pincode, Local and Permanent Address — with the student's
+    photo and a signature of 15 KB to 25 KB each. A bigger picture is made
+    smaller in the browser until it is in that range; a smaller one is turned
+    down. Section, date of admission and transport are not asked (user's ask
+    of 2026-11-29).
+
+    Class 11 also asks for the Class 10 details, all required: the board (a
+    name is typed in for Other), the marks out of the total, and the
+    marksheet — a picture (made smaller when it is over the limit) or a PDF.
 
     Posted (multipart) to SchoolAdmissionController, which puts it in the
     admin's Admissions and Website Enquiries both. Not a .sform form: the
@@ -22,11 +27,16 @@
     $classNames = $classes ? [] : (array_values(array_filter(array_map(fn ($k) => trim((string) ($k['title'] ?? '')), $c['classes'] ?? [])))
         ?: ['Play Group', 'Nursery', 'LKG', 'UKG', 'Class I', 'Class II', 'Class III', 'Class IV', 'Class V', 'Class VI',
             'Class VII', 'Class VIII', 'Class IX', 'Class X', 'Class XI', 'Class XII']);
-    $routes = $lms->admissionRoutes();
-    $states = SchoolSiteData::statesAndCities();
-    $minKb  = SchoolAdmissionController::MIN_KB;
-    $maxKb  = SchoolAdmissionController::MAX_KB;
+    $states  = SchoolSiteData::statesAndCities();
+    $minKb   = SchoolAdmissionController::MIN_KB;
+    $maxKb   = SchoolAdmissionController::MAX_KB;
+    $sheetMb = SchoolAdmissionController::MARKSHEET_MB;
+    // The classes that ask for the Class 10 details (Class 11).
+    $asksTenth = fn ($name) => SchoolAdmissionController::asksTenth($name);
+    // …and the block itself is drawn only for a school that has one.
+    $hasTenth = (bool) array_filter($classes ? array_column($classes, 'name') : $classNames, $asksTenth);
     $person = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="26" height="26" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>';
+    $sheet  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="24" height="24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.59a1 1 0 01.7.3l5.42 5.4a1 1 0 01.29.71V19a2 2 0 01-2 2z"/></svg>';
     $pen    = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="24" height="24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.86 4.49l2.65 2.65M4 20l4.24-.94L19.5 7.8a1.87 1.87 0 00-2.65-2.65L5.6 16.4 4 20z"/></svg>';
 @endphp
 
@@ -52,7 +62,17 @@
     .af-info.ok { color: #059669; font-weight: 500; }
     .af-info.err { color: #DC2626; font-weight: 500; }
     .af-note { margin: 4px 0 0; font-size: 11.5px; color: #9CA3AF; }
-    .af-route { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--primary) 7%, #fff); font-size: 12.5px; color: #374151; }
+    .af-tenth { grid-column: 1 / -1; min-width: 0; padding: 16px; border: 1px solid color-mix(in srgb, var(--primary) 22%, #E5E7EB); border-radius: 12px;
+        background: color-mix(in srgb, var(--primary) 4%, #fff); }
+    .af-tenth-t { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: #111827; }
+    .af-tenth .af-file { grid-column: 1 / -1; }
+    .af-marks { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .af-of { display: flex; align-items: center; gap: 10px; }
+    .af-of input { flex: 1 1 0; min-width: 0; }
+    .af-of i { flex: none; font-style: normal; font-size: 13px; color: #6B7280; }
+    .af-sheet .af-prev { border-radius: 8px; }
+    .af-prev .af-pdf { font-size: 12px; font-weight: 700; color: #DC2626; }
+    .af-info { min-width: 0; overflow-wrap: anywhere; }
 </style>
 @endonce
 
@@ -98,32 +118,61 @@
                     <select name="standard_id" data-label="Class" data-af-class required>
                         <option value="">Select Class</option>
                         @foreach ($classes as $k)
-                            <option value="{{ $k['id'] }}">{{ $k['name'] }}</option>
+                            <option value="{{ $k['id'] }}"{{ $asksTenth($k['name']) ? ' data-tenth' : '' }}>{{ $k['name'] }}</option>
                         @endforeach
                     </select>
                 @else
-                    <select name="class_name" data-label="Class" required>
+                    <select name="class_name" data-label="Class" data-af-class required>
                         <option value="">Select Class</option>
                         @foreach ($classNames as $name)
-                            <option value="{{ $name }}">{{ $name }}</option>
+                            <option value="{{ $name }}"{{ $asksTenth($name) ? ' data-tenth' : '' }}>{{ $name }}</option>
                         @endforeach
                     </select>
                 @endif
-            </label>
-            <label data-af-section-wrap hidden>
-                <span>Section <b>*</b></span>
-                <select name="section_id" data-label="Section" data-af-section>
-                    <option value="">Select Section</option>
-                </select>
             </label>
             <label>
                 <span>Date of Birth <b>*</b></span>
                 <input type="date" name="dob" data-label="Date of Birth" max="{{ now()->subDay()->toDateString() }}" required>
             </label>
-            <label>
-                <span>Date of Admission <small style="color:#9CA3AF;font-weight:400">(optional)</small></span>
-                <input type="date" name="date_of_admission" data-label="Date of Admission">
-            </label>
+            {{-- Class 11 only: shown with its class, and not sent otherwise (its fields are disabled). --}}
+            @if ($hasTenth)
+                <div class="af-tenth" data-af-tenth hidden>
+                    <p class="af-tenth-t">Class 10 Details</p>
+                    <div class="sform-grid">
+                        <label>
+                            <span>Class 10 Board <b>*</b></span>
+                            <select name="tenth_board" data-label="Class 10 Board" data-af-board required disabled>
+                                <option value="">Select Board</option>
+                                @foreach (SchoolAdmissionController::BOARDS as $b)
+                                    <option value="{{ $b }}">{{ $b }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label data-af-board-other hidden>
+                            <span>Board Name <b>*</b></span>
+                            <input type="text" name="tenth_board_other" data-label="Board Name" maxlength="80" placeholder="Name of the board" required disabled>
+                        </label>
+                        <div class="af-marks">
+                            <span class="af-lbl">Class 10 Marks <b>*</b></span>
+                            <div class="af-of">
+                                <input type="text" name="tenth_obtained" data-label="Marks Obtained" data-af-num aria-label="Class 10 marks obtained"
+                                       maxlength="7" inputmode="decimal" placeholder="Obtained" autocomplete="off" required disabled>
+                                <i>out of</i>
+                                <input type="text" name="tenth_total" data-label="Total Marks" data-af-num aria-label="Class 10 total marks"
+                                       maxlength="7" inputmode="decimal" placeholder="Total" autocomplete="off" required disabled>
+                            </div>
+                        </div>
+                        <div class="af-file af-sheet" data-af-file="marksheet">
+                            <span class="af-lbl">Class 10 Marksheet <b>*</b> <small>(JPG / PNG / PDF, up to {{ $sheetMb }} MB)</small></span>
+                            <div class="af-pick">
+                                <span class="af-prev" data-af-prev>{!! $sheet !!}</span>
+                                <label class="af-btn">Choose Marksheet<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" data-af-input hidden></label>
+                                <span class="af-info" data-af-info>No marksheet chosen</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
             <label>
                 <span>Religion</span>
                 <input type="text" name="religion" data-label="Religion" maxlength="20" placeholder="e.g. Hindu, Muslim">
@@ -169,27 +218,6 @@
                 <input type="text" name="pincode" data-label="Pincode" maxlength="6" inputmode="numeric" placeholder="6-digit pincode"
                        oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)">
             </label>
-            @if ($routes)
-                <label>
-                    <span>Transport Required? <b>*</b></span>
-                    <select name="transport" data-label="Transport Required?" data-af-transport>
-                        <option value="0">No</option>
-                        <option value="1">Yes</option>
-                    </select>
-                </label>
-                <label data-af-route-wrap hidden>
-                    <span>Select Route <b>*</b></span>
-                    <select name="route_id" data-label="Route" data-af-route>
-                        <option value="">Select Route</option>
-                        @foreach ($routes as $r)
-                            <option value="{{ $r['id'] }}" data-monthly="{{ $r['monthly'] }}">{{ $r['name'] }} — ₹{{ number_format($r['monthly'], 0) }}/mo</option>
-                        @endforeach
-                    </select>
-                    <span class="af-route" data-af-route-fee hidden></span>
-                </label>
-            @else
-                <input type="hidden" name="transport" value="0">
-            @endif
             <label class="wide">
                 <span>Local Address</span>
                 <textarea name="local_address" data-label="Local Address" rows="2" maxlength="250" placeholder="Current/local address"></textarea>
@@ -216,31 +244,41 @@
         </div>
     </form>
 </div>
-<script type="application/json" data-af-data>@json(['classes' => $classes, 'states' => $states])</script>
+<script type="application/json" data-af-data>@json(['states' => $states])</script>
 <script>
 (function () {
     var form = document.querySelector('[data-af-form]');
     if (!form) return;
     var data = JSON.parse(document.querySelector('[data-af-data]').textContent || '{}');
-    var MIN = {{ $minKb }} * 1024, MAX = {{ $maxKb }} * 1024;
+    var MIN = {{ $minKb }} * 1024, MAX = {{ $maxKb }} * 1024, SHEET = {{ $sheetMb }} * 1024 * 1024;
     var msg = form.querySelector('.sform-msg'), btn = form.querySelector('button[type=submit]');
     var say = function (t, ok) { msg.textContent = t; msg.style.color = ok ? '#059669' : '#DC2626'; };
     var picked = {};
     var $ = function (sel) { return form.querySelector(sel); };
     var opt = function (value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; return o; };
 
-    // ── Class → its sections (a class with none has no Section field) ──
-    var classSel = $('[data-af-class]'), secWrap = $('[data-af-section-wrap]'), secSel = $('[data-af-section]');
-    function fillSections() {
-        var k = (data.classes || []).find(function (c) { return String(c.id) === (classSel ? classSel.value : ''); });
-        var list = k ? k.sections : [];
-        secSel.innerHTML = ''; secSel.appendChild(opt('', 'Select Section'));
-        list.forEach(function (s) { secSel.appendChild(opt(s.id, s.name)); });
-        if (list.length === 1) secSel.value = String(list[0].id);
-        secWrap.hidden = !list.length;
-        secSel.required = !!list.length;
+    // ── Class 11 → the Class 10 details; Other board → its name ──
+    var classSel = $('[data-af-class]'), tenth = $('[data-af-tenth]'), boardSel = $('[data-af-board]'), boardOther = $('[data-af-board-other]');
+    function showTenth() {
+        if (!tenth) return;
+        var o = classSel.selectedOptions[0], on = !!o && o.hasAttribute('data-tenth');
+        var other = on && boardSel.value === '{{ SchoolAdmissionController::OTHER_BOARD }}';
+        tenth.hidden = !on;
+        boardOther.hidden = !other;
+        tenth.querySelectorAll('[name]').forEach(function (f) { f.disabled = !on; });
+        boardOther.querySelector('input').disabled = !other;
     }
-    if (classSel) classSel.addEventListener('change', fillSections);
+    classSel.addEventListener('change', showTenth);
+    if (tenth) {
+        boardSel.addEventListener('change', showTenth);
+        tenth.querySelectorAll('[data-af-num]').forEach(function (f) {
+            f.addEventListener('input', function () {
+                var n = f.value.replace(/[^\d.]/g, '').match(/^\d{0,4}(?:\.\d{0,2})?/);
+                if (f.value !== n[0]) f.value = n[0];
+            });
+        });
+        showTenth();   // the browser may bring a picked class back
+    }
 
     // ── State → its cities ──
     var stateSel = $('[data-af-state]'), citySel = $('[data-af-city]');
@@ -252,21 +290,8 @@
     }
     stateSel.addEventListener('change', fillCities);
 
-    // ── Transport → its route and the route's fee ──
-    var trSel = $('[data-af-transport]'), routeWrap = $('[data-af-route-wrap]'), routeSel = $('[data-af-route]'), routeFee = $('[data-af-route-fee]');
-    var inr = function (n) { return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); };
-    function showRoute() {
-        if (!trSel) return;
-        var on = trSel.value === '1';
-        routeWrap.hidden = !on; routeSel.required = on;
-        var o = routeSel.selectedOptions[0], m = o && o.value ? Number(o.dataset.monthly) : null;
-        routeFee.hidden = !(on && m !== null);
-        if (m !== null) routeFee.textContent = 'Monthly Fee ' + inr(m) + ' · Annual (× 11) ' + inr(m * 11);
-    }
-    if (trSel) { trSel.addEventListener('change', showRoute); routeSel.addEventListener('change', showRoute); }
-
     // ── Photo and signature: 15–25 KB, a bigger one made smaller here ──
-    var kb = function (n) { return (Math.round(n / 102.4) / 10) + ' KB'; };
+    var kb = function (n) { return n < 1048576 ? (Math.round(n / 102.4) / 10) + ' KB' : (Math.round(n / 104857.6) / 10) + ' MB'; };
     function loadImg(file) {
         return new Promise(function (ok, no) {
             var url = URL.createObjectURL(file), img = new Image();
@@ -305,6 +330,23 @@
         }
         throw new Error('This ' + what + ' could not be made {{ $minKb }} KB to {{ $maxKb }} KB. Please choose another one.');
     }
+    // The marksheet: a PDF as it is, a picture made smaller only when it is over the limit.
+    async function fitSheet(file) {
+        var tooBig = 'This marksheet is ' + kb(file.size) + '. It must be {{ $sheetMb }} MB or smaller.';
+        if (file.type === 'application/pdf') {
+            if (file.size > SHEET) throw new Error(tooBig);
+            return file;
+        }
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) throw new Error('The marksheet must be a JPG, PNG, WebP or PDF file.');
+        var img = await loadImg(file);
+        if (file.size <= SHEET) return file;
+        var sides = [2800, 2200, 1600];
+        for (var i = 0; i < sides.length; i++) {
+            var b = await jpeg(img, sides[i], 0.85);
+            if (b && b.size <= SHEET) return new File([b], (file.name || 'marksheet').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+        }
+        throw new Error(tooBig);
+    }
     form.querySelectorAll('[data-af-file]').forEach(function (box) {
         var key = box.dataset.afFile, input = box.querySelector('[data-af-input]'), prev = box.querySelector('[data-af-prev]'),
             info = box.querySelector('[data-af-info]'), blank = prev.innerHTML, idle = info.textContent,
@@ -316,11 +358,16 @@
             delete picked[key];
             info.className = 'af-info'; info.textContent = 'Checking…';
             try {
-                var f = await fit(file, what);
+                var f = key === 'marksheet' ? await fitSheet(file) : await fit(file, what);
                 picked[key] = f;
-                prev.innerHTML = ''; var im = new Image(); im.alt = ''; im.src = URL.createObjectURL(f); prev.appendChild(im);
+                prev.innerHTML = '';
+                if (f.type === 'application/pdf') {
+                    var tag = document.createElement('span'); tag.className = 'af-pdf'; tag.textContent = 'PDF'; prev.appendChild(tag);
+                } else {
+                    var im = new Image(); im.alt = ''; im.src = URL.createObjectURL(f); prev.appendChild(im);
+                }
                 info.className = 'af-info ok';
-                info.textContent = (f === file ? '' : 'Made smaller: ') + kb(f.size);
+                info.textContent = (f === file ? '' : 'Made smaller: ') + (key === 'marksheet' ? f.name + ' · ' : '') + kb(f.size);
             } catch (e) {
                 prev.innerHTML = blank; input.value = '';
                 info.className = 'af-info err'; info.textContent = e.message;
@@ -337,6 +384,14 @@
         var missing = Array.prototype.find.call(form.querySelectorAll('[required]'), function (f) { return !f.disabled && !f.closest('[hidden]') && !f.value.trim(); });
         if (missing) return fail('Please fill in ' + missing.dataset.label + '.', missing);
         var v = function (n) { var f = $('[name=' + n + ']'); return f ? f.value.trim() : ''; };
+        var isTenth = !!tenth && !tenth.hidden;
+        if (isTenth) {
+            var got = Number(v('tenth_obtained')), total = Number(v('tenth_total'));
+            if (!(got > 0)) return fail('Please enter the marks obtained in Class 10 correctly.', $('[name=tenth_obtained]'));
+            if (!(total > 0)) return fail('Please enter the total marks of Class 10 correctly.', $('[name=tenth_total]'));
+            if (got > total) return fail('Class 10 marks obtained may not be more than the total marks.', $('[name=tenth_obtained]'));
+            if (!picked.marksheet) return fail('Please add the Class 10 marksheet.', $('[data-af-file=marksheet] input'));
+        }
         if (v('mobile').length !== 10) return fail('Mobile number must be exactly 10 digits.', $('[name=mobile]'));
         if (v('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) return fail('Please enter a valid email address.', $('[name=email]'));
         if (v('aadhar_no') && v('aadhar_no').length !== 12) return fail('Aadhar number must be exactly 12 digits.', $('[name=aadhar_no]'));
@@ -349,6 +404,7 @@
         fd.append('organization_id', form.dataset.org);
         fd.append('photo', picked.photo, picked.photo.name);
         fd.append('signature', picked.signature, picked.signature.name);
+        if (isTenth) fd.append('marksheet', picked.marksheet, picked.marksheet.name);
 
         var label = btn.textContent;
         btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
@@ -358,8 +414,7 @@
             if (res.ok && json.success) {
                 form.reset();
                 form.querySelectorAll('[data-af-file]').forEach(function (b) { b._reset(); });
-                if (classSel) fillSections();
-                fillCities(); showRoute();
+                showTenth(); fillCities();
                 say(json.message || 'Thank you! Your admission form has been sent.', true);
             } else if (res.status === 429) {
                 say('Too many tries. Please wait a minute and send it again.');

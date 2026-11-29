@@ -1,7 +1,8 @@
 {{--
     Online Admission → Admission for Vibrant, Breeze and Mint: the online
     admission form, as on Classic — the admin's Add Student fields with the
-    student's photo and signature (shared.admission-form); it arrives in the
+    student's photo and signature, and the Class 10 details for Class 11
+    (shared.admission-form); it arrives in the
     admin's Admissions and Enquiries → Website Enquiries both — with how to
     reach the admission office beside it.
 --}}
