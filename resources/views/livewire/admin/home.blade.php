@@ -516,7 +516,7 @@
                                 <span class="text-[11px] text-gray-400 whitespace-nowrap">{{ \Carbon\Carbon::parse($latestRating->created_at)->format('d M Y') }}</span>
                             </div>
                             @if ($latestRating->feedback)
-                                <p class="text-xs text-gray-500 mt-1.5 leading-snug line-clamp-3 break-words">{{ $latestRating->feedback }}</p>
+                                <p class="text-xs text-gray-500 mt-1.5 leading-snug line-clamp-3 break-words">{{ \App\Models\Admin\RateLms::words($latestRating->feedback) }}</p>
                             @endif
                         </div>
                     @else

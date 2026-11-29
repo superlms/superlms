@@ -177,7 +177,7 @@ class AdminDashboardLookTest extends TestCase
             'totalClasses' => 14, 'totalSubjects' => 22,
             'totalFee' => 5000000, 'overallFeeCollected' => 3215000, 'feeRemaining' => 1785000, 'feeCollectedToday' => 45000,
             'studentQueries' => 3, 'teacherQueries' => 1, 'websiteQueries' => 7,
-            'latestRating' => (object) ['rating' => 4, 'created_at' => '2026-11-01 10:00:00', 'feedback' => 'Helpful for our office'],
+            'latestRating' => (object) ['rating' => 4, 'created_at' => '2026-11-01 10:00:00', 'feedback' => json_encode("Helpful for our office\n\nEasy — अच्छा")],
             'averageRating' => 4.5, 'totalRatings' => 2,
             'last15DaysData' => $days, 'last7DaysData' => array_slice($days, -7),
             'feeSeries' => ['labels' => array_column($days, 'label'), 'data' => array_map(fn ($i) => $i * 1000, range(1, 30))],
@@ -208,7 +208,7 @@ class AdminDashboardLookTest extends TestCase
                   'Fee Collection', '₹4.65L in 30 days', '₹17.85L pending', 'Students by Class', 'Class 5', 'Others',
                   'Attendance Rate', 'Today', 'Half day', 'Teachers present', 'Attendance · Last 7 Days',
                   'Upcoming Events', 'Annual Day', 'Main hall', 'Exam Performance', 'Latest · Half-Yearly', '66.2%', '4.7 pts',
-                  'Queries', 'LMS Rating', '4.5', 'Helpful for our office', 'Recent Searches', 'Fee Management'] as $seen) {
+                  'Queries', 'LMS Rating', '4.5', 'Helpful for our office Easy — अच्छा', 'Recent Searches', 'Fee Management'] as $seen) {
             $this->assertStringContainsString($seen, $text, "Home shows \"{$seen}\"");
         }
         // No Quick Links card at the foot, and Today a white card like the rest (2026-11-25).

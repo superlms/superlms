@@ -118,7 +118,7 @@
                                             @endif
                                             <div class="min-w-0">
                                                 <p class="text-sm font-semibold text-gray-900 truncate">{{ $review->organization?->name ?? '—' }}</p>
-                                                <p class="text-xs text-gray-400 truncate">{{ $review->feedback ?: 'No feedback written' }}</p>
+                                                <p class="text-xs text-gray-400 truncate">{{ \App\Models\Admin\RateLms::words($review->feedback) ?: 'No feedback written' }}</p>
                                                 <p class="text-[11px] text-gray-400 truncate mt-0.5">
                                                     <span class="text-yellow-500">{{ str_repeat('★', (int) $review->rating) }}</span><span class="text-gray-300">{{ str_repeat('★', max(0, 5 - (int) $review->rating)) }}</span>
                                                     {{ $review->rating }}/5
@@ -235,7 +235,7 @@
                     {{-- Feedback --}}
                     <div class="border-t border-gray-100 pt-6">
                         <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">Feedback</p>
-                        <p class="text-sm text-gray-700 whitespace-pre-line leading-relaxed">{{ $selectedReview->feedback ?? '—' }}</p>
+                        <p class="text-sm text-gray-700 whitespace-pre-line leading-relaxed">{{ \App\Models\Admin\RateLms::words($selectedReview->feedback) ?: '—' }}</p>
                     </div>
 
                     {{-- Status & date --}}

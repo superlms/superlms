@@ -140,5 +140,22 @@ class SuperAdminDocsAboutRatingTest extends TestCase
         $this->assertStringContainsString('<img src="https://example.com/sunrise.png" alt="" class="w-9 h-9 rounded-full object-cover', $html);
         $this->assertStringContainsString('<span class="text-xs font-semibold text-indigo-600">G</span>', $html);
         $this->assertStringNotContainsString('M11.48 3.499', $html); // the star icon is gone from the list
+
+        // A comment sent from a school's panel is saved as JSON: it reads as it
+        // was typed, in the list and opened (2026-11-29).
+        $typed = "Very positive.\n\nSimple to use — बहुत अच्छा.";
+        $id    = DB::table('rate_lms')->insertGetId(['organization_id' => 1, 'feedback' => json_encode($typed), 'rating' => 5, 'status' => 1,
+            'created_at' => now(), 'updated_at' => now()]);
+        $blank = DB::table('rate_lms')->insertGetId(['organization_id' => 2, 'feedback' => null, 'rating' => 3, 'status' => 1,
+            'created_at' => now(), 'updated_at' => now()]);
+        $page = Livewire::test(Rating::class);
+        foreach (['<p class="text-xs text-gray-400 truncate">' . $typed . '</p>', '>Good app.</p>', '>No feedback written</p>'] as $see) {
+            $this->assertStringContainsString($see, $page->html(), $see);
+        }
+        $open = $page->call('viewReview', $id)->html();
+        $this->assertStringContainsString('whitespace-pre-line leading-relaxed">' . $typed . '</p>', $open);
+        $this->assertStringNotContainsString('\n', strip_tags($open));
+        $this->assertStringNotContainsString('\u', strip_tags($open));
+        $this->assertStringContainsString('whitespace-pre-line leading-relaxed">—</p>', $page->call('viewReview', $blank)->html());
     }
 }

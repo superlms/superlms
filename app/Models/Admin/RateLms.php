@@ -20,4 +20,16 @@ class RateLms extends Model
     {
         return $this->belongsTo(Organization::class);
     }
+
+    /**
+     * A comment as it was typed, wherever it is shown. It is kept as JSON
+     * (quotes round it, "\n" for a new line, \uXXXX for Hindi); one that is
+     * plain text is left as it is.
+     */
+    public static function words(?string $feedback): string
+    {
+        $typed = json_decode((string) $feedback, true);
+
+        return trim(is_string($typed) ? $typed : (string) $feedback);
+    }
 }

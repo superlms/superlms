@@ -81,10 +81,7 @@ class WebsiteController extends Controller
             ->map(function ($r) {
                 $name = $r->organization?->name ?? 'Anonymous';
                 $logo = $r->organization?->logo;
-                // Saved from the panel as JSON, by the app as plain text: its own
-                // words either way (new lines as new lines, not "\n").
-                $typed    = json_decode((string) $r->feedback, true);
-                $feedback = trim(trim(is_string($typed) ? $typed : (string) $r->feedback), '"\'');
+                $feedback = trim(RateLms::words($r->feedback), '"\'');
 
                 // First letter of up to the first two non-empty words (UTF-8 safe).
                 $words    = array_values(array_filter(preg_split('/\s+/', trim($name)), 'strlen'));

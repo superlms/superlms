@@ -25,9 +25,7 @@ class RateLms extends Component
         $this->rated = $existingRating ? true : false;
 
         if ($this->rated) {
-            // Saved from here as JSON, by the app as plain text: shown as its own words either way.
-            $words = json_decode((string) $existingRating->feedback, true);
-            $this->feedback = is_string($words) ? $words : $existingRating->feedback;
+            $this->feedback = AdminRateLms::words($existingRating->feedback);
             $this->rating = $existingRating->rating;
             // Convert to Indian timezone
             $this->submittedAt = Carbon::parse($existingRating->created_at)
