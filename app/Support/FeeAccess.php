@@ -134,7 +134,7 @@ class FeeAccess
     {
         $structure = self::studentPaysStructure($detail->organization_id);
 
-        return $structure !== null && !self::studentFullyPaid($detail, $structure);
+        return $structure !== null && $structure->isFor($detail) && !self::studentFullyPaid($detail, $structure);
     }
 
     /** The signed-in user is a student who must pay first (the app's gate). */
@@ -180,7 +180,7 @@ class FeeAccess
             ->flip();
 
         $locked = [];
-        foreach (StudentDetail::where('organization_id', $orgId)->pluck('id') as $id) {
+        foreach ($structure->feeStudents()->pluck('id') as $id) {
             if (!$paid->has($id)) {
                 $locked[(int) $id] = true;
             }
@@ -232,6 +232,7 @@ class FeeAccess
     public static function status(StudentDetail $detail): array
     {
         $structure = self::studentPaysStructure($detail->organization_id);
+        $structure = $structure?->isFor($detail) ? $structure : null;
         $org       = Organization::find($detail->organization_id, ['id', 'name', 'logo']);
         $detail->loadMissing(['standard:id,name', 'section:id,name']);
 

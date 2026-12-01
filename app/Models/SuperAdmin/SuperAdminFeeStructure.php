@@ -4,6 +4,8 @@ namespace App\Models\SuperAdmin;
 
 use App\Models\Organization;
 use App\Models\Student\Standard;
+use App\Models\Student\StudentDetail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +25,8 @@ class SuperAdminFeeStructure extends Model
         'period_amounts',
         'academic_year',
         'fee_label',
+        // Per Student only: 'all' the school's students, or 'active' ones only.
+        'applies_to',
         'is_active',
     ];
 
@@ -69,6 +73,69 @@ class SuperAdminFeeStructure extends Model
     public function collectsFromStudents(): bool
     {
         return $this->fee_type === 'per_student' && $this->collect_from === 'student';
+    }
+
+    // ─── Who the fee is for: all the school's students, or active ones only ───
+
+    /** Whether the table has applies_to yet (the migration of 1 Dec 2026), as tracksCollectFrom(). */
+    public static function tracksAppliesTo(): bool
+    {
+        $key = 'superadmin.fee_structures.tracks_applies_to';
+        if (!app()->bound($key)) {
+            try {
+                $has = \Illuminate\Support\Facades\Schema::hasColumn((new self)->getTable(), 'applies_to');
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+            app()->instance($key, $has);
+        }
+
+        return (bool) app($key);
+    }
+
+    /** 'all' or 'active' as a value to save — nothing before its migration. */
+    public static function appliesToValue(string $who): array
+    {
+        return self::tracksAppliesTo() ? ['applies_to' => $who] : [];
+    }
+
+    /** A Per Student fee for the school's active students only. */
+    public function forActiveOnly(): bool
+    {
+        return $this->fee_type === 'per_student' && $this->applies_to === 'active';
+    }
+
+    /**
+     * The students a Per Student fee is for — the one place every total, list,
+     * due and lock takes them from: all the school's, or with "Active students
+     * only" those whose status is Active (as Students counts them).
+     *
+     * An inactive student with money on this fee still counts, so what came in
+     * and what is left always add up to what is to be collected. That is only
+     * one who paid it themselves in the app: what the school paid on a student
+     * moves on when they are made inactive (SuperAdminFeeAllocator::settle).
+     */
+    public function feeStudents(): Builder
+    {
+        return StudentDetail::where('organization_id', $this->organization_id)
+            ->when($this->forActiveOnly(), fn ($q) => $q->where(fn ($q) => $q
+                ->whereHas('user', fn ($u) => $u->where('is_active', true))
+                ->orWhereIn('id', SuperAdminFeePayment::where('super_admin_fee_structure_id', $this->id)
+                    ->whereNotNull('student_detail_id')
+                    ->where('amount', '>', 0)
+                    ->select('student_detail_id'))));
+    }
+
+    /** How many students the fee is for. */
+    public function studentCount(): int
+    {
+        return $this->feeStudents()->count();
+    }
+
+    /** Whether the fee is for this student. */
+    public function isFor(StudentDetail $student): bool
+    {
+        return !$this->forActiveOnly() || $this->feeStudents()->whereKey($student->getKey())->exists();
     }
 
     /** Installments per year for this structure's frequency (one_time only). */

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Organization;
+use App\Models\PaymentTransaction;
 use App\Models\Student\Standard;
 use App\Models\Student\StudentDetail;
 use App\Models\SuperAdmin\SuperAdminFeePayment;
@@ -37,8 +38,8 @@ class SuperAdminFeeAllocator
     }
 
     /**
-     * The school's students in the order money goes to them: class order,
-     * then section, A–Z inside a section. [$students, $classNames by id].
+     * The students the fee is for, in the order money goes to them: class
+     * order, then section, A–Z inside a section. [$students, $classNames by id].
      */
     private static function studentsInOrder(SuperAdminFeeStructure $structure): array
     {
@@ -46,8 +47,8 @@ class SuperAdminFeeAllocator
         $classes = Standard::where('organization_id', $orgId)->inClassOrder()->pluck('name', 'id');
         $rank    = array_flip(array_keys($classes->all()));
 
-        $students = StudentDetail::with('section:id,name')
-            ->where('organization_id', $orgId)
+        $students = $structure->feeStudents()
+            ->with('section:id,name')
             ->tap(fn ($q) => NameOrder::students($q))
             ->get(['id', 'standard_id', 'section_id', 'full_name'])
             ->all();
@@ -682,6 +683,12 @@ class SuperAdminFeeAllocator
                 }
 
                 DB::transaction(function () use ($row, $structure) {
+                    // Placed once, though two saves may come at the same moment.
+                    $row = SuperAdminFeePayment::whereKey($row->id)->lockForUpdate()->first();
+                    if (!$row) {
+                        return;
+                    }
+
                     $plan = self::writePlan(
                         $structure,
                         self::plan(self::dues($structure), (float) $row->amount),
@@ -704,6 +711,115 @@ class SuperAdminFeeAllocator
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    // ─── A fee for active students: a student made inactive, or active again ───
+
+    /**
+     * Rows whose money is to move on: of a fee for active students that the
+     * school pays, those of students who are not active. What a student paid
+     * themselves in the app is their own and never moves (nor does anything
+     * while students pay the fee), so it is still theirs if they come back.
+     */
+    private static function rowsToMove(SuperAdminFeeStructure $structure)
+    {
+        $rows = SuperAdminFeePayment::where('super_admin_fee_structure_id', $structure->id)
+            ->where('amount', '>', 0);
+
+        if (!$structure->forActiveOnly() || $structure->collectsFromStudents()) {
+            return $rows->whereRaw('1 = 0');
+        }
+
+        return $rows
+            ->whereIn('student_detail_id', StudentDetail::where('organization_id', $structure->organization_id)
+                ->whereDoesntHave('user', fn ($u) => $u->where('is_active', true))
+                ->select('id'))
+            ->whereNotIn('student_detail_id', PaymentTransaction::where('organization_id', $structure->organization_id)
+                ->where('fee_type', 'platform')
+                ->where('state', PaymentTransaction::STATE_COMPLETED)
+                ->where('meta->structure_id', $structure->id)
+                ->whereNotNull('student_detail_id')
+                ->select('student_detail_id'));
+    }
+
+    /**
+     * Put a Per Student fee's money where it is due now — after the fee is
+     * saved, a student is made active or inactive, and when its page opens:
+     *
+     *   - on a fee for active students, what the school paid on a student who
+     *     is not active moves onto the active ones still owing, as a deleted
+     *     student's does (studentLeaving), or is carried on the fee;
+     *   - money carried goes to whoever owes now (a student active again, or
+     *     every student once the fee is for all of them).
+     *
+     * The collected total never changes: the rows are written quietly, for no
+     * money came or went. Never stops what it is called from.
+     */
+    public static function settle(?SuperAdminFeeStructure $structure): void
+    {
+        if (!$structure || $structure->fee_type !== 'per_student' || !self::tracked()) {
+            return;
+        }
+
+        try {
+            if (self::rowsToMove($structure)->exists()) {
+                DB::transaction(function () use ($structure) {
+                    // Two pages opened at once: the second waits, and finds nothing left to move.
+                    SuperAdminFeeStructure::whereKey($structure->id)->lockForUpdate()->first(['id']);
+                    $rows = self::rowsToMove($structure)->lockForUpdate()->orderBy('id')->get();
+
+                    // Off these students first, so none of it goes back on them
+                    // (the rows go last: receipt numbers are counted from them).
+                    SuperAdminFeePayment::whereKey($rows->modelKeys())->update(['amount' => 0]);
+
+                    foreach ($rows->groupBy(fn ($r) => $r->payment_date?->toDateString() . '|' . $r->payment_mode) as $same) {
+                        self::passOn(
+                            $structure,
+                            round((float) $same->sum('amount'), 2),
+                            (string) ($same[0]->payment_mode ?: 'cash'),
+                            $same[0]->payment_date?->toDateString() ?? now()->toDateString(),
+                            $same[0]->receipt_number,
+                        );
+                    }
+                    SuperAdminFeePayment::whereKey($rows->modelKeys())->delete();
+                });
+            }
+
+            self::settleCarried((int) $structure->organization_id);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        FeeAccess::flush();
+    }
+
+    /**
+     * A student was made active or inactive: the school's fees for active
+     * students follow. Never stops the save.
+     */
+    public static function studentStatusChanged(int $orgId): void
+    {
+        if ($orgId <= 0 || !self::tracked() || !SuperAdminFeeStructure::tracksAppliesTo()) {
+            return;
+        }
+
+        try {
+            SuperAdminFeeStructure::where('organization_id', $orgId)
+                ->where('fee_type', 'per_student')
+                ->where('applies_to', 'active')
+                ->where('academic_year', FeeAccess::academicYear())
+                ->active()
+                ->get()
+                ->each(fn (SuperAdminFeeStructure $structure) => self::settle($structure));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** How many students a fee will be for once settle() has run — before it is saved, for the Fee Structure panel. */
+    public static function countOnceSettled(SuperAdminFeeStructure $structure): int
+    {
+        return $structure->studentCount() - self::rowsToMove($structure)->distinct()->count('student_detail_id');
     }
 
     /**

@@ -447,7 +447,7 @@ class LmsDataMap
         ],
         'platform_fee_structures' => [
             'model'  => \App\Models\SuperAdmin\SuperAdminFeeStructure::class,
-            'label'  => 'What SuperLMS charges its schools. fee_label is the name, fee_type the kind.',
+            'label'  => 'What SuperLMS charges its schools. fee_label is the name, fee_type the kind. applies_to: a per_student fee is for all the students or only the active ones.',
             'search' => ['fee_label', 'fee_type', 'academic_year'],
         ],
         'platform_employees' => [

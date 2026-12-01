@@ -64,6 +64,8 @@ class Fees extends Component
     public array  $periodAmounts         = [];          // period key => amount (string) — monthly plan
     public string $perStudentAmount      = '';
     public string $perStudentLabel       = 'Annual Platform Fee';
+    // Per Student: 'all' the school's students, or only its 'active' ones.
+    public string $feeAppliesTo          = 'all';
     // Per Student: who pays it — 'school' (marked paid here) or 'student'
     // (each pays in the app; till then no fee or attendance — FeeAccess).
     public string $feeCollectFrom        = 'school';
@@ -144,7 +146,7 @@ class Fees extends Component
 
     public function loadGlobalStats(): void
     {
-        $this->totalStudentsAll = StudentDetail::count();
+        $this->totalStudentsAll = \App\Support\SuperAdminFeeTotals::students($this->academicYear);
 
         $structures = SuperAdminFeeStructure::active()
             ->forYear($this->academicYear)
@@ -164,7 +166,7 @@ class Fees extends Component
      * The total amount a fee structure is expected to collect.
      *   - one_time: sum of its per-period amounts (falls back to total_amount,
      *     then amount × students for rows saved before per-period amounts existed).
-     *   - per_student: flat rate × total students in the school.
+     *   - per_student: flat rate × the students it is for (all the school's, or its active ones).
      *   - class_wise (legacy): per-class rate × students in that class.
      */
     private function expectedForStructure(SuperAdminFeeStructure $fs): float
@@ -180,7 +182,7 @@ class Fees extends Component
         }
 
         if ($fs->fee_type === 'per_student') {
-            return (float) $fs->amount * StudentDetail::where('organization_id', $fs->organization_id)->count();
+            return (float) $fs->amount * $fs->studentCount();
         }
 
         // legacy class_wise
@@ -368,6 +370,8 @@ class Fees extends Component
             ->active()
             ->first();
 
+        SuperAdminFeeAllocator::settle($structure);
+
         $this->updateOrgFeeType   = $structure?->fee_type;
         $this->updateOrgFrequency = $structure?->installment_frequency ?? '';
         $this->updateOrgFeeLabel  = $structure?->fee_label ?? '';
@@ -396,13 +400,18 @@ class Fees extends Component
 
     private function loadSchoolStats(): void
     {
-        $orgId         = $this->selectedSchool->id;
-        $totalStudents = StudentDetail::where('organization_id', $orgId)->count();
+        $orgId = $this->selectedSchool->id;
+
+        SuperAdminFeeAllocator::settle($this->detailStructure());
 
         $structures = SuperAdminFeeStructure::where('organization_id', $orgId)
             ->where('academic_year', $this->academicYear)
             ->active()
             ->get();
+
+        // The students the fee is for: all the school's, or only its active ones.
+        $totalStudents = $structures->first(fn ($fs) => $fs->forActiveOnly())?->studentCount()
+            ?? StudentDetail::where('organization_id', $orgId)->count();
 
         $expected  = $structures->sum(fn($fs) => $this->expectedForStructure($fs));
         $collected = (float) SuperAdminFeePayment::forOrg($orgId)
@@ -470,6 +479,7 @@ class Fees extends Component
     /** Fresh compose form — blank fields, ready for a brand-new setup. */
     public function openAddFeePanel(): void
     {
+        $this->feeAppliesTo         = 'all';
         $this->feePlan              = 'monthly';
         $this->installmentFrequency = 'monthly';
         $this->oneTimeLabel         = 'Annual Platform Fee';
@@ -548,12 +558,40 @@ class Fees extends Component
             $this->feeCollectFrom       = 'school';
         }
 
+        $this->feeAppliesTo = $existing->forActiveOnly() ? 'active' : 'all';
         $this->showFeePanel = true;
     }
 
     public function closeFeePanel(): void
     {
         $this->showFeePanel = false;
+    }
+
+    /**
+     * For the panel: how many of the school's students the fee would be for
+     * with each choice of "Fee Applies To", once saved.
+     */
+    public function feeStudentCounts(): array
+    {
+        if (!$this->selectedSchool) {
+            return ['all' => 0, 'active' => 0];
+        }
+
+        $active = (new SuperAdminFeeStructure)->forceFill([
+            'id'              => SuperAdminFeeStructure::where('organization_id', $this->selectedSchool->id)
+                ->where('academic_year', $this->academicYear)
+                ->where('fee_type', 'per_student')
+                ->value('id'),
+            'organization_id' => $this->selectedSchool->id,
+            'fee_type'        => 'per_student',
+            'collect_from'    => $this->feeCollectFrom,
+            'applies_to'      => 'active',
+        ]);
+
+        return [
+            'all'    => StudentDetail::where('organization_id', $this->selectedSchool->id)->count(),
+            'active' => SuperAdminFeeAllocator::countOnceSettled($active),
+        ];
     }
 
     public function saveFeeStructures(): void
@@ -567,6 +605,7 @@ class Fees extends Component
 
         if ($this->feePlan === 'per_student') {
             $this->validate([
+                'feeAppliesTo'     => 'required|in:all,active',
                 'perStudentAmount' => 'required|numeric|min:0.01',
                 'perStudentLabel'  => 'required|string|max:100',
                 'feeCollectFrom'   => 'required|in:school,student',
@@ -586,6 +625,7 @@ class Fees extends Component
                 SuperAdminFeeStructure::withCollectFrom([
                     'standard_id'           => null,
                     'amount'                => $this->perStudentAmount,
+                    ...SuperAdminFeeStructure::appliesToValue($this->feeAppliesTo),
                     'total_amount'          => null,
                     'installment_frequency' => null,
                     'period_amounts'        => null,
@@ -836,8 +876,8 @@ class Fees extends Component
             ->active()
             ->first();
 
-        $students = StudentDetail::with(['user', 'section', 'standard:id,name'])
-            ->where('organization_id', $orgId)
+        $students = ($structure?->feeStudents() ?? StudentDetail::where('organization_id', $orgId))
+            ->with(['user', 'section', 'standard:id,name'])
             ->where('standard_id', $this->updateStandardId)
             ->when($this->updateSectionId, fn($q) => $q->where('section_id', $this->updateSectionId))
             ->tap(fn ($q) => NameOrder::students($q))
@@ -986,7 +1026,7 @@ class Fees extends Component
     {
         $structure = $this->receiveStructure();
         if (!$structure) {
-            return ['due' => 0, 'amount' => 0, 'over' => false, 'lines' => [], 'per_student' => false];
+            return ['due' => 0, 'amount' => 0, 'over' => false, 'lines' => [], 'per_student' => false, 'active_only' => false];
         }
 
         $dues   = SuperAdminFeeAllocator::dues($structure);
@@ -999,6 +1039,7 @@ class Fees extends Component
             'over'        => $amount > $due + 0.005,
             'lines'       => $amount > 0 ? SuperAdminFeeAllocator::lines(SuperAdminFeeAllocator::plan($dues, $amount)) : [],
             'per_student' => $structure->fee_type === 'per_student',
+            'active_only' => $structure->forActiveOnly(),
         ];
     }
 
@@ -1041,13 +1082,12 @@ class Fees extends Component
 
         $result = SuperAdminFeeAllocator::apply($structure, $amount, $this->receiveMode, $this->receiveDate, $this->receiveRemark);
 
-        $this->receiveAmount = '';
-        $this->receiveRemark = '';
-
         $noun = $result['kind'] === 'student' ? 'student' : ($this->updateOrgFrequency === 'monthly' ? 'month' : 'fee');
         $what = $result['full'] . ' ' . $noun . ($result['full'] === 1 ? '' : 's') . ' paid in full'
             . ($result['part'] > 0 ? ', ' . $result['part'] . ' part paid' : '');
 
+        // Saved: the panel, hidden since "Yes, save", is closed.
+        $this->closeUpdatePanel();
         $this->afterPaymentChange('₹' . number_format($result['applied'], 0) . ' recorded — ' . $what . '.');
     }
 
@@ -1493,7 +1533,7 @@ class Fees extends Component
     }
 
     /**
-     * Every student of the school with their fee — no class, section or
+     * Every student the fee is for, with their fee — no class, section or
      * status picked — in the sort picked. Only per-student schools track a
      * student's fee (one-time / monthly fees are collected org-wide).
      */
@@ -1509,8 +1549,8 @@ class Fees extends Component
             return $this->feeMemo[$key];
         }
 
-        $students = StudentDetail::with(['user', 'section', 'standard:id,name'])
-            ->where('organization_id', $this->selectedSchool->id)
+        $students = $structure->feeStudents()
+            ->with(['user', 'section', 'standard:id,name'])
             ->tap(fn ($q) => NameOrder::students($q))
             ->get();
 
@@ -1651,7 +1691,7 @@ class Fees extends Component
 
         if ($structure->fee_type === 'per_student') {
             $fee   = (float) $structure->amount;
-            $total = StudentDetail::where('organization_id', $this->selectedSchool->id)->count();
+            $total = $structure->studentCount();
             $paid  = $partial = 0;
             foreach (SuperAdminFeePayment::where('super_admin_fee_structure_id', $structure->id)
                 ->whereNotNull('student_detail_id')->pluck('amount') as $amount) {

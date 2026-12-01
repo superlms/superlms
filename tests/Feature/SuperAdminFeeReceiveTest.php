@@ -98,13 +98,16 @@ class SuperAdminFeeReceiveTest extends TestCase
             $t->boolean('is_paid')->default(false);
             $t->timestamps();
         });
-        // The real migration: the receipts table (and its backfill, empty here).
+        // The real migrations: the app's online payments, and the receipts
+        // table (and its backfill, empty here).
+        (require base_path('database/migrations/2026_06_16_000002_create_payment_transactions_table.php'))->up();
         (require base_path('database/migrations/2026_10_12_100000_create_super_admin_fee_receipts_table.php'))->up();
         Schema::create('users', function (Blueprint $t) {
             $t->id();
             $t->string('name');
             $t->string('email')->nullable();
             $t->string('role')->nullable();
+            $t->boolean('is_active')->default(true);
             $t->text('permissions')->nullable();
             $t->timestamps();
         });

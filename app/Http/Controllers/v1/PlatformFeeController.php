@@ -47,7 +47,7 @@ class PlatformFeeController extends ApiController
         }
 
         $structure = FeeAccess::studentPaysStructure($detail->organization_id);
-        if (!$structure) {
+        if (!$structure || !$structure->isFor($detail)) {
             return $this->error('There is no platform fee for you to pay.', 422);
         }
 

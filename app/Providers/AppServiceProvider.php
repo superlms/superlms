@@ -84,6 +84,15 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Student\StudentDetail::created($toMachines);
         \App\Models\Teacher\TeacherDetail::created($toMachines);
 
+        // A student made active or inactive: a Super Admin fee for active
+        // students only follows (Super Admin → Students says so itself, as it
+        // saves without events). Never stops a save.
+        \App\Models\User::updated(function ($user) {
+            if ($user->role === 'user' && $user->wasChanged('is_active')) {
+                \App\Support\SuperAdminFeeAllocator::studentStatusChanged((int) $user->organization_id);
+            }
+        });
+
         // Record last login timestamp on every successful authentication
         Event::listen(Login::class, function (Login $event) {
             $user = $event->user;

@@ -564,6 +564,9 @@ class Student extends Component
         ]);
         $push->profileSaved($before);
 
+        // The status may have changed: a fee for active students only follows it.
+        \App\Support\SuperAdminFeeAllocator::studentStatusChanged((int) $this->editOrgId);
+
         $detail = StudentDetail::find($this->editDetailId);
         if ($detail) {
             $this->syncStudentRoute($detail, (bool) $this->editTransportation, $this->editRoute, $this->editOrgId);

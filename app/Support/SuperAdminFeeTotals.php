@@ -43,7 +43,9 @@ class SuperAdminFeeTotals
      * What one structure should bring in over the year:
      *   - one_time (Monthly / One Time): the sum of its period amounts, else its
      *     total, else amount × the school's students (rows from before either);
-     *   - per_student: amount × the school's students;
+     *   - per_student: amount × the school's students, or only those the fee is
+     *     for when it is for active students (counted here, so that every
+     *     caller gets it whatever count it has);
      *   - class_wise (legacy): amount × the students of that class.
      */
     public static function expected(SuperAdminFeeStructure $fs, int $schoolStudents, int $classStudents = 0): float
@@ -59,10 +61,26 @@ class SuperAdminFeeTotals
         }
 
         if ($fs->fee_type === 'per_student') {
-            return (float) $fs->amount * $schoolStudents;
+            return (float) $fs->amount * ($fs->forActiveOnly() ? $fs->studentCount() : $schoolStudents);
         }
 
         return (float) $fs->amount * $classStudents;
+    }
+
+    /**
+     * Every student, less those left out by a fee for active students only:
+     * the Fees header's Students, and what its and Analytics' average a
+     * student is worked out over.
+     */
+    public static function students(?string $year = null): int
+    {
+        $leftOut = SuperAdminFeeStructure::active()->forYear($year ?: self::year())
+            ->where('fee_type', 'per_student')
+            ->get()
+            ->filter(fn (SuperAdminFeeStructure $fs) => $fs->forActiveOnly())
+            ->sum(fn (SuperAdminFeeStructure $fs) => StudentDetail::where('organization_id', $fs->organization_id)->count() - $fs->studentCount());
+
+        return StudentDetail::count() - (int) $leftOut;
     }
 
     /**

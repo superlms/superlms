@@ -452,7 +452,7 @@ class Analytics extends Component
         $totalFeeToCollect = $year['expected'];
         $totalCollected    = $year['collected'];
         $totalRemaining    = $year['remaining'];
-        $allStudents       = StudentDetail::count();
+        $allStudents       = SuperAdminFeeTotals::students($year['year']);
 
         $thisMonth = now()->startOfMonth();
         $lastMonth = now()->subMonthNoOverflow()->startOfMonth();

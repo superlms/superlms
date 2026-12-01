@@ -18,6 +18,19 @@
 
             return ($where !== '' ? $where . ' · ' : '') . 'Adm: ' . ($row['admission_no'] ?? '—');
         };
+
+        // A slide-in hidden the moment its "Yes, save" is pressed, whatever
+        // else the page is still loading (wire:loading would wait for that).
+        // Saved, it is gone for good; the answer shows it again only when
+        // the amount was refused or the save failed.
+        $hideOnSave = "{ saving: false, hideFor(method) {
+            this.saving = true;
+            const off = Livewire.hook('commit', ({ commit, respond }) => {
+                if (!commit.calls.some(c => c.method === method)) return;
+                off();
+                respond(() => this.saving = false);
+            });
+        } }";
     @endphp
 
     {{-- ══════════ SKELETONS — a screen that takes longer than .5s to open
@@ -157,20 +170,22 @@
                     ->whereIn('fee_type', ['one_time', 'per_student'])
                     ->active()
                     ->first();
+                // A fee for active students only is counted on them.
+                $kids = $structure?->forActiveOnly() ? $structure->studentCount() : (int) $school->total_students;
 
                 if ($structure && $structure->fee_type === 'one_time') {
                     $expected = !empty($structure->period_amounts)
                         ? (float) array_sum($structure->period_amounts)
                         : (float) ($structure->total_amount ?? ($structure->amount * $school->total_students));
                 } elseif ($structure) {
-                    $expected = (float) $structure->amount * $school->total_students;
+                    $expected = (float) $structure->amount * $kids;
                 } else {
                     $expected = 0;
                 }
 
                 $collected = (float) \App\Models\SuperAdmin\SuperAdminFeePayment::forOrg($school->id)->forYear($academicYear)->sum('amount');
 
-                return [$school->id => [$structure, $expected, $collected, $expected > 0 ? round($collected / $expected * 100) : 0]];
+                return [$school->id => [$structure, $expected, $collected, $expected > 0 ? round($collected / $expected * 100) : 0, $kids]];
             });
         @endphp
 
@@ -200,7 +215,7 @@
                         <tbody class="divide-y divide-gray-100" wire:loading.delay.longer.class="hidden" wire:target="{{ $reloads }}">
                             @forelse ($schools as $index => $school)
                                 @php
-                                    [$orgStructure, $orgExpected, $orgCollected, $orgPct] = $feeOf[$school->id];
+                                    [$orgStructure, $orgExpected, $orgCollected, $orgPct, $orgKids] = $feeOf[$school->id];
                                     $board = \App\Support\BoardName::short($school->education_board);
                                 @endphp
                                 <tr wire:key="sa-fee-row-{{ $school->id }}" class="hover:bg-gray-50/70 transition-colors">
@@ -239,7 +254,12 @@
                                             <span class="text-gray-400">—</span>
                                         @endif
                                     </td>
-                                    <td class="{{ $td }} tabular-nums">{{ number_format($school->total_students) }}</td>
+                                    <td class="{{ $td }} tabular-nums">
+                                        {{ number_format($orgKids) }}
+                                        @if ($orgStructure?->forActiveOnly())
+                                            <p class="text-[11px] text-gray-400 truncate mt-0.5">active</p>
+                                        @endif
+                                    </td>
                                     <td class="px-3 py-3">
                                         @if ($orgExpected > 0)
                                             <div class="flex items-center justify-between text-xs mb-1 gap-2">
@@ -288,7 +308,7 @@
             <div class="md:hidden space-y-3" wire:loading.delay.longer.class="hidden" wire:target="{{ $reloads }}">
                 @forelse ($schools as $index => $school)
                     @php
-                        [$orgStructure, $orgExpected, $orgCollected, $orgPct] = $feeOf[$school->id];
+                        [$orgStructure, $orgExpected, $orgCollected, $orgPct, $orgKids] = $feeOf[$school->id];
                         $mActive = (bool) $school->status;
                     @endphp
                     <div class="bg-white rounded-xl border border-gray-200 overflow-hidden" wire:key="sa-fee-card-m-{{ $school->id }}">
@@ -316,7 +336,7 @@
                                 </div>
                                 <div>
                                     <p class="text-xs text-gray-400">Students</p>
-                                    <p class="text-gray-700 font-medium">{{ number_format($school->total_students) }}</p>
+                                    <p class="text-gray-700 font-medium">{{ number_format($orgKids) }}{{ $orgStructure?->forActiveOnly() ? ' active' : '' }}</p>
                                 </div>
                             </div>
                             @if ($orgExpected > 0)
@@ -388,6 +408,7 @@
             $dStats     = $schoolStats + ['total_students' => 0, 'total_to_collect' => 0, 'collected' => 0, 'remaining' => 0, 'avg_per_student' => 0, 'collection_pct' => 0, 'fy_monthly_chart' => [], 'fy_monthly_count' => []];
             $dCollect   = $this->collectFacts($dStructure);
             $byStudent  = $dCollect['mode'] === 'student';
+            $dActive    = (bool) $dStructure?->forActiveOnly();
             $units      = fn (int $n) => number_format($n) . ' ' . $dUnit . ($n === 1 ? '' : 's');
 
             // April → March of the year shown; the months so far drive the
@@ -527,7 +548,7 @@
                     'series' => $cumulated, 'trend' => null, 'flat' => false,
                     'sub' => $dStructure
                         ? ($dStructure->fee_type === 'per_student'
-                            ? $inr($dStructure->amount) . ' × ' . number_format($dStats['total_students']) . ' students'
+                            ? $inr($dStructure->amount) . ' × ' . number_format($dStats['total_students']) . ($dActive ? ' active' : '') . ' students'
                             : $dPlan . ' · ' . $academicYear)
                         : 'No fee set',
                 ])
@@ -709,6 +730,7 @@
                                         ['Fee Type', $fs->fee_type === 'class_wise' ? ($fs->standard?->name ?? 'Class') : \App\Support\SuperAdminFeeTotals::planName($fs)],
                                         $fs->fee_label ? ['Label', $fs->fee_label] : null,
                                         ['Amount', $fsAmount],
+                                        $fs->fee_type === 'per_student' ? ['Applies to', $fs->forActiveOnly() ? 'Active students' : 'All students'] : null,
                                         ['Students', number_format($fsStudents)],
                                         $fs->fee_type === 'per_student' ? ['Who pays', \App\Support\FeeAccess::collectFrom($fs) === 'student' ? 'Students, in the app' : 'The school'] : null,
                                     ]) as [$label, $val])
@@ -750,7 +772,7 @@
                     </div>
                     <dl class="mt-4 divide-y divide-gray-100 border-t border-gray-100 text-sm">
                         @foreach (array_filter([
-                            ['Students', number_format($dStats['total_students']), 'text-gray-900'],
+                            [$dActive ? 'Active students' : 'Students', number_format($dStats['total_students']), 'text-gray-900'],
                             ['Payments', number_format(array_sum($fyCount)), 'text-gray-900'],
                             ['Remaining', $inr($dStats['remaining']), $dStats['remaining'] > 0.5 ? 'text-rose-600' : 'text-gray-900'],
                             // Money of deleted students that nobody owed yet: it goes to the next student added.
@@ -918,7 +940,7 @@
                     <div class="px-5 pt-5 pb-3 flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0">
                             <h3 class="sa-card-title">{{ $vfClassName ? $vfClassName . ' — Students' : 'Students' }}</h3>
-                            <p class="sa-card-sub">{{ $byStudent ? 'Who has paid in the app — and who is locked till they pay' : 'Who the school has paid for' }}</p>
+                            <p class="sa-card-sub">{{ $byStudent ? 'Who has paid in the app — and who is locked till they pay' : 'Who the school has paid for' }}{{ $dActive ? ' · active students only' : '' }}</p>
                         </div>
                         {{-- Status: a tap shows only those; the counts are of the class picked. --}}
                         <div class="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Status">
@@ -1249,14 +1271,22 @@
                         </div>
 
                         @php
-                            // The school's students: the list carries the count; the
-                            // school's own page does not, so it is counted here.
-                            $perStudentTotalStudents = $selectedSchool
-                                ? (int) ($selectedSchool->total_students
-                                    ?? \App\Models\Student\StudentDetail::where('organization_id', $selectedSchool->id)->count())
-                                : 0;
+                            // All the school's students, or its active ones: what the
+                            // fee comes to with the choice made below.
+                            $feeKids                 = $this->feeStudentCounts();
+                            $perStudentTotalStudents = $feeKids[$feeAppliesTo] ?? $feeKids['all'];
                             $perStudentPreviewTotal  = (float) ($perStudentAmount ?: 0) * $perStudentTotalStudents;
                         @endphp
+                        {{-- Who it is for: every student, or only those whose status is Active. --}}
+                        <div>
+                            <label class="{{ $fpLb }}">Fee Applies To <span class="text-red-500">*</span></label>
+                            <select wire:model.live="feeAppliesTo" class="{{ $fpIn }} @error('feeAppliesTo') border-red-400 @enderror">
+                                <option value="all">All students ({{ number_format($feeKids['all']) }})</option>
+                                <option value="active">Active students only ({{ number_format($feeKids['active']) }})</option>
+                            </select>
+                            @error('feeAppliesTo') <p class="{{ $fpErr }}">{{ $message }}</p> @enderror
+                        </div>
+
                         {{-- Who pays it: the school (marked paid here), or each student in the app. --}}
                         <div>
                             <label class="{{ $fpLb }}">Who Pays <span class="text-red-500">*</span></label>
@@ -1281,7 +1311,7 @@
                         <div class="border border-gray-200 rounded-md px-4 py-3 flex items-center justify-between gap-4">
                             <div class="min-w-0">
                                 <p class="text-sm font-medium text-gray-800">Total to Collect</p>
-                                <p class="text-xs text-gray-400 mt-0.5">₹{{ number_format((float) ($perStudentAmount ?: 0), 2) }} × {{ number_format($perStudentTotalStudents) }} students</p>
+                                <p class="text-xs text-gray-400 mt-0.5">₹{{ number_format((float) ($perStudentAmount ?: 0), 2) }} × {{ number_format($perStudentTotalStudents) }} {{ $feeAppliesTo === 'active' ? 'active students' : 'students' }}</p>
                             </div>
                             <p class="text-lg font-semibold text-gray-900 tabular-nums flex-shrink-0">₹{{ number_format($perStudentPreviewTotal, 0) }}</p>
                         </div>
@@ -1319,7 +1349,7 @@
             $upStatusTone = ['paid' => 'text-emerald-600', 'partial' => 'text-amber-600', 'pending' => 'text-gray-500'];
             $upStatusName = ['paid' => 'Paid', 'partial' => 'Partial', 'pending' => 'Pending'];
         @endphp
-        <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data @keydown.escape.window="$wire.closeUpdatePanel()">
+        <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data="{{ $hideOnSave }}" x-show="!saving" @keydown.escape.window="$wire.closeUpdatePanel()">
             <div class="absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" wire:click="closeUpdatePanel"></div>
             <div class="absolute top-0 right-0 bottom-0 w-full max-w-3xl bg-white shadow-2xl flex flex-col">
 
@@ -1388,7 +1418,7 @@
                                     <span class="block text-sm font-medium text-gray-800">Amount Received</span>
                                     <span class="block text-xs text-gray-400 mt-0.5">
                                         @if ($receive['per_student'])
-                                            Goes to the first class's students first, then the next class, and so on.
+                                            Goes to the first class's {{ $receive['active_only'] ? 'active students' : 'students' }} first, then the next class, and so on.
                                         @elseif ($updateOrgFrequency === 'monthly')
                                             Goes to April first, then May, and so on.
                                         @else
@@ -1461,7 +1491,7 @@
                                         class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">
                                         Cancel
                                     </button>
-                                    <button type="button" x-show="ask" x-cloak wire:click="applyReceivedAmount" x-on:click="ask = false"
+                                    <button type="button" x-show="ask" x-cloak wire:click="applyReceivedAmount" x-on:click="ask = false; hideFor('applyReceivedAmount')"
                                         wire:loading.attr="disabled" wire:target="applyReceivedAmount"
                                         class="px-5 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium rounded-md disabled:opacity-60">
                                         Yes, save{{ $receive['amount'] > 0 ? ' ₹' . number_format($receive['amount'], 0) : '' }}
@@ -1719,7 +1749,7 @@
             $ePrev = $this->editPaymentPreview();
             $eFs   = $ePay->feeStructure;
         @endphp
-        <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data @keydown.escape.window="$wire.closeEditPayment()">
+        <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data="{{ $hideOnSave }}" x-show="!saving" @keydown.escape.window="$wire.closeEditPayment()">
             <div class="absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" wire:click="closeEditPayment"></div>
             <div class="absolute top-0 right-0 bottom-0 w-full max-w-3xl bg-white shadow-2xl flex flex-col">
 
@@ -1837,7 +1867,7 @@
                                         class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">
                                         Cancel
                                     </button>
-                                    <button type="button" x-show="ask" x-cloak wire:click="saveEditPayment" x-on:click="ask = false"
+                                    <button type="button" x-show="ask" x-cloak wire:click="saveEditPayment" x-on:click="ask = false; hideFor('saveEditPayment')"
                                         wire:loading.attr="disabled" wire:target="saveEditPayment"
                                         class="px-5 py-2 {{ $ePrev['delete'] ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-900 hover:bg-gray-800' }} text-white text-sm font-medium rounded-md disabled:opacity-60">
                                         {{ $ePrev['delete'] ? 'Yes, delete payment' : 'Yes, save' . ($ePrev['new'] > 0 ? ' ₹' . number_format($ePrev['new'], 0) : '') }}
