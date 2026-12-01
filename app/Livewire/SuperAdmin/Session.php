@@ -4,6 +4,7 @@ namespace App\Livewire\SuperAdmin;
 
 use App\Models\AcademicSession;
 use App\Models\Organization;
+use App\Support\FeePlanner;
 use App\Support\SessionChangeOtp;
 use App\Support\SessionSchoolData;
 use App\Support\StudentExport;
@@ -39,7 +40,12 @@ use WireUi\Traits\WireUiActions;
  * in it, each list with a search and an Excel export.
  *
  * Sessions never overlap, and the current session can't be deleted (another
- * is made current first).
+ * is made current first). Each school's SuperLMS fee is kept by the year a
+ * session starts in, so no two start in the same one, and a session with fees
+ * can't be deleted or moved to start in another.
+ *
+ * The Fee Plan chip (SessionPlan, for who may open Fees too) sets every
+ * school's fee for the coming sessions and moves schools to the next one.
  */
 class Session extends Component
 {
@@ -87,6 +93,10 @@ class Session extends Component
     public string $emailCode    = '';
     public string $whatsappCode = '';
 
+    /** 'sessions' (the list) or 'plan' (Fee Plan: the coming sessions' fees). */
+    #[Url(as: 'view', except: 'sessions')]
+    public string $screen = 'sessions';
+
     // ─── A session's schools ─────────────────────────────────────────────────
 
     /** The session whose schools are open (null: the sessions list). */
@@ -126,13 +136,25 @@ class Session extends Component
         if (!$this->isDataTab($this->dataTab)) {
             $this->dataTab = 'overview';
         }
+        $this->setScreen($this->screen);
 
-        // The top bar's switcher sends here with ?switch={id}: ask for the codes.
+        // A link with ?switch={id}: ask for the codes.
         if ($switch = (int) request()->query('switch', 0)) {
             $this->askMakeCurrent($switch);
             // A reload must not send new codes.
             $this->js('history.replaceState(history.state, "", ' . json_encode(route('super-admin.sessions')) . ')');
         }
+    }
+
+    /** Fee Plan shows every school's fee: it takes both Session and Fees. */
+    public function mayPlan(): bool
+    {
+        return SessionPlan::allowed();
+    }
+
+    public function setScreen(string $screen): void
+    {
+        $this->screen = $screen === 'plan' && $this->mayPlan() ? 'plan' : 'sessions';
     }
 
     // ─── Add / edit ──────────────────────────────────────────────────────────
@@ -245,6 +267,16 @@ class Session extends Component
         if (!$session) {
             $this->closePanel();
             $this->notification()->error('Not found', 'This session is no longer there.');
+            return;
+        }
+
+        // Fees are kept by the year a session starts in.
+        if ($same = AcademicSession::query()->whereKeyNot($this->editId ?? 0)->whereYear('starts_on', $start->year)->first()) {
+            $this->addError('startsOn', "{$same->name} starts in {$start->year} too. Fees are kept by the year a session starts in, so each needs its own.");
+            return;
+        }
+        if ($session->exists && $session->starts_on->year !== $start->year && FeePlanner::inUse($session)) {
+            $this->addError('startsOn', "Schools have fees in {$session->name}, so it has to start in {$session->starts_on->year}.");
             return;
         }
 
@@ -427,6 +459,10 @@ class Session extends Component
             $this->notification()->warning('This is the current session', 'Make another session current first, then delete this one.');
             return;
         }
+        if ($session && FeePlanner::inUse($session)) {
+            $this->notification()->warning('Schools have fees in ' . $session->name, 'Remove them on Fee Plan first, then delete the session.');
+            return;
+        }
 
         $this->deleteId = $session?->id;
     }
@@ -447,6 +483,10 @@ class Session extends Component
 
         if ($session->is_current) {
             $this->notification()->warning('This is the current session', 'Make another session current first, then delete this one.');
+            return;
+        }
+        if (FeePlanner::inUse($session)) {
+            $this->notification()->warning('Schools have fees in ' . $session->name, 'Remove them on Fee Plan first, then delete the session.');
             return;
         }
 

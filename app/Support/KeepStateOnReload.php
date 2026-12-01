@@ -39,6 +39,8 @@ use function Livewire\store;
  *         only where neither mount() nor a hook above filled it afresh.
  *    Nothing is restored on a page that is not signed in, nor passwords, codes
  *    or uploads; a value that no longer fits (a deleted record) is skipped.
+ *    A component may refuse what was kept with keepsState(array $kept): bool —
+ *    Fees does when another session is being looked at since.
  */
 class KeepStateOnReload
 {
@@ -101,7 +103,11 @@ class KeepStateOnReload
         if (self::isReload()) {
             $kept = cache()->get(self::cacheKey($slot));
             if (is_string($kept) && is_array($data = json_decode($kept, true))) {
-                self::restore($component, $data);
+                if (method_exists($component, 'keepsState') && ! $component->keepsState($data)) {
+                    cache()->forget(self::cacheKey($slot));
+                } else {
+                    self::restore($component, $data);
+                }
             }
         } else {
             cache()->forget(self::cacheKey($slot));

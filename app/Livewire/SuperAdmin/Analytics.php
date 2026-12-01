@@ -19,12 +19,16 @@ use App\Models\Admin\ContactSuperAdmin;
 use App\Models\WebsiteContact;
 use App\Models\WebsiteDemo;
 use App\Models\WebsiteVisit;
+use App\Livewire\Concerns\FollowsViewedSession;
 use App\Support\SuperAdminFeeTotals;
+use App\Support\ViewedSession;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Route;
 
 class Analytics extends Component
 {
+    use FollowsViewedSession;
+
     // A tab switch is one step for the header's Back.
     #[Url(history: true, except: 'overview')]
     public string $activeTab = 'overview';
@@ -115,6 +119,12 @@ class Analytics extends Component
         $this->visitTo   = now()->format('Y-m-d');
         $this->visitFrom = now()->subDays(29)->format('Y-m-d');
         $this->loadAll();
+    }
+
+    protected function showViewedSession(): void
+    {
+        $this->loadFee();
+        $this->dispatch('analytics-refresh');
     }
 
     public function setVisitRange(int $days): void
@@ -448,7 +458,7 @@ class Analytics extends Component
      */
     private function loadFee(): void
     {
-        $year              = SuperAdminFeeTotals::summary();
+        $year              = SuperAdminFeeTotals::summary(ViewedSession::year());
         $totalFeeToCollect = $year['expected'];
         $totalCollected    = $year['collected'];
         $totalRemaining    = $year['remaining'];

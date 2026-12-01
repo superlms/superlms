@@ -9,16 +9,19 @@ use App\Models\Student\StudentDetail;
 use App\Models\SuperAdmin\SuperAdminFeePayment;
 use App\Models\SuperAdmin\SuperAdminFeeReceipt;
 use App\Models\SuperAdmin\SuperAdminFeeStructure;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use WireUi\Traits\WireUiActions;
+use App\Livewire\Concerns\FollowsViewedSession;
 use App\Support\NameOrder;
 use App\Support\SuperAdminFeeAllocator;
+use App\Support\ViewedSession;
 
 class Fees extends Component
 {
-    use WireUiActions, WithPagination;
+    use FollowsViewedSession, WireUiActions, WithPagination;
 
     // ─── View State ───────────────────────────────────────────────────────────
     public string $activeView     = 'list';
@@ -31,6 +34,10 @@ class Fees extends Component
     public string $activeTab      = 'analytics';
 
     // ─── Academic Year ────────────────────────────────────────────────────────
+    // The session looked at (ViewedSession): the live one, or a coming one
+    // planned ahead. It is this page's own until it is switched here: another
+    // tab's switch never moves where this one records a payment.
+    #[Locked]
     public string $academicYear = '';
 
     // ─── Global Analytics (header) ────────────────────────────────────────────
@@ -69,6 +76,8 @@ class Fees extends Component
     // Per Student: who pays it — 'school' (marked paid here) or 'student'
     // (each pays in the app; till then no fee or attendance — FeeAccess).
     public string $feeCollectFrom        = 'school';
+    // Students pay: the day the app's payment screen starts ('' = the session's first day).
+    public string $feePayFrom            = '';
 
     // ─── Legacy per-class fee edit modal (only for old 'class_wise' rows) ─────
     public bool   $showEditModal = false;
@@ -137,9 +146,47 @@ class Fees extends Component
 
     public function mount(): void
     {
-        $this->academicYear = \App\Support\FeeAccess::academicYear();
+        $this->academicYear = ViewedSession::year();
         $this->payDate      = now()->format('Y-m-d');
         $this->loadGlobalStats();
+    }
+
+    /** Another session was picked: its fees, on the same screen, with no form left open on the last one's. */
+    protected function showViewedSession(): void
+    {
+        $year = ViewedSession::year();
+        if ($year === $this->academicYear) {
+            return;
+        }
+
+        $this->academicYear = $year;
+        $this->closeFeePanel();
+        $this->closeUpdatePanel();
+        $this->closePayModal();
+        $this->closeEditModal();
+        $this->closeEditPayment();
+        $this->closeViewPayment();
+        $this->clearViewFeeFilters();
+        $this->paymentsShown = 10;
+        $this->resetValidation();
+        $this->resetPage();
+
+        $this->loadGlobalStats();
+        if ($this->selectedSchool) {
+            $this->loadSchoolStats();
+        }
+    }
+
+    /** A reload brings the page back only on the session it was on (KeepStateOnReload). */
+    public function keepsState(array $kept): bool
+    {
+        return ($kept['academicYear'] ?? null) === $this->academicYear;
+    }
+
+    /** Whether the fees shown are the ones in force now. */
+    public function onLiveSession(): bool
+    {
+        return $this->academicYear === \App\Support\FeeAccess::academicYear();
     }
 
     // ─── Global / List ──────────────────────────────────────────────────────
@@ -488,6 +535,7 @@ class Fees extends Component
         $this->perStudentAmount     = '';
         $this->perStudentLabel      = 'Annual Platform Fee';
         $this->feeCollectFrom       = 'school';
+        $this->feePayFrom           = '';
         $this->showFeePanel         = true;
     }
 
@@ -519,6 +567,8 @@ class Fees extends Component
             $this->openAddFeePanel();
             return;
         }
+
+        $this->feePayFrom = $existing->pay_from?->toDateString() ?? '';
 
         if ($existing->fee_type === 'per_student') {
             $this->feePlan              = 'per_student';
@@ -609,7 +659,8 @@ class Fees extends Component
                 'perStudentAmount' => 'required|numeric|min:0.01',
                 'perStudentLabel'  => 'required|string|max:100',
                 'feeCollectFrom'   => 'required|in:school,student',
-            ]);
+                'feePayFrom'       => 'nullable|date',
+            ], ['feePayFrom.date' => 'Pick a date, or leave it blank.']);
 
             SuperAdminFeeStructure::where('organization_id', $this->selectedSchool->id)
                 ->where('academic_year', $this->academicYear)
@@ -622,7 +673,7 @@ class Fees extends Component
                     'academic_year'   => $this->academicYear,
                     'fee_type'        => 'per_student',
                 ],
-                SuperAdminFeeStructure::withCollectFrom([
+                SuperAdminFeeStructure::withPayFrom(SuperAdminFeeStructure::withCollectFrom([
                     'standard_id'           => null,
                     'amount'                => $this->perStudentAmount,
                     ...SuperAdminFeeStructure::appliesToValue($this->feeAppliesTo),
@@ -631,7 +682,7 @@ class Fees extends Component
                     'period_amounts'        => null,
                     'fee_label'             => $this->perStudentLabel,
                     'is_active'             => true,
-                ], $this->feeCollectFrom)
+                ], $this->feeCollectFrom), $this->feeCollectFrom === 'student' ? $this->feePayFrom : null)
             );
         } else {
             // Monthly and One Time both persist as fee_type = one_time; the
@@ -720,9 +771,13 @@ class Fees extends Component
             return;
         }
 
+        // A coming session's fee, or a payment screen yet to start, asks nobody today.
+        $when = !$this->onLiveSession() ? 'Once this session is live, every student'
+            : ($structure->payStarted() ? 'Every student' : 'From ' . $structure->pay_from->format('d M Y') . ', every student');
+
         $this->dialog()->confirm($mode === 'student' ? [
             'title'       => 'Students pay in the app?',
-            'description' => 'Every student who has not paid will see a payment screen with Pay Now when they open the app, and nothing else until they pay. Until then the school cannot submit their fee or mark their attendance.',
+            'description' => $when . ' who has not paid will see a payment screen with Pay Now when they open the app, and nothing else until they pay. Until then the school cannot submit their fee or mark their attendance.',
             'icon'        => 'question',
             'accept'      => ['label' => 'Yes, students pay', 'method' => 'setCollectFrom', 'params' => 'student'],
             'reject'      => ['label' => 'Cancel'],
@@ -776,7 +831,8 @@ class Fees extends Component
         } catch (\Illuminate\Database\QueryException $e) {
             report($e);
         }
-        $facts['locked'] = count(\App\Support\FeeAccess::lockedIds($structure->organization_id));
+        // Only the live session's fee locks anyone.
+        $facts['locked'] = $this->onLiveSession() ? count(\App\Support\FeeAccess::lockedIds($structure->organization_id)) : 0;
 
         return $facts;
     }

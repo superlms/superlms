@@ -136,10 +136,23 @@ class NavBar extends Component
     }
 
     /**
-     * Another academic session was made current (Super Admin → Session, after
-     * its two codes): the top bar's session badge follows. The switcher in
-     * the top bar no longer switches by itself — it opens Session's codes.
+     * The super admin picks the session to look at (ViewedSession): no codes,
+     * and no school changes. Making one current stays on Session, behind them.
      */
+    public function viewSession($id): void
+    {
+        if (\App\Support\ViewedSession::allowed()) {
+            \App\Support\ViewedSession::pick((int) $id);
+            $this->dispatch('viewed-session-picked');
+        }
+    }
+
+    /**
+     * Another academic session was made current (Super Admin → Session, after
+     * its two codes), or another one picked to look at on a screen: the top
+     * bar's session badge follows.
+     */
+    #[On('viewed-session-changed')]
     #[On('academic-session-changed')]
     public function academicSessionChanged(): void
     {

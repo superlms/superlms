@@ -74,6 +74,20 @@
             </div>
         </div>
 
+        {{-- The sessions, or every school's fee in the coming ones (2026-12-01) --}}
+        @if ($this->mayPlan())
+            <nav class="an-chips" aria-label="Session sections">
+                @foreach (['sessions' => ['Sessions', 'calendar-days'], 'plan' => ['Fee Plan', 'banknotes']] as $key => [$label, $icon])
+                    <button type="button" wire:click="setScreen('{{ $key }}')" class="an-chip {{ $screen === $key ? 'on' : '' }}" aria-pressed="{{ $screen === $key ? 'true' : 'false' }}">
+                        <x-icon name="{{ $icon }}" /> {{ $label }}
+                    </button>
+                @endforeach
+            </nav>
+        @endif
+
+        @if ($screen === 'plan' && $this->mayPlan())
+            <livewire:super-admin.session-plan :key="'session-plan-' . $sessions->map(fn ($s) => $s->id . '.' . $s->updated_at?->timestamp)->implode('-')" />
+        @else
         <div class="p-4 sm:p-6 space-y-5">
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {{-- The current session and how far into it we are --}}
@@ -247,6 +261,7 @@
                 The current session is the one every panel's top bar shows. Making a session current asks for two codes, each verified on its own — one sent to the Super Admin's registered email, one on WhatsApp to the mobile. The › on a session lists its schools.
             </p>
         </div>
+        @endif
     @elseif ($school)
         {{-- ══════════════════════ ONE SCHOOL'S DATA IN THE SESSION ══════════════════════ --}}
         @include('livewire.super-admin.partials.session-school-data', ['open' => $open, 'school' => $school, 'statusChip' => $statusChip])

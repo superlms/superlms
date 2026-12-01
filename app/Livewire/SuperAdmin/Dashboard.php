@@ -21,7 +21,9 @@ use App\Models\CareerApplication;
 use App\Models\ExecutiveApplication;
 use App\Models\PushNotificationCampaign;
 use App\Models\WebsiteVisit;
+use App\Livewire\Concerns\FollowsViewedSession;
 use App\Support\SuperAdminFeeTotals;
+use App\Support\ViewedSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,8 @@ use Carbon\Carbon;
 
 class Dashboard extends Component
 {
+    use FollowsViewedSession;
+
     public $stats         = [];
     public $recentActivities = [];
     public $loading       = true;
@@ -42,6 +46,11 @@ class Dashboard extends Component
     public function mount(): void
     {
         $this->loading = false;
+    }
+
+    protected function showViewedSession(): void
+    {
+        // The fee figures are read on every render.
     }
 
     public function updatedSelectedPeriod(): void
@@ -166,7 +175,7 @@ class Dashboard extends Component
      */
     protected function superAdminFee(): array
     {
-        $year      = SuperAdminFeeTotals::summary();
+        $year      = SuperAdminFeeTotals::summary(ViewedSession::year());
         $total     = $year['expected'];
         $collected = $year['collected'];
 

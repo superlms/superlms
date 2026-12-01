@@ -751,13 +751,15 @@ class Admissions extends Component
             'website' => $info?->website_url ?: null,
         ];
 
-        // Fee structure for this class (latest academic year), org-scoped.
+        // Fee structure for this class (latest academic year so far — never a
+        // coming session's, set ahead by the super admin), org-scoped.
         $feeRows  = [];
         $feeTotal = 0.0;
         $feeYear  = null;
         if ($enquiry->standard_id) {
             $base = \App\Models\SuperAdmin\SuperAdminFeeStructure::where('organization_id', $this->orgId())
                 ->where('standard_id', $enquiry->standard_id)
+                ->where('academic_year', '<=', \App\Support\FeeAccess::academicYear())
                 ->where('is_active', true);
             $feeYear = (clone $base)->max('academic_year');
             if ($feeYear) {

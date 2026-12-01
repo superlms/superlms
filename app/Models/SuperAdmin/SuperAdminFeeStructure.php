@@ -19,6 +19,8 @@ class SuperAdminFeeStructure extends Model
         // Per Student only: 'school' (the super admin marks it paid) or
         // 'student' (each student pays in the app — App\Support\FeeAccess).
         'collect_from',
+        // Paid by students in the app: the day the payment screen starts (null: at once).
+        'pay_from',
         'amount',
         'total_amount',
         'installment_frequency',
@@ -34,6 +36,7 @@ class SuperAdminFeeStructure extends Model
         'amount'         => 'decimal:2',
         'total_amount'   => 'decimal:2',
         'period_amounts' => 'array',
+        'pay_from'       => 'date',
         'is_active'      => 'boolean',
     ];
 
@@ -67,6 +70,37 @@ class SuperAdminFeeStructure extends Model
     public static function withCollectFrom(array $values, string $collectFrom): array
     {
         return self::tracksCollectFrom() ? $values + ['collect_from' => $collectFrom] : $values;
+    }
+
+    /**
+     * Whether the table has pay_from yet (the migration of 1 Dec 2026) —
+     * asked once a request, so a save never breaks before it has run.
+     */
+    public static function tracksPayFrom(): bool
+    {
+        $key = 'superadmin.fee_structures.tracks_pay_from';
+        if (!app()->bound($key)) {
+            try {
+                $has = \Illuminate\Support\Facades\Schema::hasColumn((new self)->getTable(), 'pay_from');
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+            app()->instance($key, $has);
+        }
+
+        return (bool) app($key);
+    }
+
+    /** Only what the table can hold: pay_from is left out before its migration. */
+    public static function withPayFrom(array $values, ?string $date): array
+    {
+        return self::tracksPayFrom() ? $values + ['pay_from' => $date ?: null] : $values;
+    }
+
+    /** Whether the app's payment screen has started: no day set for it, or that day has come. */
+    public function payStarted(): bool
+    {
+        return !$this->pay_from || !$this->pay_from->isFuture();
     }
 
     /** A Per Student fee each student pays in the app themselves. */

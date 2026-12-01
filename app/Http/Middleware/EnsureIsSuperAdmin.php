@@ -90,6 +90,7 @@ class EnsureIsSuperAdmin
             \App\Models\SuperAdmin\SuperAdminFeeStructure::class,
             \App\Models\SuperAdmin\SuperAdminFeePayment::class,
             \App\Models\SuperAdmin\SuperAdminFeeReceipt::class,
+            \App\Models\SuperAdmin\SchoolSession::class,
             \App\Models\Admin\ContactSuperAdmin::class,
             \App\Models\Admin\RateLms::class,
             \App\Models\Admin\Fee\FeePayment::class,

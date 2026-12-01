@@ -477,7 +477,7 @@ class SuperAdminSessionTest extends TestCase
         $this->assertTrue($session->fresh()->is_current);
     }
 
-    public function test_the_top_bar_switcher_opens_the_codes_instead_of_switching(): void
+    public function test_the_top_bar_only_picks_the_session_to_look_at(): void
     {
         $this->migrate();
         $first = AcademicSession::sole();
@@ -490,11 +490,13 @@ class SuperAdminSessionTest extends TestCase
 
         Livewire::test(NavBar::class)
             ->assertSee('Manage sessions')
-            ->assertSeeHtml(e(route('super-admin.sessions', ['switch' => $next->id])))
-            ->assertDontSeeHtml('switchSession');
+            ->assertSeeHtml("viewSession({$next->id})")
+            ->assertDontSeeHtml(e(route('super-admin.sessions', ['switch' => $next->id])))
+            ->call('viewSession', $next->id);
+        // Only what this login looks at (SessionPlanTest): the current one has not moved.
         $this->assertSame($first->name, AcademicSession::currentLabel());
 
-        // The link lands on Session with the codes asked for.
+        // A link with ?switch= still lands on Session with the codes asked for.
         $this->fakeDelivery();
         Livewire::withQueryParams(['switch' => $next->id])->test(SessionPage::class)
             ->assertSet('switchId', $next->id);

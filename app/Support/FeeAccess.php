@@ -95,12 +95,15 @@ class FeeAccess
         return $structure && $structure->collectsFromStudents() ? self::FROM_STUDENT : self::FROM_SCHOOL;
     }
 
-    /** The org's Per Student fee when its students pay it in the app (and it is more than nothing). */
+    /**
+     * The org's Per Student fee when its students pay it in the app (and it is
+     * more than nothing) — from the day its payment screen starts, if one is set.
+     */
     public static function studentPaysStructure(?int $orgId): ?SuperAdminFeeStructure
     {
         $structure = self::perStudentStructure($orgId);
 
-        return $structure && $structure->collectsFromStudents() && (float) $structure->amount > 0
+        return $structure && $structure->collectsFromStudents() && (float) $structure->amount > 0 && $structure->payStarted()
             ? $structure
             : null;
     }

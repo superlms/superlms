@@ -88,6 +88,7 @@
         </div>
 
         <div class="sk-right">
+            @include('livewire.super-admin.partials.session-switch', ['shown' => null])
             <span wire:ignore class="sk-pill live"
                 x-data="{ t: '', tick() { this.t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }); } }"
                 x-init="tick(); setInterval(() => tick(), 15000)">Live · <span class="tabular-nums" x-text="t"></span></span>
@@ -104,6 +105,8 @@
             </a>
         </div>
     </div>
+
+    @include('livewire.super-admin.partials.session-note', ['shown' => null, 'money' => false])
 
     <div class="p-4 sm:p-6 space-y-5">
 
