@@ -77,12 +77,12 @@ class SuperAdminCalendarTest extends TestCase
         $this->assertFalse($other->fresh()->canAccessSuperAdminRoute('super-admin.calendar'));
     }
 
-    public function test_a_meeting_is_added_with_whom_and_when_and_shows_under_today(): void
+    public function test_a_meeting_is_added_with_whom_and_when_and_shows_in_the_list(): void
     {
         $this->actingAs($this->main);
 
         Livewire::test(Calendar::class)
-            ->assertSee('Nothing planned for today.')
+            ->assertSee('Nothing planned in November.')
             ->call('openCreate', '2026-11-12', 'meeting')
             ->set('fTitle', 'Fee review')
             ->set('fStart', '11:30')
@@ -123,7 +123,7 @@ class SuperAdminCalendarTest extends TestCase
     {
         $this->actingAs($this->main);
         $today = SuperAdminCalendarEvent::create(['user_id' => $this->main->id, 'type' => 'task', 'title' => 'Call the bank', 'date' => '2026-11-12']);
-        SuperAdminCalendarEvent::create(['user_id' => $this->main->id, 'type' => 'task', 'title' => 'Send the invoices', 'date' => '2026-11-09']);
+        SuperAdminCalendarEvent::create(['user_id' => $this->main->id, 'type' => 'task', 'title' => 'Send the invoices', 'date' => '2026-10-09']);
         SuperAdminCalendarEvent::create(['user_id' => $this->main->id, 'type' => 'task', 'title' => 'Old and done', 'date' => '2026-10-20', 'is_done' => true]);
 
         Livewire::test(Calendar::class)
@@ -152,7 +152,7 @@ class SuperAdminCalendarTest extends TestCase
             ->assertDontSee('Board meeting')
             ->assertDontSee('Investors')
             ->assertDontSee('Sign the payroll')
-            ->assertSee('Nothing planned for today.');
+            ->assertSee('Nothing planned in November.');
 
         // Asking for the super admin's rows by id does nothing.
         $page->call('openEdit', $mine->id)->assertSet('showPanel', false)->assertSet('editingId', null)
@@ -192,11 +192,52 @@ class SuperAdminCalendarTest extends TestCase
             ->assertSee('Annual function')
             ->call('selectDay', '2026-12-16')
             ->assertSet('day', '2026-12-16')
-            ->assertSee('Wednesday')
+            ->assertSeeHtml('wire:key="cal-list-2026-12-2026-12-16"')
             ->call('setType', 'meeting')
             ->assertDontSee('Annual function')
             ->call('goToday')
             ->assertSet('month', '2026-11')
             ->assertSet('day', '2026-11-12');
+    }
+
+    /** The card on the right is the school admin's calendar card (2026-12-01): one list of the whole month. */
+    public function test_the_months_list_is_the_school_admins_card(): void
+    {
+        $this->actingAs($this->main);
+        $add = fn (array $row) => SuperAdminCalendarEvent::create($row + ['user_id' => $this->main->id]);
+        $add(['type' => 'event', 'title' => 'Foundation day', 'date' => '2026-11-25']);
+        $add(['type' => 'meeting', 'title' => 'Demo call', 'date' => '2026-11-12', 'start_time' => '16:00:00', 'end_time' => '16:30:00', 'with_whom' => 'Anita Rao', 'location' => 'https://meet.example.com/abc']);
+        $add(['type' => 'task', 'title' => 'Send the invoices', 'date' => '2026-11-09']);
+        $add(['type' => 'meeting', 'title' => 'Old review', 'date' => '2026-11-02', 'location' => 'Office']);
+        $add(['type' => 'task', 'title' => 'Renew the domain', 'date' => '2026-10-20']);
+        $add(['type' => 'event', 'title' => 'December fair', 'date' => '2026-12-03']);
+
+        $page = Livewire::test(Calendar::class);
+        $html = preg_replace('/<!--.*?-->/s', '', $page->html());   // Livewire's block markers
+        $this->assertSame(1, substr_count($html, 'data-cal-list'));
+        $list = substr($html, strpos($html, 'data-cal-list'));
+        $text = trim(preg_replace('/\s+/', ' ', strip_tags($list)));
+
+        // Everything in November in date order, then the task left open in October; a day of
+        // December that the month's grid shows is not in it.
+        $this->assertStringContainsString('Schedule November 2026 · 4 planned', $text);
+        $this->assertMatchesRegularExpression(
+            '/Mon 2 Old review Done All day · Meeting · Office.*Mon 9 Send the invoices Not done Any time · Task'
+            . '.*Thu 12 Demo call 4:00 PM – 4:30 PM · Meeting · With Anita Rao Join.*Wed 25 Foundation day All day · Event'
+            . '.*Not done yet 1 Tue 20 Renew the domain Oct Any time · Task/', $text);
+        $this->assertStringNotContainsString('December fair', $text);
+        $this->assertSame(1, substr_count($text, 'Send the invoices'));
+
+        // A row opens itself, a meeting's link is its own button and a task has its tick.
+        $this->assertStringContainsString('wire:click="openEdit(', $list);
+        $this->assertStringContainsString('href="https://meet.example.com/abc"', $list);
+        $this->assertSame(2, substr_count($list, 'wire:click="toggleDone('));
+
+        // The old cards are gone.
+        $this->assertStringNotContainsString('+ Meeting', $html);
+        $this->assertStringNotContainsString('Nothing planned for today', $html);
+
+        // Nothing matches a filter: the list says so.
+        $page->set('search', 'zzz')->assertSee('Nothing in November matches the filters.');
     }
 }

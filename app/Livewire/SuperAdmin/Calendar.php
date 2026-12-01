@@ -19,10 +19,11 @@ use Livewire\WithPagination;
  *
  * Calendar: the signed-in person's own meetings (when, with whom, where),
  * tasks (ticked off when done) and events. The month fits the window, with
- * its previous / next / Today on the card itself; Today's list — and the day
- * picked on the month — on the right, with the tasks left open from earlier
- * days. Every row is the signed-in user's own (user_id): the super admin and
- * each sub-super-admin given Calendar see, add, change and delete only theirs.
+ * its previous / next / Today on the card itself; everything on that month in
+ * one list on the right (the school admin's calendar card), then the tasks
+ * left open on earlier days it does not show. Every row is the signed-in
+ * user's own (user_id): the super admin and each sub-super-admin given
+ * Calendar see, add, change and delete only theirs.
  *
  * Queries: the website's demo requests (WebsiteDemo) with when they came and
  * their status — Pending until a time is picked on the request's own booking
@@ -565,16 +566,21 @@ class Calendar extends Component
             ];
         }
 
-        $todayItems  = $this->dayItems($today->toDateString());
-        $pickedItems = $this->day !== $today->toDateString() ? $this->dayItems($this->day) : null;
+        // The month's own days, in date order, for the list beside it.
+        $monthItems = $onGrid
+            ->filter(fn($items, $date) => str_starts_with($date, $monthStart->format('Y-m')))
+            ->sortKeys()
+            ->flatten(1)
+            ->values();
 
-        // Tasks left open on earlier days.
+        // Tasks left open on earlier days, but for those already in that list.
         $overdue = $this->mine()
             ->where('type', 'task')
             ->where('is_done', false)
             ->whereDate('date', '<', $today->toDateString())
             ->orderBy('date')
             ->orderBy('start_time')
+            ->whereNotIn('id', $monthItems->pluck('id'))
             ->limit(20)
             ->get();
 
@@ -594,9 +600,7 @@ class Calendar extends Component
             'today'       => $today,
             'monthStart'  => $monthStart,
             'weeks'       => $weeks,
-            'todayItems'  => $todayItems,
-            'pickedDate'  => Carbon::parse($this->day),
-            'pickedItems' => $pickedItems,
+            'monthItems'  => $monthItems,
             'overdue'     => $overdue,
             'stats'       => $stats,
             'filtered'    => $this->search !== '' || $this->statusFilter !== '' || $this->typeFilter !== '',
@@ -700,15 +704,6 @@ class Calendar extends Component
                     ->orWhere('location', 'like', $like)
                     ->orWhere('notes', 'like', $like));
             });
-    }
-
-    private function dayItems(string $date)
-    {
-        return $this->filtered($this->mine())
-            ->whereDate('date', $date)
-            ->get()
-            ->sortBy(fn($e) => $this->sortKey($e))
-            ->values();
     }
 
     /** Timed items by their time first, then the ones without a time; done tasks last. */

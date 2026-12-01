@@ -31,9 +31,9 @@
 @endphp
 
 {{-- On a wide screen (xl+) the Calendar tab fits the window: the page is the
-     window's height, the header takes what it needs and the month and the lists
-     share the rest — the month's weeks split its height, the lists scroll on
-     their own. Below that, or on a very short window, the page scrolls. --}}
+     window's height, the header takes what it needs and the month and its list
+     share the rest — the month's weeks split its height, the list scrolls on
+     its own. Below that, or on a very short window, the page scrolls. --}}
 <div class="min-h-screen bg-gray-50 {{ $isCal ? 'xl:h-dvh xl:min-h-[36rem] xl:flex xl:flex-col' : '' }}"
     x-data x-on:copy-text.window="navigator.clipboard && navigator.clipboard.writeText($event.detail.text)">
     @include('livewire.super-admin.partials.dash-styles')
@@ -53,9 +53,15 @@
             .cal-ge4 { display: block; }
             .cal-l3 { display: none; }
         }
-        .cal-lists::-webkit-scrollbar { width: 6px; }
-        .cal-lists::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 3px; }
-        .cal-lists::-webkit-scrollbar-track { background: transparent; }
+        /* The list on the right, as on the school admin's calendar: beside the
+           month (xl+) its card is the month's height, under it at most 26rem;
+           past that the list scrolls on a slim bar. */
+        .cal-list { overflow-y: auto; max-height: 26rem; scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+        @media (min-width: 1280px) { .cal-list { max-height: none; } }
+        .cal-list::-webkit-scrollbar { width: 4px; }
+        .cal-list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
+        .cal-list::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+        .cal-list::-webkit-scrollbar-track { background: transparent; }
     </style>
 
     {{-- ══════════ HEADER in the Fees look: the title, the figures in one line and
@@ -168,7 +174,7 @@
     </div>
 
     @if ($isCal)
-        @php $isTodayPicked = $pickedItems === null; @endphp
+        @php $isTodayPicked = $day === $today->toDateString(); @endphp
         <div class="px-4 sm:px-6 py-3 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_21rem] gap-4 items-start xl:items-stretch xl:flex-1 xl:min-h-0 xl:grid-rows-[minmax(0,1fr)]">
 
             {{-- ═══════════ MONTH — previous / next / Today on the card itself ═══════════ --}}
@@ -257,75 +263,42 @@
                 </div>
             </div>
 
-            {{-- ═══════════ LISTS — scroll on their own beside the month ═══════════ --}}
-            <div class="cal-lists space-y-4 xl:h-full xl:min-h-0 xl:overflow-y-auto xl:pr-1">
-
-                {{-- TODAY --}}
-                <div class="sa-card overflow-hidden">
-                    <div class="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between gap-3">
-                        <div class="min-w-0">
-                            <p class="sa-card-title">Today</p>
-                            <p class="sa-card-sub">{{ $today->format('l, d M Y') }}</p>
-                        </div>
-                        <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <button type="button" wire:click="openCreate('{{ $today->toDateString() }}', 'meeting')"
-                                class="px-2.5 py-1 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50">+ Meeting</button>
-                            <button type="button" wire:click="openCreate('{{ $today->toDateString() }}', 'task')"
-                                class="px-2.5 py-1 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50">+ Task</button>
-                        </div>
+            {{-- ═══════════ THE MONTH'S LIST — the school admin's calendar card: everything on
+                 the month in date order, scrolling on its own. A day picked on the month is
+                 brought into view here (the key changes with the day, so it moves only then);
+                 tasks left open on days outside this list come last. ═══════════ --}}
+            <div class="sa-card overflow-hidden flex flex-col xl:h-full xl:min-h-0" data-cal-list>
+                <div class="flex-none px-4 py-2.5 border-b border-gray-100 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="sa-card-title">Schedule</p>
+                        <p class="sa-card-sub">{{ $monthStart->format('F Y') }} · {{ $monthItems->count() }} planned</p>
                     </div>
-                    <div class="divide-y divide-gray-100">
-                        @forelse ($todayItems as $e)
-                            @include('livewire.super-admin.partials.calendar-item', ['e' => $e, 'showDate' => false])
-                        @empty
-                            <div class="px-4 py-6 text-center">
-                                <p class="text-sm text-gray-500">{{ $filtered ? 'Nothing today matches the filters.' : 'Nothing planned for today.' }}</p>
-                                <p class="text-xs text-gray-400 mt-1">Add a meeting or a task to see it here.</p>
-                            </div>
-                        @endforelse
-                    </div>
+                    <button type="button" wire:click="openCreate('{{ $day }}', 'meeting')"
+                        class="px-2.5 py-1 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 flex-shrink-0">+ Add</button>
                 </div>
+                <div class="cal-list divide-y divide-gray-100 xl:flex-1 xl:min-h-0" wire:key="cal-list-{{ $month }}-{{ $day }}"
+                    x-data x-init="$nextTick(() => { const r = $el.querySelector('[data-picked]'); if (r) $el.scrollTop += r.getBoundingClientRect().top - $el.getBoundingClientRect().top })">
+                    @forelse ($monthItems as $e)
+                        @include('livewire.super-admin.partials.calendar-item', ['e' => $e, 'picked' => $e->date->toDateString() === $day, 'tint' => !$isTodayPicked, 'away' => false])
+                    @empty
+                        <div class="px-4 py-10 text-center">
+                            <p class="text-sm text-gray-500">{{ $filtered ? 'Nothing in ' . $monthStart->format('F') . ' matches the filters.' : 'Nothing planned in ' . $monthStart->format('F') . '.' }}</p>
+                            @unless ($filtered)
+                                <button type="button" wire:click="openCreate('{{ $day }}', 'meeting')" class="mt-2 text-sm font-medium text-blue-600 hover:text-blue-800">Add a meeting or a task →</button>
+                            @endunless
+                        </div>
+                    @endforelse
 
-                {{-- THE DAY PICKED ON THE MONTH --}}
-                @unless ($isTodayPicked)
-                    <div class="sa-card overflow-hidden">
-                        <div class="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="sa-card-title">{{ $pickedDate->format('l') }}</p>
-                                <p class="sa-card-sub">{{ $pickedDate->format('d M Y') }}{{ $pickedDate->isTomorrow() ? ' · Tomorrow' : ($pickedDate->isYesterday() ? ' · Yesterday' : '') }}</p>
-                            </div>
-                            <button type="button" wire:click="openCreate('{{ $pickedDate->toDateString() }}', 'meeting')"
-                                class="px-2.5 py-1 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 flex-shrink-0">+ Add</button>
+                    @if ($overdue->isNotEmpty())
+                        <div class="px-4 py-2 bg-gray-50/60 flex items-center justify-between gap-3" data-cal-overdue>
+                            <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Not done yet</p>
+                            <span class="text-[11px] font-semibold text-red-600">{{ $overdue->count() }}</span>
                         </div>
-                        <div class="divide-y divide-gray-100">
-                            @forelse ($pickedItems as $e)
-                                @include('livewire.super-admin.partials.calendar-item', ['e' => $e, 'showDate' => false])
-                            @empty
-                                <div class="px-4 py-6 text-center">
-                                    <p class="text-sm text-gray-500">Nothing on this day.</p>
-                                </div>
-                            @endforelse
-                        </div>
-                    </div>
-                @endunless
-
-                {{-- TASKS STILL OPEN FROM EARLIER DAYS --}}
-                @if ($overdue->isNotEmpty())
-                    <div class="sa-card overflow-hidden">
-                        <div class="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="sa-card-title">Not done yet</p>
-                                <p class="sa-card-sub">Tasks from earlier days still open</p>
-                            </div>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-600">{{ $overdue->count() }}{{ $overdue->count() >= 20 ? '+' : '' }}</span>
-                        </div>
-                        <div class="divide-y divide-gray-100">
-                            @foreach ($overdue as $e)
-                                @include('livewire.super-admin.partials.calendar-item', ['e' => $e, 'showDate' => true])
-                            @endforeach
-                        </div>
-                    </div>
-                @endif
+                        @foreach ($overdue as $e)
+                            @include('livewire.super-admin.partials.calendar-item', ['e' => $e, 'picked' => false, 'tint' => false, 'away' => true])
+                        @endforeach
+                    @endif
+                </div>
             </div>
         </div>
     @else
