@@ -59,6 +59,14 @@ class AttendanceKeepSavedTest extends TestCase
             $t->string('roll_no')->nullable();
             $t->timestamps();
         });
+        // Saving a student looks up their class's sections (StudentSection).
+        Schema::create('sections', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id')->nullable();
+            $t->unsignedBigInteger('standard_id');
+            $t->string('name');
+            $t->timestamps();
+        });
         foreach (['teacher_attendances' => 'teacher_detail_id', 'student_attendances' => 'student_detail_id'] as $table => $fk) {
             Schema::create($table, function (Blueprint $t) use ($fk, $table) {
                 $t->id();
@@ -194,8 +202,8 @@ class AttendanceKeepSavedTest extends TestCase
         foreach (['Dev', 'Esha'] as $name) {
             $this->assertEquals((array) $before[$ids[$name]['id']], (array) $this->studentRow($ids[$name]['id']), "{$name} was rewritten");
         }
-        // Only the changed student is notified.
-        $this->assertSame([['user_id' => $ids['Faiz']['user_id'], 'status' => 0]], $this->pushes->rows);
+        // Only the changed student is notified, of that day.
+        $this->assertSame([['user_id' => $ids['Faiz']['user_id'], 'status' => 0, 'date' => $this->day]], $this->pushes->rows);
     }
 
     public function test_the_app_admin_screens_keep_a_marked_day_too(): void
@@ -229,6 +237,6 @@ class AttendanceKeepSavedTest extends TestCase
         $this->assertSame(0, (int) $this->studentRow($students['Faiz']['id'])->status);
         $this->assertEquals((array) $sBefore[$students['Dev']['id']], (array) $this->studentRow($students['Dev']['id']));
         $this->assertEquals((array) $sBefore[$students['Esha']['id']], (array) $this->studentRow($students['Esha']['id']));
-        $this->assertSame([['user_id' => $students['Faiz']['user_id'], 'status' => 0]], $this->pushes->rows);
+        $this->assertSame([['user_id' => $students['Faiz']['user_id'], 'status' => 0, 'date' => $this->day]], $this->pushes->rows);
     }
 }

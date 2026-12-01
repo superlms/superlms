@@ -121,7 +121,8 @@ class TeacherMarkDateTest extends TestCase
 
     public function test_the_panel_is_not_keyed_on_the_date_and_the_box_is_left_alone(): void
     {
-        $view = file_get_contents(resource_path('views/livewire/admin/attendance.blade.php'));
+        // The same on a Windows checkout (CRLF) as on the server.
+        $view = str_replace("\r\n", "\n", file_get_contents(resource_path('views/livewire/admin/attendance.blade.php')));
 
         $this->assertStringContainsString('wire:key="tmark-{{ count($teacherMark) }}"', $view);
         $this->assertStringNotContainsString('wire:model.live="tMarkDate"', $view);
@@ -133,10 +134,14 @@ class TeacherMarkDateTest extends TestCase
 
         // Its x-data holds no server data (a changed x-data restarts Alpine's
         // state under rows that keep the old one); the seed fills the rows.
-        $panel = substr($view, strpos($view, 'wire:key="tmark-{{ count($teacherMark) }}"'), 1500);
+        // Everything from the panel's key to the seed's, however long the x-data is.
+        $from = strpos($view, 'wire:key="tmark-{{ count($teacherMark) }}"');
+        $seed = strpos($view, 'wire:key="tmark-seed-{{ $tMarkDate }}"', $from);
+        $this->assertNotFalse($seed, 'No seed keyed on the date after the panel.');
+        $panel = substr($view, $from, $seed - $from);
         $this->assertStringContainsString("x-data=\"{\n                rows: {},", $panel);
-        $this->assertStringNotContainsString('rows: @js(', $panel);
-        $this->assertStringContainsString('wire:key="tmark-seed-{{ $tMarkDate }}"', $panel);
+        $this->assertStringNotContainsString('@js(', $panel);
+        $this->assertSame(1, substr_count($panel, 'x-data='), 'The seed belongs to this panel.');
         $this->assertStringContainsString(':class="{ \'bg-gray-50/60\': rows[{{ $t->id }}] === \'\' }"', $view);
         $this->assertStringContainsString(':class="{ \'{{ $statusSel[$st] }}\': rows[{{ $t->id }}] === \'{{ $st }}\', \'text-gray-500 hover:bg-gray-50\': rows[{{ $t->id }}] !== \'{{ $st }}\' }"', $view);
         $this->assertStringContainsString(':class="{ \'bg-gray-100 text-gray-500\': rows[{{ $t->id }}] === \'\', ', $view);
@@ -145,7 +150,7 @@ class TeacherMarkDateTest extends TestCase
         $compiled = Blade::compileString($view);
         $file = tempnam(sys_get_temp_dir(), 'blade') . '.php';
         file_put_contents($file, $compiled);
-        exec('php -l ' . escapeshellarg($file), $out, $code);
+        exec(escapeshellarg(PHP_BINARY) . ' -n -l ' . escapeshellarg($file), $out, $code);   // the PHP running this, on PATH or not
         @unlink($file);
         $this->assertSame(0, $code, implode("\n", $out));
     }

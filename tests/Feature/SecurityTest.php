@@ -13,6 +13,8 @@ class SecurityTest extends TestCase
      */
     public function test_example(): void
     {
+        config(['app.key' => 'base64:' . base64_encode(str_repeat('h', 32))]);   // the page's cookies are encrypted
+
         $response = $this->get('/');
 
         $response->assertStatus(200);

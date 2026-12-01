@@ -12,6 +12,8 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
+        config(['app.key' => 'base64:' . base64_encode(str_repeat('h', 32))]);   // the page's cookies are encrypted
+
         $response = $this->get('/');
 
         $response->assertStatus(200);

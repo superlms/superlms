@@ -296,13 +296,13 @@ class SchoolSiteLiveDataTest extends TestCase
         // Admission is the form; what is written there shows on Classic's home page.
         $admission = Livewire::test(WebsiteData::class)->call('openPage', 'admission')
             ->assertSee(['This page is the online admission form', 'On your home page, under the admission band', 'Introduction']);
-        foreach (['Fee note', 'Admission rules', 'Open Standard'] as $not) {
+        foreach (['Fee note', 'Admission rules', 'Open Classes'] as $not) {
             $this->assertStringNotContainsString($not, $this->text($admission->html()), $not);   // the page, not the chips' tooltips
         }
 
         // Each of the other pages shows what it reads from the school's records.
         Livewire::test(WebsiteData::class)->call('openPage', 'classes')
-            ->assertSee(['Classes, sections & subjects', 'Live', 'Nursery', 'Rose', 'Open Standard', 'Class cards']);
+            ->assertSee(['Classes, sections & subjects', 'Live', 'Nursery', 'Rose', 'Open Classes', 'Class cards']);
         $fee = Livewire::test(WebsiteData::class)->call('openPage', 'fee-structure')
             ->assertSee(['Fee structure', 'Live', '₹6,200', 'Open Fee Structure', 'Fee note', 'Fee documents']);
         $this->assertStringContainsString('/1/fee-structure', $fee->html());

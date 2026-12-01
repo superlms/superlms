@@ -45,6 +45,14 @@ class AdminStudentPhotoTest extends TestCase
             $t->string('full_name')->nullable();
             $t->timestamps();
         });
+        // Saving a student looks up their class's sections (StudentSection).
+        Schema::create('sections', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id')->nullable();
+            $t->unsignedBigInteger('standard_id');
+            $t->string('name');
+            $t->timestamps();
+        });
 
         $admin = new User(['name' => 'Admin', 'email' => 'admin@example.com']);
         $admin->id = 900;
