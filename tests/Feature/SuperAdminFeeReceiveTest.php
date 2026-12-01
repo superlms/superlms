@@ -813,4 +813,57 @@ class SuperAdminFeeReceiveTest extends TestCase
         $this->assertEquals(500, $this->payment($fs->id, ['student_detail_id' => $s['kiran']])->amount);
         $this->assertReceiptsAddUp();
     }
+
+    public function test_fees_and_the_totals_stay_on_the_running_session_in_january(): void
+    {
+        $this->signIn();
+        $this->alphaStudents();   // 4 students in Alpha
+        (require base_path('database/migrations/2026_11_03_100000_create_academic_sessions_table.php'))->up();
+        $next = \App\Models\AcademicSession::create(['name' => '2027–28', 'starts_on' => '2027-04-01', 'ends_on' => '2028-03-31']);
+
+        $fs = $this->structure(['organization_id' => 1, 'fee_type' => 'per_student', 'amount' => 500]);
+        // The next session's fee, set ahead: not counted until that session runs.
+        $this->structure(['organization_id' => 1, 'fee_type' => 'per_student', 'amount' => 700, 'academic_year' => '2027-2028']);
+
+        foreach (['2027-01-01 00:00:00', '2027-03-31 23:59:59'] as $now) {
+            Carbon::setTestNow($now);
+            $sum = SuperAdminFeeTotals::summary();
+            $this->assertSame(self::YEAR, $sum['year'], $now);
+            $this->assertEquals(2000, $sum['expected'], $now);   // 500 × 4, not 700 × 4
+        }
+
+        // Money that comes in January goes on this session's fee.
+        Carbon::setTestNow('2027-01-05 10:00:00');
+        Livewire::test(Fees::class)
+            ->assertSet('academicYear', self::YEAR)
+            ->assertSet('totalFeeToCollect', 2000.0)
+            ->call('selectSchool', 1)
+            ->assertSee('₹2,000')
+            ->call('openUpdatePanelForCurrent')
+            ->set('receiveAmount', '1200')
+            ->call('applyReceivedAmount')
+            ->assertHasNoErrors();
+
+        $this->assertSame([self::YEAR], DB::table('super_admin_fee_payments')->distinct()->pluck('academic_year')->all());
+        $this->assertSame([$fs->id], DB::table('super_admin_fee_payments')->distinct()->pluck('super_admin_fee_structure_id')->all());
+        $this->assertEquals(1200, SuperAdminFeeTotals::summary()['collected']);
+        $this->assertEquals(800, SuperAdminFeeTotals::summary()['remaining']);
+
+        // A fee set in January is this session's too.
+        Livewire::test(Fees::class)->call('selectSchool', 2)
+            ->call('openAddFeePanel')
+            ->set('feePlan', 'per_student')->set('perStudentAmount', '60')
+            ->call('saveFeeStructures')->assertHasNoErrors();
+        $this->assertSame(self::YEAR, DB::table('super_admin_fee_structures')->where('organization_id', 2)->value('academic_year'));
+
+        // 1 April, the next session current: its fee, from nothing — the old money stays in its own year.
+        Carbon::setTestNow('2027-04-01 00:00:00');
+        $next->makeCurrent();
+        $sum = SuperAdminFeeTotals::summary();
+        $this->assertSame('2027-2028', $sum['year']);
+        $this->assertEquals(2800, $sum['expected']);
+        $this->assertEquals(0, $sum['collected']);
+        $this->assertEquals(1200, SuperAdminFeeTotals::summary(self::YEAR)['collected']);
+        Livewire::test(Fees::class)->assertSet('academicYear', '2027-2028')->assertSet('totalFeeToCollect', 2800.0);
+    }
 }

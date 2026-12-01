@@ -478,7 +478,6 @@ trait HandlesFeeSubmission
             foreach ($parts as $fee => $amount) {
                 if ($fee === 'transport') {
                     [$route] = TransportBilling::forStudent($orgId, (int) $student->id);
-                    $year    = (int) date('Y', strtotime((string) $meta['payment_date']));
 
                     $made[] = TransportFeePayment::create([
                         'organization_id'   => $orgId,
@@ -487,7 +486,7 @@ trait HandlesFeeSubmission
                         'amount'            => $amount,
                         'payment_mode'      => $meta['payment_mode'],
                         'payment_date'      => $meta['payment_date'],
-                        'academic_year'     => $year . '-' . substr((string) ($year + 1), -2),
+                        'academic_year'     => AcademicYear::label(Carbon::parse($meta['payment_date'])),
                         'remark'            => $meta['remark'] ?: null,
                         // transport_fee_payments keeps the collector as a user id
                         'submitted_by'      => $meta['user_id'],

@@ -5,6 +5,8 @@ namespace App\Livewire\Concerns;
 use App\Models\Admin\Transportation;
 use App\Models\Admin\TransportFeePayment;
 use App\Models\Student\StudentDetail;
+use App\Support\AcademicYear;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -605,7 +607,7 @@ trait HandlesTransportFees
                 'payment_mode'      => $this->payMode,
                 'payment_date'      => $this->payDate,
                 'receipt_number'    => $this->generateTransportReceiptNumber($orgId),
-                'academic_year'     => now()->format('Y') . '-' . substr((string) (now()->year + 1), -2),
+                'academic_year'     => AcademicYear::label(Carbon::parse($this->payDate)),
                 'remark'            => $this->payRemark ?: null,
                 'submitted_by'      => Auth::id(),
             ]);

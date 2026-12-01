@@ -33,6 +33,20 @@ class AcademicYear
         return $start->year . '-' . substr((string) ($start->year + 1), -2);
     }
 
+    /** "2026-2027" — the same session as exams, report cards and the SuperLMS fee write it. */
+    public static function full(?Carbon $on = null): string
+    {
+        $start = self::start($on);
+
+        return $start->year . '-' . ($start->year + 1);
+    }
+
+    /** What an exam's Academic Year is picked from: this session, then the next. */
+    public static function choices(?Carbon $on = null): array
+    {
+        return [self::full($on), self::full(self::start($on)->addYear())];
+    }
+
     /**
      * The twelve months of the session in order, as
      * ['key' => '2026-04', 'label' => 'Apr'] — key matches the

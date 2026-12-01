@@ -7,6 +7,7 @@ use App\Models\Admin\Transportation;
 use App\Models\Admin\TransportFeePayment;
 use App\Models\Student\StudentDetail;
 use App\Models\User;
+use App\Support\AcademicYear;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -900,7 +901,7 @@ class AdminTransportController extends ApiController
                     'payment_mode'      => $request->mode,
                     'payment_date'      => $request->date,
                     'receipt_number'    => $this->generateReceiptNumber($orgId),
-                    'academic_year'     => now()->format('Y') . '-' . substr((string) (now()->year + 1), -2),
+                    'academic_year'     => AcademicYear::label(Carbon::parse($request->date)),
                     'remark'            => $request->remark ?: null,
                     'submitted_by'      => $user->id,
                 ]);

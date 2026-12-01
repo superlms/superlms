@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AcademicYear;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ class AcademicSession extends Model
 
     /**
      * What the top bar shows: the current session's name; with none set, the
-     * year it always showed — this year and the next ("2026–27").
+     * April → March year today falls in ("2026–27").
      */
     public static function currentLabel(): string
     {
@@ -43,9 +44,15 @@ class AcademicSession extends Model
             return $current->name;
         }
 
-        $year = (int) now()->year;
+        $year = AcademicYear::start()->year;
 
         return $year . '–' . substr((string) ($year + 1), -2);
+    }
+
+    /** The year the SuperLMS fee of this session is kept under: "2026-2027". */
+    public function feeYear(): string
+    {
+        return $this->starts_on->year . '-' . ($this->starts_on->year + 1);
     }
 
     /** "2026–27" for a session that runs into the next year, "2026" within one, "2026–2028" over more. */

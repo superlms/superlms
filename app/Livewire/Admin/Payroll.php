@@ -1226,7 +1226,8 @@ class Payroll extends Component
     public function clearAttFilters(): void
     {
         $this->reset(['filterAttendanceType', 'attEmpId', 'attMonth', 'attStatus', 'attendanceDate']);
-        $this->attYear = (string) now()->year;
+        // As mount(): the April → March year, not the calendar one.
+        $this->attYear = (string) (now()->month >= 4 ? now()->year : now()->year - 1);
     }
 
     /**

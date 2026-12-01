@@ -135,7 +135,7 @@ class Fees extends Component
 
     public function mount(): void
     {
-        $this->academicYear = now()->year . '-' . (now()->year + 1);
+        $this->academicYear = \App\Support\FeeAccess::academicYear();
         $this->payDate      = now()->format('Y-m-d');
         $this->loadGlobalStats();
     }

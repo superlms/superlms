@@ -347,4 +347,35 @@ class PlatformFeeCollectFromTest extends TestCase
         // The edit form opens on what is saved.
         $page->call('setCollectFrom', 'student')->call('openUpdateFeePanel')->assertSet('feeCollectFrom', 'student');
     }
+
+    public function test_the_pay_wall_does_not_lift_on_the_first_of_january(): void
+    {
+        $fs = $this->perStudent('student');
+        $this->paid($fs, 22);
+        (require base_path('database/migrations/2026_11_03_100000_create_academic_sessions_table.php'))->up();
+        $next = \App\Models\AcademicSession::create(['name' => '2027–28', 'starts_on' => '2027-04-01', 'ends_on' => '2028-03-31']);
+        // The next session's fee, set ahead.
+        SuperAdminFeeStructure::create([
+            'organization_id' => 1, 'fee_type' => 'per_student', 'collect_from' => 'student', 'amount' => 80,
+            'academic_year' => '2027-2028', 'fee_label' => 'Annual Platform Fee', 'is_active' => true,
+        ]);
+
+        foreach (['2026-12-31 23:59:59', '2027-01-01 00:00:00', '2027-03-31 23:59:59'] as $now) {
+            Carbon::setTestNow($now);
+            FeeAccess::flush();
+            $this->assertTrue(FeeAccess::userMustPay(User::find(2)), "Riya, {$now}");
+            $this->assertFalse(FeeAccess::userMustPay(User::find(3)), "Aman has paid, {$now}");
+            $this->assertSame([21 => true], FeeAccess::lockedIds(1), $now);
+        }
+
+        // The next session current on its first day: its own fee, owed by both.
+        Carbon::setTestNow('2027-04-01 00:00:00');
+        $next->makeCurrent();
+        FeeAccess::flush();
+        $this->assertTrue(FeeAccess::userMustPay(User::find(2)));
+        $this->assertTrue(FeeAccess::userMustPay(User::find(3)));
+        Sanctum::actingAs(User::find(3));
+        $this->getJson('/api/v1/platform-fee')->assertOk()->assertJsonPath('data.amount', 80)
+            ->assertJsonPath('data.academic_year', '2027-2028');
+    }
 }

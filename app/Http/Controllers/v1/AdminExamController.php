@@ -9,6 +9,7 @@ use App\Models\Student\Chapter;
 use App\Models\Student\Section;
 use App\Models\Student\Standard;
 use App\Models\Student\Subject;
+use App\Support\AcademicYear;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -50,10 +51,10 @@ class AdminExamController extends ApiController
         return [$user, null];
     }
 
+    /** As the panel's Add Exam: this April → March session, then the next. */
     private function academicYears(): array
     {
-        $y = (int) date('Y');
-        return [($y) . '-' . ($y + 1), ($y + 1) . '-' . ($y + 2)];
+        return AcademicYear::choices();
     }
 
     // ══════════════════════════ EXAMS ══════════════════════════

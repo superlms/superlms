@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\AcademicSession;
 use App\Models\Organization;
 use App\Models\Student\StudentDetail;
 use App\Models\SuperAdmin\SuperAdminFeePayment;
@@ -37,10 +38,21 @@ class FeeAccess
     /** How long one read is trusted — a request, or a queue job, never longer. */
     private const MEMO_SECONDS = 5;
 
-    /** Current academic year, matching the "YYYY-YYYY+1" form the Fees screen uses. */
+    /**
+     * The year the SuperLMS fee runs in ("2026-2027"): the current session's
+     * (Super Admin → Session). A session made current before its first day
+     * moves no fee until that day, and with none set it is the April → March
+     * year — never the calendar year, which went on to the next session's
+     * fees on 1 January, three months early. The Fees screen, Home, Analytics
+     * and the app's pay-wall all ask here.
+     */
     public static function academicYear(): string
     {
-        return now()->year . '-' . (now()->year + 1);
+        $session = AcademicSession::current();
+
+        return $session && !$session->starts_on->isFuture()
+            ? $session->feeYear()
+            : AcademicYear::full();
     }
 
     /** Forget what was read — a structure or payment changed. */

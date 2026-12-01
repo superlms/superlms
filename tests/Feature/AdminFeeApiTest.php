@@ -220,4 +220,26 @@ class AdminFeeApiTest extends TestCase
         $this->assertSame(1, $done['stats']['approved']);
         $this->assertSame(1, $done['stats']['rejected']);
     }
+
+    public function test_a_bus_payment_is_of_the_april_to_march_year_of_its_date(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2027-04-02 10:00:00');
+        $route = DB::table('transportations')->insertGetId(['organization_id' => $this->org, 'route_name' => 'Sector 12', 'monthly_fee' => 1000]);
+        DB::table('transportation_students')->insert(['organization_id' => $this->org, 'transportation_id' => $route, 'student_detail_id' => $this->student]);
+
+        $body = ['fee_type' => 'transport', 'payment_mode' => 'cash', 'submitted_by' => 'Head', 'amount' => 1000];
+        foreach (['2026-11-10', '2027-01-01', '2027-03-31', '2027-04-01'] as $date) {
+            $this->assertSame(200, $this->api()->collect(new Request($body + ['date' => $date]), $this->student)->status(), $date);
+        }
+
+        $this->assertSame(['2026-27', '2026-27', '2026-27', '2027-28'],
+            DB::table('transport_fee_payments')->orderBy('id')->pluck('academic_year')->all());
+
+        // The January receipt counts November's money as paid; April's starts its own year.
+        $paid = fn (string $date) => \App\Support\TransportReceipt::data(
+            \App\Models\Admin\TransportFeePayment::whereDate('payment_date', $date)->sole()
+        )['paidSoFar'];
+        $this->assertSame(3000.0, $paid('2027-01-01'));
+        $this->assertSame(1000.0, $paid('2027-04-01'));
+    }
 }

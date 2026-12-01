@@ -9,6 +9,7 @@ use App\Models\Student\Chapter;
 use App\Models\Student\Section;
 use App\Models\Student\Standard;
 use App\Models\Student\Subject;
+use App\Support\AcademicYear;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -190,14 +191,10 @@ class AddExam extends Component
 
     public function loadAcademicYearOptions(): void
     {
-        $currentYear = date('Y');
-        $nextYear    = $currentYear + 1;
-
-        $this->academicYearOptions = [
-            $currentYear . '-' . $nextYear,
-            $nextYear . '-' . ($nextYear + 1),
-        ];
-        $this->academicYear = $currentYear . '-' . $nextYear;
+        // April → March: an exam held in January–March is this session's, and
+        // the report card looks for it under this session's year.
+        $this->academicYearOptions = AcademicYear::choices();
+        $this->academicYear        = $this->academicYearOptions[0];
     }
 
     public function loadLookups(): void

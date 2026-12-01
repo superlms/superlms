@@ -7,9 +7,12 @@ use App\Livewire\SuperAdmin\QuickLinks;
 use App\Livewire\SuperAdmin\Session as SessionPage;
 use App\Models\AcademicSession;
 use App\Models\User;
+use App\Support\AcademicYear;
+use App\Support\FeeAccess;
 use App\Support\SessionChangeOtp;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -130,7 +133,64 @@ class SuperAdminSessionTest extends TestCase
     public function test_without_sessions_the_top_bar_keeps_this_years_label(): void
     {
         // Before the migration has run, nothing breaks.
-        $this->assertSame($this->label($this->year), AcademicSession::currentLabel());
+        $this->assertSame($this->label(AcademicYear::start()->year), AcademicSession::currentLabel());
+
+        // The April → March year: January is still the session that began in April.
+        Carbon::setTestNow('2027-01-01 00:00:00');
+        $this->assertSame('2026–27', AcademicSession::currentLabel());
+        Carbon::setTestNow('2027-04-01 00:00:00');
+        $this->assertSame('2027–28', AcademicSession::currentLabel());
+    }
+
+    /** The year the SuperLMS fee runs in, at a moment. */
+    private function feeYearAt(string $now): string
+    {
+        Carbon::setTestNow($now);
+
+        return FeeAccess::academicYear();
+    }
+
+    public function test_with_no_session_the_superlms_fee_runs_april_to_march(): void
+    {
+        $this->assertSame('2026-2027', $this->feeYearAt('2026-12-31 23:59:59'));
+        $this->assertSame('2026-2027', $this->feeYearAt('2027-01-01 00:00:00'));
+        $this->assertSame('2026-2027', $this->feeYearAt('2027-03-31 23:59:59'));
+        $this->assertSame('2027-2028', $this->feeYearAt('2027-04-01 00:00:00'));
+    }
+
+    public function test_the_superlms_fee_follows_the_current_session_not_the_calendar(): void
+    {
+        Carbon::setTestNow('2026-12-01 10:00:00');
+        $this->migrate();
+        $running = AcademicSession::sole();
+        $next    = AcademicSession::create(['name' => '2027–28', 'starts_on' => '2027-04-01', 'ends_on' => '2028-03-31']);
+        $this->assertSame('2026-2027', $running->feeYear());
+        $this->assertSame('2027-2028', $next->feeYear());
+
+        // Into January, and to the session's last second.
+        foreach (['2026-12-31 23:59:59', '2027-01-01 00:00:00', '2027-03-31 23:59:59'] as $now) {
+            $this->assertSame('2026-2027', $this->feeYearAt($now), $now);
+        }
+
+        // Still the current session after 1 April: the fee waits for the switch.
+        $this->assertSame('2026-2027', $this->feeYearAt('2027-04-01 09:00:00'));
+        $next->makeCurrent();
+        $this->assertSame('2027-2028', $this->feeYearAt('2027-04-01 09:00:00'));
+    }
+
+    public function test_a_session_made_current_early_moves_no_fee_before_its_first_day(): void
+    {
+        Carbon::setTestNow('2027-02-10 10:00:00');
+        Schema::create('academic_sessions', function (Blueprint $t) {
+            $t->id(); $t->string('name', 20)->unique(); $t->date('starts_on'); $t->date('ends_on');
+            $t->boolean('is_current')->default(false); $t->timestamps();
+        });
+        AcademicSession::create(['name' => '2026–27', 'starts_on' => '2026-04-01', 'ends_on' => '2027-03-31', 'is_current' => true]);
+        AcademicSession::create(['name' => '2027–28', 'starts_on' => '2027-04-01', 'ends_on' => '2028-03-31'])->makeCurrent();
+
+        $this->assertSame('2026-2027', $this->feeYearAt('2027-02-10 10:00:00'));
+        $this->assertSame('2026-2027', $this->feeYearAt('2027-03-31 23:59:59'));
+        $this->assertSame('2027-2028', $this->feeYearAt('2027-04-01 00:00:00'));
     }
 
     public function test_the_migration_starts_with_the_session_the_top_bar_showed(): void

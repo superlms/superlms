@@ -330,4 +330,37 @@ class TransportStudentsTabTest extends TestCase
         }
         $this->assertStringContainsString('wire:click="editTransportStudent(' . $asha . ', ' . $this->route . ')"', $months);
     }
+
+    #[DataProvider('pages')]
+    public function test_a_bus_payment_in_january_is_of_the_running_session(string $pageClass): void
+    {
+        Carbon::setTestNow('2027-01-05 10:00:00');
+        $asha = $this->rider('Asha');
+
+        foreach (['2027-01-05', '2027-03-31', '2027-04-01'] as $date) {
+            Livewire::test($pageClass)->set('activeTab', 'fees')
+                ->set('feeFilterRoute', (string) $this->route)->set('feeStudentId', $asha)
+                ->set('payAmount', '1000')->set('payMode', 'cash')->set('payDate', $date)
+                ->call('savePayment')->assertHasNoErrors();
+        }
+
+        $this->assertSame(['2026-27', '2026-27', '2027-28'],
+            DB::table('transport_fee_payments')->orderBy('id')->pluck('academic_year')->all());
+    }
+
+    public function test_a_bus_payment_from_the_admin_app_in_january_is_of_the_running_session(): void
+    {
+        Carbon::setTestNow('2027-01-05 10:00:00');
+        $asha = $this->rider('Asha');
+        $admin = auth()->user();
+        $admin->role = 'admin';
+        $this->actingAs($admin);
+
+        $reply = app(\App\Http\Controllers\v1\AdminTransportController::class)->recordPayment(new \Illuminate\Http\Request([
+            'student_id' => $asha, 'amount' => 1000, 'mode' => 'cash', 'date' => '2027-01-05',
+        ]));
+
+        $this->assertSame(201, $reply->status(), (string) $reply->getContent());
+        $this->assertSame('2026-27', DB::table('transport_fee_payments')->value('academic_year'));
+    }
 }
