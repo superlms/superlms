@@ -40,6 +40,8 @@ class AdminExamController extends ApiController
         'pre_board'   => 'Pre Board',
     ];
 
+    private const YEAR_MESSAGE = ['academic_year.in' => 'Pick the academic year from the list.'];
+
     private function guard(): array
     {
         [$user, $err] = $this->authUser();
@@ -51,7 +53,10 @@ class AdminExamController extends ApiController
         return [$user, null];
     }
 
-    /** As the panel's Add Exam: this April → March session, then the next. */
+    /**
+     * As the panel's Add Exam: the current session's year only — a session the
+     * super admin has only added, not made current, is not offered.
+     */
     private function academicYears(): array
     {
         return AcademicYear::choices();
@@ -139,12 +144,18 @@ class AdminExamController extends ApiController
         ];
     }
 
-    private function examRules(Request $request): array
+    /** An edited exam may keep the year it already has, though it is no longer offered. */
+    private function examRules(Request $request, ?Exam $exam = null): array
     {
+        $years = $this->academicYears();
+        if ($exam && $exam->academic_year && !in_array($exam->academic_year, $years, true)) {
+            $years[] = $exam->academic_year;
+        }
+
         $rules = [
             'exam_name'     => 'required|string|max:255',
             'term'          => 'required|in:Term-1,Term-2',
-            'academic_year' => 'required|string|max:9',
+            'academic_year' => ['required', 'string', 'max:9', Rule::in($years)],
             // The panel's rule: both dates may be left out, and the end is only
             // held to the start when there is one.
             'start_date'    => 'nullable|date',
@@ -190,7 +201,7 @@ class AdminExamController extends ApiController
     {
         [$user, $err] = $this->guard();
         if ($err) return $err;
-        if ($err = $this->validateWith($request, $this->examRules($request))) return $err;
+        if ($err = $this->validateWith($request, $this->examRules($request), self::YEAR_MESSAGE)) return $err;
 
         $exam = Exam::create($this->examPayload($request, $user->organization_id, $user->id, true));
         return $this->success($this->shapeExam($exam->load('createdBy')), 'Exam created successfully!');
@@ -204,7 +215,7 @@ class AdminExamController extends ApiController
 
         $exam = Exam::where('organization_id', $user->organization_id)->find($id);
         if (!$exam) return $this->error('Exam not found.', 404);
-        if ($err = $this->validateWith($request, $this->examRules($request))) return $err;
+        if ($err = $this->validateWith($request, $this->examRules($request, $exam), self::YEAR_MESSAGE)) return $err;
 
         $exam->update($this->examPayload($request, $user->organization_id, $user->id, false));
 

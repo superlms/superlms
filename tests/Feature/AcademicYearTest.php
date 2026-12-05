@@ -43,7 +43,10 @@ class AcademicYearTest extends TestCase
 
         $this->assertSame($this_, AcademicYear::full());
         $this->assertSame($short, AcademicYear::label());
-        $this->assertSame([$this_, $next], AcademicYear::choices());
+        // No session made current here: the running year alone — the next one
+        // only once the super admin makes it current (ExamYearFollowsSessionTest).
+        $this->assertSame([$this_], AcademicYear::choices());
+        $this->assertNotContains($next, AcademicYear::choices());
     }
 
     #[DataProvider('days')]
@@ -53,12 +56,12 @@ class AcademicYearTest extends TestCase
 
         $panel = new AddExam();
         $panel->loadAcademicYearOptions();
-        $this->assertSame([$this_, $next], $panel->academicYearOptions);
+        $this->assertSame([$this_], $panel->academicYearOptions);
         $this->assertSame($this_, $panel->academicYear);
 
-        // The app's exam form is given the same two.
+        // The app's exam form is given the same.
         $app = new \ReflectionMethod(AdminExamController::class, 'academicYears');
-        $this->assertSame([$this_, $next], $app->invoke(app(AdminExamController::class)));
+        $this->assertSame([$this_], $app->invoke(app(AdminExamController::class)));
     }
 
     #[DataProvider('days')]

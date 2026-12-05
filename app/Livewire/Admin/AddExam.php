@@ -193,8 +193,31 @@ class AddExam extends Component
     {
         // April → March: an exam held in January–March is this session's, and
         // the report card looks for it under this session's year.
+        // Only the current session's year (Super Admin → Session): a session
+        // that is only added, not made current, is not offered here.
         $this->academicYearOptions = AcademicYear::choices();
         $this->academicYear        = $this->academicYearOptions[0];
+    }
+
+    /**
+     * The years the exam form offers: the ones above, and an exam being edited
+     * keeps its own year among them (read from the database, so a reload in
+     * the middle of an edit shows it too).
+     */
+    public function examYearOptions(): array
+    {
+        $years = $this->academicYearOptions ?: AcademicYear::choices();
+        $own   = $this->editId
+            ? Exam::where('organization_id', Auth::user()->organization_id)->whereKey($this->editId)->value('academic_year')
+            : null;
+
+        return $own && !in_array($own, $years, true) ? array_merge([$own], $years) : $years;
+    }
+
+    /** One of this school's exams, or a 404 — never another school's by its id. */
+    private function ownExam($id): Exam
+    {
+        return Exam::where('organization_id', Auth::user()->organization_id)->findOrFail($id);
     }
 
     public function loadLookups(): void
@@ -291,7 +314,7 @@ class AddExam extends Component
         $rules = [
             'examName'      => 'required|string|max:255',
             'term'          => 'required|in:Term-1,Term-2',
-            'academicYear'  => 'required|string|max:9',
+            'academicYear'  => ['required', 'string', 'max:9', \Illuminate\Validation\Rule::in($this->examYearOptions())],
             'startDate'     => 'nullable|date',
             // after_or_equal only makes sense when a start date is present;
             // applying it against an empty start date always fails validation.
@@ -305,7 +328,9 @@ class AddExam extends Component
             $rules['passingMarks'] = 'required|integer|min:1|lt:totalMarks';
         }
 
-        $this->validate($rules);
+        $this->validate($rules, [
+            'academicYear.in' => 'Pick the academic year from the list.',
+        ]);
 
         try {
             $examData = [
@@ -329,7 +354,8 @@ class AddExam extends Component
             }
 
             if ($this->editId) {
-                $exam = Exam::findOrFail($this->editId);
+                $exam = $this->ownExam($this->editId);
+                unset($examData['created_by']); // an edit keeps who made it
                 $exam->fill($examData);
                 $exam->save();
 
@@ -349,7 +375,7 @@ class AddExam extends Component
 
     public function onEditExam($id): void
     {
-        $exam = Exam::findOrFail($id);
+        $exam = $this->ownExam($id);
 
         $this->editId          = $exam->id;
         $this->examName        = $exam->exam_name;
@@ -385,7 +411,7 @@ class AddExam extends Component
 
     public function onViewExam($id): void
     {
-        $exam = Exam::with(['createdBy', 'updatedBy'])->findOrFail($id);
+        $exam = $this->ownExam($id)->load(['createdBy', 'updatedBy']);
 
         $this->viewModalTitle = 'Exam Details — ' . $exam->exam_name;
         $this->viewData = [
@@ -417,7 +443,7 @@ class AddExam extends Component
     public function onTogglePublish($id): void
     {
         try {
-            $exam = Exam::findOrFail($id);
+            $exam = $this->ownExam($id);
             $exam->update([
                 'is_published' => !$exam->is_published,
                 'updated_by'   => Auth::id(),
@@ -448,7 +474,9 @@ class AddExam extends Component
     public function confirmDelete(): void
     {
         try {
-            $exam = Exam::find($this->deleteTargetId);
+            $exam = $this->deleteTargetId
+                ? Exam::where('organization_id', Auth::user()->organization_id)->find($this->deleteTargetId)
+                : null;
             if ($exam) {
                 // Its teachers hear first — its syllabus says who they are.
                 app(\App\Services\TeacherPushNotifier::class)->examDeleting($exam);

@@ -583,7 +583,7 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Academic Year <span class="text-red-500">*</span></label>
                             <select wire:model.defer="academicYear" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
-                                @foreach ($academicYearOptions as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach
+                                @foreach ($this->examYearOptions() as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach
                             </select>
                             @error('academicYear')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>

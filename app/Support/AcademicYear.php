@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\AcademicSession;
 use Carbon\Carbon;
 
 /**
@@ -41,10 +42,26 @@ class AcademicYear
         return $start->year . '-' . ($start->year + 1);
     }
 
-    /** What an exam's Academic Year is picked from: this session, then the next. */
+    /**
+     * What a school's exam Academic Year is picked from (panel and app): the
+     * year of the current session (Super Admin → Session). A session the super
+     * admin has only added, not made current, is not offered to schools
+     * (user's ask of 2026-12-05). One made current before its first day comes
+     * after the running April → March year, which is still on until then.
+     * With no current session: the running year alone.
+     */
     public static function choices(?Carbon $on = null): array
     {
-        return [self::full($on), self::full(self::start($on)->addYear())];
+        $running = self::full($on);
+        $current = AcademicSession::current()?->feeYear();
+
+        if (!$current || $current === $running) {
+            return [$running];
+        }
+
+        return (int) substr($current, 0, 4) > (int) substr($running, 0, 4)
+            ? [$running, $current]
+            : [$current];
     }
 
     /**
