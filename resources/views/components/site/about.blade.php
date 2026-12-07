@@ -219,17 +219,19 @@
         </div>
     </section>
 
-    {{-- ═══════════════ OUR PLATFORMS ═══════════════ --}}
+    {{-- ═══════════════ OUR PLATFORMS ═══════════════
+         Same as the home page (user's ask of 2026-12-07): one company, a complete
+         ecosystem of SUPERLMS and SuperLearn — the Super Safe card is off. --}}
     <section class="section">
         <div class="container">
             <div class="head rv">
                 <span class="eyebrow">Our Platforms</span>
-                <h2 class="h2">One Company, <span class="grad">Three Connected Platforms</span></h2>
-                <p class="lead">SUPERLMS is one of three connected platforms
-                    operated by Super Learnings Private Limited, designed to support schools, students, and families
+                <h2 class="h2">One Company, <span class="grad">Complete Ecosystem</span></h2>
+                <p class="lead">SUPERLMS and SuperLearn make one complete ecosystem,
+                    operated by Super Learnings Private Limited and designed to support schools, students, and families
                     end-to-end — beyond the classroom, into the home.</p>
             </div>
-            <div class="apps">
+            <div class="apps two">
                 <div class="app is-feat rv">
                     <div class="app-logo"><img src="{{ \App\Support\Platform::logoUrl() }}" alt="Logo"></div>
                     <div class="app-name">SUPERLMS</div>
@@ -243,12 +245,6 @@
                     <p style="margin-bottom:0;">A companion EdTech platform
                         offering academic and competitive-exam courses, interactive lessons, practice tests, and smart
                         learning tools for students.</p>
-                </div>
-                <div class="app rv" style="--rd:.16s">
-                    <div class="app-logo"><img src="{{ asset('admin-image/Group 33079.png') }}" alt="Logo"></div>
-                    <div class="app-name">Super Safe</div>
-                    <p style="margin-bottom:0;">A parental-control application
-                        focused on screen-time monitoring, content filtering, and online safety for children.</p>
                 </div>
             </div>
         </div>

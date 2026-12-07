@@ -430,16 +430,16 @@
                     saving hours of paperwork, faster fee collection and happier classrooms.</p>
             </div>
 
-            {{-- The arrows above the reviews (user's ask of 2026-12-07); the
-                 reviews three to a row on a computer, sliding on one at a
-                 time when there are more than fit. --}}
+            {{-- The reviews fill the row as before; a round arrow either side,
+                 in the middle of the cards (user's ask of 2026-12-07). More than
+                 fit (3 on a computer) slide on one at a time. --}}
             <div class="tslider rv" id="tSlider">
-                <div class="tnav">
-                    <button type="button" class="tbtn" id="tPrev" aria-label="Previous"><x-site.icon name="chevron-left" /></button>
-                    <div class="tdots" id="tDots"></div>
-                    <button type="button" class="tbtn" id="tNext" aria-label="Next"><x-site.icon name="chevron-right" /></button>
+                <div class="tstage">
+                    <button type="button" class="tbtn tbtn-prev" id="tPrev" aria-label="Previous"><x-site.icon name="chevron-left" /></button>
+                    <div class="tview"><div class="ttrack" id="tTrack"></div></div>
+                    <button type="button" class="tbtn tbtn-next" id="tNext" aria-label="Next"><x-site.icon name="chevron-right" /></button>
                 </div>
-                <div class="tview"><div class="ttrack" id="tTrack"></div></div>
+                <div class="tdots" id="tDots"></div>
             </div>
         </div>
     </section>
@@ -629,14 +629,13 @@
     var colors = ['#0d9488', '#0f766e', '#2fae9f', '#115e56'];
     function vis() { return window.innerWidth >= 980 ? 3 : (window.innerWidth >= 640 ? 2 : 1); }
     function stars(n) { var s = ''; for (var i = 0; i < Math.max(1, Math.min(5, n || 5)); i++) s += '<svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>'; return s; }
-    // Always a row of vis() slots (3 on a computer): fewer reviews keep their
-    // width and sit in the middle; more slide on one at a time.
+    // Fewer reviews than fit share the whole row (as before); more slide on
+    // one at a time. The arrows are dimmed while there is nothing to slide.
     function layout() {
         if (!total) return;
-        var v = vis(), max = Math.max(0, total - v);
+        var v = Math.min(vis(), total), max = Math.max(0, total - v);
         cur = Math.min(cur, max);
         Array.prototype.forEach.call(track.children, function (c) { c.style.width = (100 / v) + '%'; });
-        track.classList.toggle('is-few', total < v);
         track.style.transform = cur ? 'translateX(-' + (cur * 100 / v) + '%)' : '';
         prevBtn.disabled = nextBtn.disabled = max === 0;
         dots.hidden = max === 0;
@@ -659,8 +658,10 @@
             var av = t.logo_url
                 ? '<div class="tav img"><img src="' + esc(t.logo_url) + '" alt="' + esc(t.school_name) + ' logo" loading="lazy"></div>'
                 : '<div class="tav" style="background:' + colors[i % colors.length] + '">' + esc(t.initials) + '</div>';
+            // A long review gets a smaller font, so its card stays close to the others.
+            var len = String(t.feedback || '').length, size = len > 420 ? ' is-xs' : (len > 220 ? ' is-sm' : '');
             return '<div class="tcard"><div class="tcard-in"><div class="stars">' + stars(t.rating) + '</div>' +
-                '<p class="tquote">"' + esc(t.feedback) + '"</p>' +
+                '<p class="tquote' + size + '">"' + esc(t.feedback) + '"</p>' +
                 '<div class="tauthor">' + av + '<div><div class="tname">' + esc(t.school_name) + '</div>' +
                 '<div class="trole">Verified School</div></div></div></div></div>';
         }).join('');
