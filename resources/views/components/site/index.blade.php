@@ -274,12 +274,17 @@
                     different apps.</p>
             </div>
 
+            {{-- One line of chips, a few at a time (user's ask of 2026-12-07):
+                 the line scrolls to the open one; the arrows open the one
+                 before / after. --}}
             <div class="seg-wrap rv">
+                <button type="button" class="seg-arrow" data-seg-step="-1" aria-label="Previous feature"><x-site.icon name="chevron-left" /></button>
                 <div class="seg" role="tablist">
                     @foreach ($features as $i => $f)
                         <button type="button" role="tab" data-tab="{{ $i }}">{{ $f['t'] }}<span class="seg-prog"></span></button>
                     @endforeach
                 </div>
+                <button type="button" class="seg-arrow" data-seg-step="1" aria-label="Next feature"><x-site.icon name="chevron-right" /></button>
             </div>
 
             @foreach ($features as $i => $f)
@@ -335,24 +340,27 @@
         </div>
     </section>
 
-    {{-- ═══════════════ THREE APPS ═══════════════ --}}
+    {{-- ═══════════════ THE APPS ═══════════════
+         One company, a complete ecosystem (user's ask of 2026-12-07): SuperLearn
+         (was Edyone; the SuperLMS logo) and SuperLMS — Super Safe is off the home
+         page. --}}
     <section class="section section-soft">
         <div class="container">
             <div class="head rv">
                 <span class="eyebrow">Available On All Platforms</span>
-                <h2 class="h2">One Company, <span class="grad">Three Platforms</span></h2>
-                <p class="lead">One company, three powerful platforms — Edyone, SuperLMS, and Super Safe
-                    — built to keep your entire school ecosystem connected. Access everything from any device, anytime,
-                    anywhere.</p>
+                <h2 class="h2">One Company, <span class="grad">Complete Ecosystem</span></h2>
+                <p class="lead">One company, one complete ecosystem — SuperLearn and SuperLMS — built to keep
+                    your entire school connected, from the classroom to every student's home. Access everything from
+                    any device, anytime, anywhere.</p>
             </div>
 
-            <div class="apps">
+            <div class="apps two">
                 <div class="app rv">
                     <span class="pc-flag"></span>
                     <span class="tag tag-gray"><x-site.icon name="smartphone" /> Android</span>
-                    <div class="app-logo"><img src="{{ asset('admin-image/c8cd2e7a3c40476d15ae54f52a8565b83bfc20b3.png') }}" alt="Logo"></div>
-                    <div class="app-name">Edyone</div>
-                    <p>Edyone is a comprehensive edtech platform offering academic and
+                    <div class="app-logo"><img src="{{ \App\Support\Platform::logoUrl() }}" alt="Logo"></div>
+                    <div class="app-name">SuperLearn</div>
+                    <p>SuperLearn is a comprehensive edtech platform offering academic and
                         competitive exam courses, interactive lessons, practice tests, performance tracking, and smart
                         learning tools for students.</p>
                     <a href="https://superlms.in" target="_blank" rel="noopener noreferrer" class="btn btn-dark btn-sm"><x-site.icon name="play" /> Coming Soon</a>
@@ -368,17 +376,6 @@
                         administrators, teachers, students, and parents.</p>
                     <a href="https://play.google.com/store/apps/details?id=com.edyoneapp&pcampaignid=web_share" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm"><x-site.icon name="download" /> Get it on Google Play</a>
                     <div class="app-meta"><span>⭐ 4.9</span><span>·</span><span>5K+ Downloads</span></div>
-                </div>
-
-                <div class="app rv" style="--rd:.16s">
-                    <span class="pc-flag"></span>
-                    <span class="tag tag-gray"><x-site.icon name="smartphone" /> Android</span>
-                    <div class="app-logo"><img src="{{ asset('admin-image/Group 33079.png') }}" alt="Logo"></div>
-                    <div class="app-name">Super Safe</div>
-                    <p>Super Safe is a powerful parental control app that monitors screen
-                        time, filters inappropriate content, tracks online activity, and helps parents ensure their
-                        children's digital safety.</p>
-                    <a href="https://superlmssafe.in" target="_blank" rel="noopener noreferrer" class="btn btn-dark btn-sm"><x-site.icon name="rocket" /> Coming Soon.</a>
                 </div>
             </div>
         </div>

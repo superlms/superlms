@@ -211,6 +211,11 @@
         b.classList.remove('is-auto');
       });
       panels.forEach(function (p, k) { p.classList.toggle('is-active', k === i); });
+      // A line of chips wider than its box: bring the open one to the middle.
+      var bar = btns[i].parentElement;
+      if (bar && bar.scrollWidth > bar.clientWidth) {
+        bar.scrollTo({ left: btns[i].offsetLeft - (bar.clientWidth - btns[i].offsetWidth) / 2, behavior: reduce ? 'auto' : 'smooth' });
+      }
       if (fromUser) { auto = 0; clearTimeout(timer); return; }
       if (auto && visible) {
         void btns[i].offsetWidth; btns[i].classList.add('is-auto');
@@ -219,10 +224,13 @@
       }
     }
     btns.forEach(function (b, i) {
-      b.addEventListener('click', function () {
-        show(i, true);
-        var bar = b.parentElement;
-        if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: b.offsetLeft - 40, behavior: 'smooth' });
+      b.addEventListener('click', function () { show(i, true); });
+    });
+    // Arrows beside the chips: the feature before / after.
+    $$('[data-seg-step]', root).forEach(function (a) {
+      a.addEventListener('click', function () {
+        var n = btns.length, step = Number(a.getAttribute('data-seg-step')) || 1;
+        show((cur + step + n) % n, true);
       });
     });
     if (auto && 'IntersectionObserver' in w && !reduce) {

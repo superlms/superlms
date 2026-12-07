@@ -2142,7 +2142,7 @@
                     <div style="font-size:28px;margin-bottom:14px;">📚</div>
                     <div
                         style="font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:600;color:var(--text);margin-bottom:10px;">
-                        Edyone</div>
+                        SuperLearn</div>
                     <div style="font-size:13px;color:var(--text3);line-height:1.75;">A companion EdTech platform
                         offering academic and competitive-exam courses, interactive lessons, practice tests, and smart
                         learning tools for students.</div>

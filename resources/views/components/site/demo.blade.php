@@ -24,7 +24,7 @@
                     <div style="margin-top:26px;">@include('components.site.mock.scene', ['m' => 'democall'])</div>
                     <div class="flist">
                         @foreach ([['cap', 'Complete Student Dashboard'], ['calendar-check', 'Live Attendance Marking'], ['chart', 'Real-time Analytics & Reports'], ['wallet', 'Fee Collection & Receipts'], ['pen', 'Assignment & Quiz Creator'], ['smartphone', 'Mobile App Showcase'], ['message', 'Parent-Teacher Communication'], ['lock', 'Admin Control Panel']] as $i => $f)
-                            <div class="frow-item rv" style="--rd:{{ $i * .04 }}s"><x-site.icon :name="$f[0]" /> {{ $f[1] }} <x-site.icon name="check" class="ok" /></div>
+                            <div class="frow-item rv" style="--rd:{{ $i * .04 }}s"><span class="fi-ic"><x-site.icon :name="$f[0]" /></span><span>{{ $f[1] }}</span></div>
                         @endforeach
                     </div>
                 </div>

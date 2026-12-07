@@ -3360,7 +3360,7 @@
             <div class="section-center reveal">
                 <div class="section-tag tag-dual">Available On All Platforms</div>
                 <h2 class="section-title">One Company, <span class="gradient-text">Three Platforms</span></h2>
-                <p class="section-subtitle">One company, three powerful platforms — Edyone, SuperLMS, and Super Safe
+                <p class="section-subtitle">One company, three powerful platforms — SuperLearn, SuperLMS, and Super Safe
                     — built to keep your entire school ecosystem connected. Access everything from any device, anytime,
                     anywhere.</p>
             </div>
@@ -3371,11 +3371,11 @@
                     <div class="app-badge" style="background:rgba(34,197,94,0.12);color:#15803d;">🤖 Android</div>
                     <div class="app-card-icon"
                         style="background:linear-gradient(135deg,rgba(34,197,94,0.12),rgba(34,197,94,0.05));">
-                        <img src="{{ asset('admin-image/c8cd2e7a3c40476d15ae54f52a8565b83bfc20b3.png') }}"
+                        <img src="{{ \App\Support\Platform::logoUrl() }}"
                             alt="Logo" class="w-12 h-12 object-contain mb-2" style="width:48px;height:48px;object-fit:contain;">
                     </div>
-                    <div class="app-card-name">Edyone</div>
-                    <div class="app-card-desc">Edyone is a comprehensive edtech platform offering academic and
+                    <div class="app-card-name">SuperLearn</div>
+                    <div class="app-card-desc">SuperLearn is a comprehensive edtech platform offering academic and
                         competitive exam courses, interactive lessons, practice tests, performance tracking, and smart
                         learning tools for students.</div>
                     <a href="https://superlms.in" target="_blank" rel="noopener noreferrer" class="app-dl-btn app-dl-btn-primary">

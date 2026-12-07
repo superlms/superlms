@@ -238,8 +238,8 @@
                         teachers, students, and parents.</p>
                 </div>
                 <div class="app rv" style="--rd:.08s">
-                    <div class="app-logo"><img src="{{ asset('admin-image/c8cd2e7a3c40476d15ae54f52a8565b83bfc20b3.png') }}" alt="Logo"></div>
-                    <div class="app-name">Edyone</div>
+                    <div class="app-logo"><img src="{{ \App\Support\Platform::logoUrl() }}" alt="Logo"></div>
+                    <div class="app-name">SuperLearn</div>
                     <p style="margin-bottom:0;">A companion EdTech platform
                         offering academic and competitive-exam courses, interactive lessons, practice tests, and smart
                         learning tools for students.</p>
