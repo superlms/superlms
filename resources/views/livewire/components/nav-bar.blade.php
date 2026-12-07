@@ -338,35 +338,120 @@
         </div>
     </nav>
 
-    {{-- ── Notification Panel ── --}}
+    {{-- ── Notification Panel ──
+         In the panels' website look (user's ask of 2026-12-07): one header
+         (title, unread count, close — the list's own "Notifications" title is
+         gone), the list's toolbar under it, and a hairline scrollbar like the
+         sidebar menu's instead of the browser's wide one with arrows. No
+         cards (user's ask): each notification is a plain row — the icon in a
+         circle first, then the heading and a small description in full —
+         with a hairline divider between rows; the tick and delete sit at the
+         row's end. 460px wide so a long description has room. Only the list
+         scrolls; the header and toolbar stay put. Every panel's bell opens
+         this same panel. The np-* styles below are also used by
+         livewire.components.notification, which only ever renders in here. --}}
     @if ($showNotifications)
-        <div class="fixed inset-0 z-[100]" x-data="{ show: true }" x-show="show"
-            x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0"
-            x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200"
-            x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0">
+        <style>
+            .np { --np-ink: #0c2620; --np-text: #44544f; --np-mute: #8b9893; --np-line: #eef1f0; --np-hover: #f3f6f5;
+                  --np-teal: #0d9488; --np-teal-50: #e4f6f2; --np-rose: #e11d48;
+                  font-family: 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif; color: var(--np-text); }
+            .np-shade { position: absolute; inset: 0; background: rgba(12, 38, 32, .22); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: np-fade .2s ease both; }
+            .np-panel { position: absolute; top: 0; right: 0; z-index: 10; height: 100%; width: 100%; max-width: 460px; background: #fff;
+                        display: flex; flex-direction: column; border-left: 1px solid var(--np-line);
+                        box-shadow: -24px 0 60px -32px rgba(12, 38, 32, .35); animation: np-in .32s cubic-bezier(.2, .7, .2, 1) both; }
+            @keyframes np-fade { from { opacity: 0; } to { opacity: 1; } }
+            @keyframes np-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+            @media (prefers-reduced-motion: reduce) { .np-shade, .np-panel { animation: none; } }
 
-            <div class="absolute inset-0 bg-black/20 backdrop-blur-sm" wire:click="$set('showNotifications', false)">
-            </div>
+            /* Header: as tall as the pages' headers (--sa-head-h), the same line under it. */
+            .np-head { display: flex; align-items: center; gap: 8px; height: var(--sa-head-h, 56px); padding: 0 12px 0 18px; flex-shrink: 0;
+                       border-bottom: var(--sa-hw, 1px) solid var(--sa-hline, var(--np-line)); }
+            .np-title { font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: var(--np-ink); }
+            .np-count { min-width: 20px; height: 20px; padding: 0 7px; border-radius: 999px; display: inline-grid; place-items: center;
+                        background: var(--np-teal-50); color: var(--np-teal); font-size: 11px; font-weight: 600; line-height: 1; }
+            .np-x { margin-left: auto; width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; color: var(--np-mute); transition: background .2s, color .2s; }
+            .np-x:hover { background: var(--np-hover); color: var(--np-ink); }
+            .np-x svg { width: 16px; height: 16px; }
 
-            <div class="absolute right-0 top-0 h-full w-96 bg-white shadow-xl z-10"
-                x-transition:enter="transition ease-out duration-300" x-transition:enter-start="translate-x-full"
-                x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200"
-                x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full">
+            /* The list (livewire.components.notification) */
+            .np-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+            .np-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 6px 18px; flex-shrink: 0; font-size: 12px; }
+            .np-bar.is-sel { margin: 8px 12px 2px; padding: 6px 10px 6px 12px; border-radius: 10px; background: #fff1f2; }
+            .np-bar-txt { color: var(--np-mute); font-weight: 500; }
+            .np-bar.is-sel .np-bar-txt { color: #be123c; }
+            .np-acts { display: flex; align-items: center; gap: 2px; }
+            .np-act { height: 26px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--np-teal); transition: background .2s, color .2s; }
+            .np-act:hover { background: var(--np-teal-50); }
+            .np-act.is-del { color: var(--np-rose); }
+            .np-act.is-del:hover { background: #ffe4e8; }
+            .np-act.is-mute { color: var(--np-mute); }
+            .np-act.is-mute:hover { background: var(--np-hover); color: var(--np-ink); }
 
-                <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-                    <h3 class="text-sm font-semibold text-gray-800">Notifications</h3>
-                    <button wire:click="$set('showNotifications', false)"
-                        class="text-gray-400 hover:text-gray-600 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M6 18L18 6M6 6l12 12" />
+            /* Only the list scrolls — a hairline bar like the sidebar menu's (#sidebar-nav). */
+            .np-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px 18px; }
+            .np-list::-webkit-scrollbar { width: 3px; }
+            .np-list::-webkit-scrollbar-track { background: transparent; }
+            .np-list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+            .np-list::-webkit-scrollbar-button { display: none; }
+            @supports not selector(::-webkit-scrollbar) { .np-list { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; } }
+
+            .np-group { padding: 16px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--np-mute); }
+            .np-group:first-child { padding-top: 6px; }
+
+            /* A row (no card, no background): icon circle · heading / description / time · tick and delete.
+               A hairline divider between rows. */
+            .np-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--np-line); }
+            .np-row:last-child { border-bottom: 0; }
+            .np .np-check { -webkit-appearance: none; appearance: none; flex-shrink: 0; width: 15px; height: 15px; margin: 0; padding: 0;
+                            border: 1.5px solid #c9d3cf; border-radius: 5px; background: #fff center / 11px no-repeat; cursor: pointer;
+                            box-shadow: none; outline: none; transition: background-color .15s, border-color .15s; }
+            .np .np-check:hover { border-color: var(--np-teal); }
+            .np .np-check:focus-visible { box-shadow: 0 0 0 3px rgba(13, 148, 136, .2); }
+            .np .np-check:checked { background-color: var(--np-teal); border-color: var(--np-teal);
+                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); }
+            /* The icon centred in its circle, first in the row. */
+            .np-ic { flex-shrink: 0; width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+            .np-ic:not([class*="bg-"]) { background: #eef6f4; color: var(--np-teal); }
+            .np-ic svg { display: block; width: 17px; height: 17px; }
+            .np-main { flex: 1; min-width: 0; }
+            .np-top { display: flex; align-items: center; gap: 7px; min-height: 20px; }
+            .np-name { min-width: 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--np-ink); overflow-wrap: anywhere; }
+            .np-row.is-unread .np-name { font-weight: 600; }
+            .np-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 999px; background: var(--np-teal); }
+            .np-text { margin-top: 3px; font-size: 11.5px; line-height: 1.55; color: #7a8a84; overflow-wrap: anywhere; white-space: pre-line; }
+            .np-time { margin-top: 5px; font-size: 10.5px; color: var(--np-mute); }
+            .np-side { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 3px; }
+            .np-del { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
+                      color: #a3b0ab; opacity: 0; transition: opacity .15s, background .2s, color .2s; }
+            .np-row:hover .np-del, .np-del:focus-visible { opacity: 1; }
+            .np-del:hover { background: #ffe4e8; color: var(--np-rose); }
+            .np-del svg { width: 14px; height: 14px; }
+            @media (hover: none) { .np-del { opacity: 1; } }
+
+            .np-empty { padding: 64px 24px; text-align: center; }
+            .np-empty-ic { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 999px; display: grid; place-items: center; background: #eef6f4; color: var(--np-teal); }
+            .np-empty-ic svg { width: 22px; height: 22px; }
+            .np-empty b { display: block; font-size: 14px; font-weight: 600; color: var(--np-ink); }
+            .np-empty span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--np-mute); }
+        </style>
+        <div class="np fixed inset-0 z-[100]" x-data
+            x-on:keydown.escape.window="if (!$event.defaultPrevented) $wire.set('showNotifications', false)">
+            <div class="np-shade" wire:click="$set('showNotifications', false)"></div>
+
+            <aside class="np-panel" aria-label="Notifications">
+                <div class="np-head">
+                    <h3 class="np-title">Notifications</h3>
+                    @if (($unreadNotifications ?? 0) > 0)
+                        <span class="np-count" title="Unread">{{ $unreadNotifications > 99 ? '99+' : $unreadNotifications }}</span>
+                    @endif
+                    <button type="button" class="np-x" wire:click="$set('showNotifications', false)" title="Close" aria-label="Close">
+                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
-                <div class="h-full overflow-y-auto pb-16">
-                    <livewire:components.notification />
-                </div>
-            </div>
+                <livewire:components.notification />
+            </aside>
         </div>
     @endif
 
