@@ -348,8 +348,9 @@
          with a hairline divider between rows; the tick and delete sit at the
          row's end. 460px wide so a long description has room. Only the list
          scrolls; the header and toolbar stay put. Every panel's bell opens
-         this same panel. The np-* styles below are also used by
-         livewire.components.notification, which only ever renders in here. --}}
+         this same panel. Here: the slide-in and its header; the list (and
+         its own styles) is livewire.components.notification, told by
+         :panel that it sits in here. --}}
     @if ($showNotifications)
         <style>
             .np { --np-ink: #0c2620; --np-text: #44544f; --np-mute: #8b9893; --np-line: #eef1f0; --np-hover: #f3f6f5;
@@ -373,66 +374,9 @@
             .np-x:hover { background: var(--np-hover); color: var(--np-ink); }
             .np-x svg { width: 16px; height: 16px; }
 
-            /* The list (livewire.components.notification) */
-            .np-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-            .np-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 6px 18px; flex-shrink: 0; font-size: 12px; }
-            .np-bar.is-sel { margin: 8px 12px 2px; padding: 6px 10px 6px 12px; border-radius: 10px; background: #fff1f2; }
-            .np-bar-txt { color: var(--np-mute); font-weight: 500; }
-            .np-bar.is-sel .np-bar-txt { color: #be123c; }
-            .np-acts { display: flex; align-items: center; gap: 2px; }
-            .np-act { height: 26px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--np-teal); transition: background .2s, color .2s; }
-            .np-act:hover { background: var(--np-teal-50); }
-            .np-act.is-del { color: var(--np-rose); }
-            .np-act.is-del:hover { background: #ffe4e8; }
-            .np-act.is-mute { color: var(--np-mute); }
-            .np-act.is-mute:hover { background: var(--np-hover); color: var(--np-ink); }
-
-            /* Only the list scrolls — a hairline bar like the sidebar menu's (#sidebar-nav). */
-            .np-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px 18px; }
-            .np-list::-webkit-scrollbar { width: 3px; }
-            .np-list::-webkit-scrollbar-track { background: transparent; }
-            .np-list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
-            .np-list::-webkit-scrollbar-button { display: none; }
-            @supports not selector(::-webkit-scrollbar) { .np-list { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; } }
-
-            .np-group { padding: 16px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--np-mute); }
-            .np-group:first-child { padding-top: 6px; }
-
-            /* A row (no card, no background): icon circle · heading / description / time · tick and delete.
-               A hairline divider between rows. */
-            .np-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--np-line); }
-            .np-row:last-child { border-bottom: 0; }
-            .np .np-check { -webkit-appearance: none; appearance: none; flex-shrink: 0; width: 15px; height: 15px; margin: 0; padding: 0;
-                            border: 1.5px solid #c9d3cf; border-radius: 5px; background: #fff center / 11px no-repeat; cursor: pointer;
-                            box-shadow: none; outline: none; transition: background-color .15s, border-color .15s; }
-            .np .np-check:hover { border-color: var(--np-teal); }
-            .np .np-check:focus-visible { box-shadow: 0 0 0 3px rgba(13, 148, 136, .2); }
-            .np .np-check:checked { background-color: var(--np-teal); border-color: var(--np-teal);
-                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E"); }
-            /* The icon centred in its circle, first in the row. */
-            .np-ic { flex-shrink: 0; width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
-            .np-ic:not([class*="bg-"]) { background: #eef6f4; color: var(--np-teal); }
-            .np-ic svg { display: block; width: 17px; height: 17px; }
-            .np-main { flex: 1; min-width: 0; }
-            .np-top { display: flex; align-items: center; gap: 7px; min-height: 20px; }
-            .np-name { min-width: 0; font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--np-ink); overflow-wrap: anywhere; }
-            .np-row.is-unread .np-name { font-weight: 600; }
-            .np-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 999px; background: var(--np-teal); }
-            .np-text { margin-top: 3px; font-size: 11.5px; line-height: 1.55; color: #7a8a84; overflow-wrap: anywhere; white-space: pre-line; }
-            .np-time { margin-top: 5px; font-size: 10.5px; color: var(--np-mute); }
-            .np-side { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 3px; }
-            .np-del { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center;
-                      color: #a3b0ab; opacity: 0; transition: opacity .15s, background .2s, color .2s; }
-            .np-row:hover .np-del, .np-del:focus-visible { opacity: 1; }
-            .np-del:hover { background: #ffe4e8; color: var(--np-rose); }
-            .np-del svg { width: 14px; height: 14px; }
-            @media (hover: none) { .np-del { opacity: 1; } }
-
-            .np-empty { padding: 64px 24px; text-align: center; }
-            .np-empty-ic { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 999px; display: grid; place-items: center; background: #eef6f4; color: var(--np-teal); }
-            .np-empty-ic svg { width: 22px; height: 22px; }
-            .np-empty b { display: block; font-size: 14px; font-weight: 600; color: var(--np-ink); }
-            .np-empty span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--np-mute); }
+            /* The list itself (rows, toolbar, scrollbar) is styled by
+               livewire.components.notification, which also stands alone as
+               the school admin's Notifications page. */
         </style>
         <div class="np fixed inset-0 z-[100]" x-data
             x-on:keydown.escape.window="if (!$event.defaultPrevented) $wire.set('showNotifications', false)">
@@ -450,7 +394,7 @@
                         </svg>
                     </button>
                 </div>
-                <livewire:components.notification />
+                <livewire:components.notification :panel="true" />
             </aside>
         </div>
     @endif

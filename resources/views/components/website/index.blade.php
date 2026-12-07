@@ -3456,7 +3456,7 @@
                     <div class="price-amount">₹20<span class="price-amount-cents">.83</span></div>
                     <div class="price-sub">per month/user <span style="color:var(--violet);font-weight:600;">(billed
                             annually)</span></div>
-                    <div class="price-note">= ₹250/year · All 50+ modules</div>
+                    <div class="price-note">= ₹250/year · All 50+ modules &amp; Student ID card</div>
                     <a href="{{ url('web/pricing') }}" class="btn btn-primary"
                         style="width:100%;display:block;text-align:center;">See Full Plan →</a>
                 </div>

@@ -3,12 +3,21 @@
 namespace App\Livewire\Components;
 
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class Notification extends Component
 {
     /** IDs of notifications selected via checkbox. */
     public array $selected = [];
+
+    /**
+     * True inside the bell's slide-in (nav-bar). False when it is a page of
+     * its own — the school admin's /notification — which then gets the
+     * panels' page header and the list on a white sheet.
+     */
+    #[Locked]
+    public bool $panel = false;
 
     /** Recent notifications for the logged-in user (guarded — empty if table absent). */
     public function getItemsProperty()
@@ -79,7 +88,19 @@ class Notification extends Component
     public function render()
     {
         return view('livewire.components.notification', [
-            'items' => $this->items,
+            'items'  => $this->items,
+            // The page's header shows the unread count (the slide-in's own
+            // header has the nav bar's).
+            'unread' => $this->panel ? 0 : $this->unreadCount(),
         ]);
+    }
+
+    private function unreadCount(): int
+    {
+        try {
+            return (int) Auth::user()?->unreadNotifications()->count();
+        } catch (\Throwable $e) {
+            return 0;
+        }
     }
 }
