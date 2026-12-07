@@ -1421,12 +1421,13 @@
         }
 
         /* ─── Apps Section ─── */
+        /* Two apps now, SuperLearn and SuperLMS (Super Safe is off, 2026-12-07). */
         .apps-download-grid {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, 1fr);
             gap: 20px;
             margin-top: 52px;
-            max-width: 920px;
+            max-width: 640px;
             margin-left: auto;
             margin-right: auto;
         }
@@ -3352,17 +3353,17 @@
 
 
     <!-- ═══════════════════════════════════════════
-     THREE APPS
+     THE APPS
 ═══════════════════════════════════════════ -->
     <section class="section"
         style="background:var(--bg3);border-top:1px solid var(--border2);border-bottom:1px solid var(--border2);">
         <div style="max-width:1100px;margin:0 auto;">
             <div class="section-center reveal">
                 <div class="section-tag tag-dual">Available On All Platforms</div>
-                <h2 class="section-title">One Company, <span class="gradient-text">Three Platforms</span></h2>
-                <p class="section-subtitle">One company, three powerful platforms — SuperLearn, SuperLMS, and Super Safe
-                    — built to keep your entire school ecosystem connected. Access everything from any device, anytime,
-                    anywhere.</p>
+                <h2 class="section-title">One Company, <span class="gradient-text">Complete Ecosystem</span></h2>
+                <p class="section-subtitle">One company, one complete ecosystem — SuperLearn and SuperLMS — built to keep
+                    your entire school connected, from the classroom to every student's home. Access everything from
+                    any device, anytime, anywhere.</p>
             </div>
 
             <div class="apps-download-grid stagger-children">
@@ -3408,24 +3409,6 @@
                     </div>
                 </div>
 
-                <!-- SuperLMS Safe App -->
-                <div class="app-card">
-                    <div class="app-badge" style="background:rgba(219,87,178,0.1);color:var(--pink-dark);">🤖 Android
-                    </div>
-                    <div class="app-card-icon"
-                        style="background:linear-gradient(135deg,rgba(219,87,178,0.12),rgba(219,87,178,0.05));">
-                        <img src="{{ asset('admin-image/Group 33079.png') }}" alt="Logo"
-                            class="w-12 h-12 object-contain mb-2" style="width:48px;height:48px;object-fit:contain;">
-                    </div>
-                    <div class="app-card-name">Super Safe</div>
-                    <div class="app-card-desc">Super Safe is a powerful parental control app that monitors screen
-                        time, filters inappropriate content, tracks online activity, and helps parents ensure their
-                        children's digital safety.</div>
-                    <a href="https://superlmssafe.in" target="_blank" rel="noopener noreferrer"
-                        class="app-dl-btn app-dl-btn-primary">
-                        <span style="font-size:16px;">🚀</span> Coming Soon.
-                    </a>
-                </div>
             </div>
         </div>
     </section>

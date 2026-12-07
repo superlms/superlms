@@ -661,8 +661,15 @@ class Home extends Component
 
         $query = strtolower($this->searchQuery);
         $this->searchResults = [];
+        $org = FacadesAuth::user()?->organization;
 
         foreach ($this->routeLabels as $route => $label) {
+            // Only screens that exist and that the school's modules allow
+            // (a module turned off by the Super Admin is not offered).
+            if (! \Illuminate\Support\Facades\Route::has($route)
+                || ! \App\Support\ModuleAccess::allows($org, $route)) {
+                continue;
+            }
             if (str_contains(strtolower($label), $query)) {
                 $this->searchResults[$route] = $label;
             }
@@ -671,7 +678,7 @@ class Home extends Component
 
     public function selectResult($route)
     {
-        if (isset($this->routeLabels[$route])) {
+        if (isset($this->routeLabels[$route]) && \Illuminate\Support\Facades\Route::has($route)) {
             $this->addToRecentSearches($this->routeLabels[$route]);
             return redirect()->route($route, ['organization' => FacadesAuth::user()->organization]);
         }

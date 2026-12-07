@@ -54,7 +54,8 @@ class More extends Component
         $user = auth()->user();
 
         // A tile of a module the school has not been given is left out, as the
-        // sidebar leaves it out (Exam Copy belongs to one; the rest are core).
+        // sidebar leaves it out. Every tile is a module since 2026-12-07
+        // (config/modules.php), picked per school by the Super Admin.
         $this->items = array_values(array_filter(
             $this->items,
             fn (array $item) => \App\Support\ModuleAccess::allows($user?->organization, $item['route']),

@@ -492,7 +492,10 @@
                             <h3 class="sa-card-title">LMS Rating</h3>
                             <p class="sa-card-sub">{{ number_format((int) $totalRatings) }} rating{{ (int) $totalRatings === 1 ? '' : 's' }} from your school</p>
                         </div>
-                        <a href="{{ route('admin.rate-lms', $org) }}" class="text-xs font-medium text-violet-600 hover:text-violet-800 whitespace-nowrap">{{ $latestRating ? 'View →' : 'Rate →' }}</a>
+                        {{-- Only while the school has the Rate LMS module (config/modules.php). --}}
+                        @if (\App\Support\ModuleAccess::allows(auth()->user()?->organization, 'admin.rate-lms'))
+                            <a href="{{ route('admin.rate-lms', $org) }}" class="text-xs font-medium text-violet-600 hover:text-violet-800 whitespace-nowrap">{{ $latestRating ? 'View →' : 'Rate →' }}</a>
+                        @endif
                     </div>
                     <div class="flex items-center gap-3">
                         <p class="text-[28px] leading-none font-semibold text-gray-900 tabular-nums">{{ number_format((float) $averageRating, 1) }}</p>

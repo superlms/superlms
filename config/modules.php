@@ -13,7 +13,8 @@
 |
 | IMPORTANT — backward compatibility:
 |   * Any route NOT listed here is treated as a CORE feature and is ALWAYS
-|     available (Home, Students, Teachers, Users, Analytics, policies, etc).
+|     available (Home, Students, Teachers, Analytics, Profile, etc). Every
+|     tile of the admin's More is a module since 2026-12-07.
 |   * A school with NO saved configuration gets every module at its
 |     'default' (true) — so existing schools keep ALL features. Nothing is
 |     hidden until a super-admin explicitly turns something off.
@@ -119,7 +120,10 @@ return [
     'exam' => [
         'label'   => 'Exam',
         'default' => true,
-        'links'   => ['admin.add-exam', 'admin.seating-plan', 'admin.exam-copy'],
+        // Exam Copy is its own module since 2026-12-07 (exam_copy, below); a
+        // school that had Exam off got Exam Copy off with it (migration
+        // 2026_12_07_200000_split_exam_copy_module).
+        'links'   => ['admin.add-exam', 'admin.seating-plan'],
     ],
     'admit_card' => [
         'label'   => 'Admit Card',
@@ -145,6 +149,91 @@ return [
         'label'   => 'Admissions',
         'default' => true,
         'links'   => ['admin.admissions', 'accounts.admissions'],
+    ],
+
+    // ── The admin's More screen (user's ask of 2026-12-07): every tile is a
+    //    module the Super Admin picks, in the tiles' order. All on by default,
+    //    so a school with nothing saved keeps every tile. (Admissions is above,
+    //    Push Notification is the Notification module, kept last.)
+    'messaging' => [
+        'label'   => 'Messaging',
+        'default' => true,
+        'links'   => ['admin.messaging'],
+    ],
+    'reception' => [
+        'label'   => 'Reception',
+        'default' => true,
+        'links'   => ['admin.reception'],
+    ],
+    'gatepass' => [
+        'label'   => 'Gatepass',
+        'default' => true,
+        'links'   => ['admin.gatepass', 'admin.gatepass.pdf'],
+    ],
+    'users' => [
+        'label'   => 'Users',
+        'default' => true,
+        'links'   => ['admin.users'],
+    ],
+    'boards' => [
+        'label'   => 'Boards',
+        'default' => true,
+        'links'   => ['admin.boards'],
+    ],
+    'website_data' => [
+        'label'   => 'Website Data',
+        'default' => true,
+        'links'   => ['admin.website-data'],
+    ],
+    'exam_copy' => [
+        'label'   => 'Exam Copy',
+        'default' => true,
+        'links'   => ['admin.exam-copy'],
+    ],
+    'complaints' => [
+        'label'   => 'Complaints',
+        'default' => true,
+        'links'   => ['admin.complaints'],
+    ],
+    'contact_admin' => [
+        'label'   => 'Contact Admin',
+        'default' => true,
+        'links'   => ['admin.contact-admin'],
+    ],
+    'setting' => [
+        'label'   => 'Setting',
+        'default' => true,
+        'links'   => ['admin.setting'],
+    ],
+    'rules' => [
+        'label'   => 'Rules & Regulation',
+        'default' => true,
+        'links'   => ['admin.rules-and-regulation'],
+    ],
+    'about_app' => [
+        'label'   => 'About App',
+        'default' => true,
+        'links'   => ['admin.about-app'],
+    ],
+    'rate_lms' => [
+        'label'   => 'Rate LMS',
+        'default' => true,
+        'links'   => ['admin.rate-lms'],
+    ],
+    'terms_conditions' => [
+        'label'   => 'Terms & Conditions',
+        'default' => true,
+        'links'   => ['admin.terms-and-condition'],
+    ],
+    'privacy_policy' => [
+        'label'   => 'Privacy Policy',
+        'default' => true,
+        'links'   => ['admin.privacy-policy'],
+    ],
+    'terms_of_use' => [
+        'label'   => 'Terms Of Use',
+        'default' => true,
+        'links'   => ['admin.terms-of-use'],
     ],
     // App push notifications. Off = no push of any kind reaches the phones of
     // this school's students, teachers or staff (App\Services\FirebaseNotificationService),

@@ -165,9 +165,14 @@ class AdminSidebarMoreTest extends TestCase
         }
     }
 
-    public function test_a_school_without_the_exam_module_has_no_exam_copy_tile(): void
+    /**
+     * Exam Copy is its own module since 2026-12-07 (every More tile is one);
+     * a school that had Exam off got exam_copy off by migration — see
+     * AdminMoreModulesTest.
+     */
+    public function test_a_school_without_the_exam_copy_module_has_no_exam_copy_tile(): void
     {
-        DB::table('module_organization')->insert(['organization_id' => 8, 'module_key' => 'exam', 'enabled' => false]);
+        DB::table('module_organization')->insert(['organization_id' => 8, 'module_key' => 'exam_copy', 'enabled' => false]);
         $this->signIn();
 
         $routes = array_column(Livewire::test(More::class)->get('items'), 'route');

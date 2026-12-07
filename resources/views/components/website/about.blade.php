@@ -798,6 +798,14 @@
             margin-top: 56px;
         }
 
+        /* Our Platforms: two cards, SUPERLMS and SuperLearn (Super Safe is off, 2026-12-07). */
+        .wmodel-grid.two {
+            grid-template-columns: repeat(2, 1fr);
+            max-width: 720px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
         .card-wmodel {
             background: #fff;
             border: 1px solid var(--border2);
@@ -1363,7 +1371,8 @@
                 padding: 64px 5%;
             }
 
-            .wmodel-grid {
+            .wmodel-grid,
+            .wmodel-grid.two {
                 grid-template-columns: 1fr;
             }
 
@@ -2122,13 +2131,13 @@
         <div style="max-width:1060px;margin:0 auto;">
             <div class="reveal" style="text-align:center;">
                 <div class="section-tag tag-dual">Our Platforms</div>
-                <h2 class="section-title" style="margin-top:16px;">One Company, <span class="gradient-text">Three
-                        Connected Platforms</span></h2>
-                <p class="section-subtitle" style="margin:0 auto;">SUPERLMS is one of three connected platforms
-                    operated by Super Learnings Private Limited, designed to support schools, students, and families
+                <h2 class="section-title" style="margin-top:16px;">One Company, <span class="gradient-text">Complete
+                        Ecosystem</span></h2>
+                <p class="section-subtitle" style="margin:0 auto;">SUPERLMS and SuperLearn make one complete ecosystem,
+                    operated by Super Learnings Private Limited and designed to support schools, students, and families
                     end-to-end — beyond the classroom, into the home.</p>
             </div>
-            <div class="wmodel-grid stagger">
+            <div class="wmodel-grid two stagger">
                 <div class="card-wmodel">
                     <div style="font-size:28px;margin-bottom:14px;">🏫</div>
                     <div
@@ -2146,14 +2155,6 @@
                     <div style="font-size:13px;color:var(--text3);line-height:1.75;">A companion EdTech platform
                         offering academic and competitive-exam courses, interactive lessons, practice tests, and smart
                         learning tools for students.</div>
-                </div>
-                <div class="card-wmodel">
-                    <div style="font-size:28px;margin-bottom:14px;">🛡️</div>
-                    <div
-                        style="font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:600;color:var(--text);margin-bottom:10px;">
-                        Super Safe</div>
-                    <div style="font-size:13px;color:var(--text3);line-height:1.75;">A parental-control application
-                        focused on screen-time monitoring, content filtering, and online safety for children.</div>
                 </div>
             </div>
         </div>

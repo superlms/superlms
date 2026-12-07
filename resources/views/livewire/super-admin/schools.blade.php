@@ -455,7 +455,7 @@
                     <div class="p-5 space-y-3">
                         <p class="text-xs text-gray-500">
                             Turn features on or off for this school. A feature turned off is hidden from the school's menu and
-                            blocked from direct access. Home, Students, Teachers, Users and Analytics are always on.
+                            blocked from direct access. Home, Students, Teachers and Analytics are always on.
                         </p>
 
                         <div class="border border-gray-200 rounded-md">

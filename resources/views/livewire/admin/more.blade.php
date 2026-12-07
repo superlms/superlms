@@ -49,6 +49,10 @@
             <p class="sk-empty" x-show="q && ![...$root.querySelectorAll('.sk-tile')].some(el => el.textContent.toLowerCase().includes(q.trim().toLowerCase()))" style="display: none">
                 Nothing found for “<span x-text="q"></span>”
             </p>
+            {{-- Every tile is a module (config/modules.php): a school given none of them. --}}
+            @if (empty($items))
+                <p class="sk-empty">Nothing here for your school yet.</p>
+            @endif
         </div>
     </div>
 </div>
