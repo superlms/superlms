@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Admin\TeacherTimeTable;
+use App\Models\Admin\TimetableLayout;
 use App\Models\Admin\TimetablePeriod;
 use App\Models\Student\Section;
 use App\Models\Student\SectionSubject;
@@ -65,6 +66,13 @@ class TimeTable extends Component
     public string $pickSection  = '';
     public array  $pickSections = [];
 
+    // Weekly or Simple (user's ask of 2026-12-17), picked in the same box:
+    // Weekly is Monday to Saturday, each day its own; Simple is the periods
+    // only, one subject and one teacher each, the same every day. While
+    // editing, $editLayout is the layout the week on screen is being made in.
+    public string $pickLayout = TimetableLayout::WEEKLY;
+    public string $editLayout = '';
+
     // ─── Delete confirm ──────────────────────────────────────────────────
     public bool   $showDeleteConfirm = false;
     public string $deleteStandardId  = '';
@@ -96,6 +104,8 @@ class TimeTable extends Component
     private ?array $lunchRead   = null;
     private bool   $lunchKnown  = false;
     private string $periodEndWas = '';
+    /** Each section's saved layout, read once a request: [section id => 'weekly'|'simple']. */
+    private array  $layoutsRead = [];
 
     protected $queryString = [
         'viewMode'      => ['except' => 'class'],
@@ -1227,7 +1237,63 @@ class TimeTable extends Component
             $this->startCreate();
             return;
         }
-        $this->editing = true;
+        $this->editLayout = $this->storedLayout((int) $this->filterSection);
+        $this->editing    = true;
+    }
+
+    // ─── Weekly or Simple ────────────────────────────────────────────────
+    /** A section's saved layout: 'simple' or 'weekly'. */
+    private function storedLayout(int $sectionId): string
+    {
+        return $this->layoutsRead[$sectionId] ??= TimetableLayout::of((int) Auth::user()->organization_id, $sectionId);
+    }
+
+    /**
+     * The layout the class's week on screen is drawn in: while it is being
+     * edited, the one it is being made in (picked in the Create box); else the
+     * section's own. The teacher's week is always Monday to Saturday.
+     */
+    private function layoutOnScreen(): string
+    {
+        if ($this->viewMode !== 'class' || !$this->filterClass || !$this->filterSection) {
+            return TimetableLayout::WEEKLY;
+        }
+        if ($this->editing && in_array($this->editLayout, [TimetableLayout::WEEKLY, TimetableLayout::SIMPLE], true)) {
+            return $this->editLayout;
+        }
+        return $this->storedLayout((int) $this->filterSection);
+    }
+
+    /** Does the section have any period in its timetable yet? */
+    private function sectionHasTimetable(int $standardId, int $sectionId): bool
+    {
+        return TeacherTimeTable::where('organization_id', Auth::user()->organization_id)
+            ->where('standard_id', $standardId)
+            ->where('section_id', $sectionId)
+            ->exists();
+    }
+
+    /** A section picked in the Create box that has a timetable already: its own layout is picked with it. */
+    private function pickLayoutOfSection(): void
+    {
+        if ($this->pickClass && $this->pickSection && $this->sectionHasTimetable((int) $this->pickClass, (int) $this->pickSection)) {
+            $this->pickLayout = $this->storedLayout((int) $this->pickSection);
+        }
+    }
+
+    /**
+     * What the Create box says under Weekly / Simple: a section whose weekly
+     * timetable is to become Simple has each period made the same every day
+     * when it is saved.
+     */
+    private function pickNote(): string
+    {
+        if ($this->pickLayout !== TimetableLayout::SIMPLE || !$this->pickClass || !$this->pickSection
+            || $this->storedLayout((int) $this->pickSection) === TimetableLayout::SIMPLE
+            || !$this->sectionHasTimetable((int) $this->pickClass, (int) $this->pickSection)) {
+            return '';
+        }
+        return 'This section has a weekly timetable. Saved as Simple, each period becomes the same on every day.';
     }
 
     /**
@@ -1246,6 +1312,7 @@ class TimeTable extends Component
         $this->updatedPickClass();
         if ($this->filterSection && collect($this->pickSections)->contains(fn ($s) => (string) $s['id'] === (string) $this->filterSection)) {
             $this->pickSection = $this->filterSection;
+            $this->pickLayoutOfSection();
         }
         $this->showPick = true;
     }
@@ -1257,6 +1324,19 @@ class TimeTable extends Component
             : [];
         // A class with one section has it picked.
         $this->pickSection = count($this->pickSections) === 1 ? (string) $this->pickSections[0]['id'] : '';
+        $this->pickLayoutOfSection();
+    }
+
+    public function updatedPickSection(): void
+    {
+        $this->pickLayoutOfSection();
+    }
+
+    public function updatedPickLayout(): void
+    {
+        if (!in_array($this->pickLayout, [TimetableLayout::WEEKLY, TimetableLayout::SIMPLE], true)) {
+            $this->pickLayout = TimetableLayout::WEEKLY;
+        }
     }
 
     public function closePick(): void
@@ -1277,13 +1357,15 @@ class TimeTable extends Component
         $this->filterSection  = $this->pickSection;
         $this->filterDays     = [];
         $this->showPick       = false;
+        $this->editLayout     = $this->pickLayout === TimetableLayout::SIMPLE ? TimetableLayout::SIMPLE : TimetableLayout::WEEKLY;
         $this->editing        = true;
         $this->resetPage();
     }
 
     public function cancelEditing(): void
     {
-        $this->editing = false;
+        $this->editing    = false;
+        $this->editLayout = '';
     }
 
     /** Turns down a save: says why and leaves the page (and what was picked in it) as it is. */
@@ -1325,6 +1407,12 @@ class TimeTable extends Component
             return $this->refuse('That class is not this school\'s.');
         }
 
+        // A Simple timetable: a period is the same every day.
+        if ($this->layoutOnScreen() === TimetableLayout::SIMPLE) {
+            return $this->saveSimpleCells($edits, $org, $standard, $section);
+        }
+        $wasSimple = $this->storedLayout($section) === TimetableLayout::SIMPLE;
+
         // What the section has now, a cell at a time.
         $saved = [];
         foreach (TeacherTimeTable::where('organization_id', $org)->where('standard_id', $standard)->where('section_id', $section)->get() as $e) {
@@ -1362,8 +1450,13 @@ class TimeTable extends Component
         }
 
         if (empty($plan)) {
+            // Nothing in the cells changed; a Simple timetable opened as Weekly is Weekly now.
+            TimetableLayout::put($org, $standard, $section, TimetableLayout::WEEKLY);
+            $this->layoutsRead[$section] = TimetableLayout::WEEKLY;
             $this->editing = false;
-            $this->notification()->info('Nothing changed');
+            $wasSimple
+                ? $this->notification()->success('Saved!', 'A weekly timetable now — each day can be changed on its own.')
+                : $this->notification()->info('Nothing changed');
             return true;
         }
 
@@ -1414,11 +1507,161 @@ class TimeTable extends Component
         }
 
         $push->timetableSaved($before);
+        TimetableLayout::put($org, $standard, $section, TimetableLayout::WEEKLY);
+        $this->layoutsRead[$section] = TimetableLayout::WEEKLY;
         $n = count($plan);
         $this->notification()->success('Saved!', $n . ' period' . ($n === 1 ? '' : 's') . ' changed.');
         $this->editing = false;
         $this->loadStats();
         return true;
+    }
+
+    /**
+     * Saves a Simple timetable (2026-12-17): $edits['0|HH:MM|HH:MM'] =
+     * ['subject_id' => …, 'teacher_id' => …] — only what was changed in that
+     * period. Each period is made the same on every day, Monday to Saturday:
+     * what was picked, or else what it shows now (what it has on most days).
+     * A day that holds anything else is rewritten, one entry a day as a weekly
+     * timetable stores it, so the teachers' weeks and the app read it as ever.
+     * A teacher newly put in a period on a day must not be in another class
+     * then. Returns whether it was saved.
+     */
+    private function saveSimpleCells(array $edits, int $org, int $standard, int $section): bool
+    {
+        // What the section has now, period by period and day by day.
+        $byDay = [];
+        foreach (TeacherTimeTable::where('organization_id', $org)->where('standard_id', $standard)->where('section_id', $section)->get() as $e) {
+            $slot = substr((string) $e->start_time, 0, 5) . '|' . substr((string) $e->end_time, 0, 5);
+            $byDay[$slot][(int) $e->day_of_week][] = ['subject' => (int) $e->subject_id, 'teacher' => (int) $e->teacher_detail_id];
+        }
+
+        // Its rows: the school's periods and the section's own times.
+        $slots = [];
+        foreach ($this->periods() as $p) $slots[$p['start'] . '|' . $p['end']] = true;
+        foreach (array_keys($byDay) as $slot) $slots[$slot] = true;
+
+        $subjects = $this->subjectsFor($standard, $section);
+        $subjects = array_column($subjects, 'id');
+        $teachers = collect($this->allTeachers)->map(fn ($t) => (int) $t->id)->all();
+        foreach ($byDay as $days) {
+            foreach ($days as $items) {
+                $subjects = array_merge($subjects, array_column($items, 'subject'));
+                $teachers = array_merge($teachers, array_column($items, 'teacher'));
+            }
+        }
+
+        $plan = [];
+        foreach (array_keys($slots) as $slot) {
+            [$start, $end] = explode('|', $slot);
+            $now     = TimetableLayout::sameEveryDay($byDay[$slot] ?? []);
+            $e       = $edits['0|' . $slot] ?? [];
+            $e       = is_array($e) ? $e : [];
+            $subject = array_key_exists('subject_id', $e) ? (int) $e['subject_id'] : (int) ($now['subject'] ?? 0);
+            $teacher = array_key_exists('teacher_id', $e) ? (int) $e['teacher_id'] : (int) ($now['teacher'] ?? 0);
+            $name    = $this->simpleRowName($start, $end);
+
+            if (($subject && !in_array($subject, $subjects, true)) || ($teacher && !in_array($teacher, $teachers, true))) {
+                return $this->refuse("{$name}: that subject or teacher is not one of this class's.");
+            }
+            if ((bool) $subject !== (bool) $teacher) {
+                return $this->refuse("{$name}: pick both a subject and a teacher — or No subject and No teacher for a free period.");
+            }
+
+            // The days that do not hold just this, and whether the teacher is new on each.
+            $redo = [];
+            foreach (TimetableLayout::DAYS as $d) {
+                $there = $byDay[$slot][$d] ?? [];
+                $same  = $subject
+                    ? count($there) === 1 && $there[0]['subject'] === $subject && $there[0]['teacher'] === $teacher
+                    : empty($there);
+                if (!$same) {
+                    $redo[$d] = $teacher && !in_array($teacher, array_column($there, 'teacher'), true);
+                }
+            }
+            if ($redo) {
+                $plan[$slot] = compact('start', 'end', 'subject', 'teacher') + ['days' => $redo];
+            }
+        }
+
+        $wasWeekly = $this->storedLayout($section) !== TimetableLayout::SIMPLE;
+
+        if (empty($plan)) {
+            TimetableLayout::put($org, $standard, $section, TimetableLayout::SIMPLE);
+            $this->layoutsRead[$section] = TimetableLayout::SIMPLE;
+            $this->editing = false;
+            $wasWeekly && $byDay
+                ? $this->notification()->success('Saved!', 'A simple timetable now — the same every day.')
+                : $this->notification()->info('Nothing changed');
+            return true;
+        }
+
+        // A teacher newly put in a period must not be in another class then, on any of its days.
+        $rows = array_map(fn ($p) => ['type' => 'period', 'start' => $p['start'], 'end' => $p['end']], array_values($plan));
+        $days = [];
+        foreach ($plan as $p) $days = array_merge($days, array_keys($p['days']));
+        $elsewhere = $this->teachersElsewhere($rows, array_values(array_unique($days)), $standard, $section);
+        foreach ($plan as $slot => $p) {
+            foreach ($p['days'] as $d => $isNew) {
+                if (!$isNew) continue;
+                $clash = $elsewhere[$d][$slot][$p['teacher']]['clash'] ?? [];
+                if ($clash) {
+                    $who = collect($this->allTeachers)->first(fn ($t) => (int) $t->id === $p['teacher'])?->user?->name ?? 'The teacher';
+                    return $this->refuse($this->cellName($d, $p['start'], $p['end']) . ": {$who} is busy with " . implode(', ', $clash) . ' at this time.');
+                }
+            }
+        }
+
+        $push   = app(TeacherPushNotifier::class);
+        $before = $push->timetableSnapshot($org, $standard, $section);
+
+        try {
+            DB::transaction(function () use ($plan, $org, $standard, $section) {
+                foreach ($plan as $p) {
+                    foreach (array_keys($p['days']) as $d) {
+                        TeacherTimeTable::where('organization_id', $org)
+                            ->where('standard_id', $standard)
+                            ->where('section_id', $section)
+                            ->where('day_of_week', $d)
+                            ->where('start_time', 'like', $p['start'] . '%')
+                            ->where('end_time', 'like', $p['end'] . '%')
+                            ->delete();
+                        if ($p['subject'] && $p['teacher']) {
+                            TeacherTimeTable::create([
+                                'organization_id'   => $org,
+                                'assigned_by'       => Auth::id(),
+                                'teacher_detail_id' => $p['teacher'],
+                                'standard_id'       => $standard,
+                                'section_id'        => $section,
+                                'subject_id'        => $p['subject'],
+                                'day_of_week'       => $d,
+                                'start_time'        => $this->hms($p['start']),
+                                'end_time'          => $this->hms($p['end']),
+                                'is_active'         => true,
+                            ]);
+                        }
+                    }
+                }
+                TimetableLayout::put($org, $standard, $section, TimetableLayout::SIMPLE);
+            });
+        } catch (\Throwable $e) {
+            logger()->error('Timetable simple save error: ' . $e->getMessage());
+            return $this->refuse('Could not save — please try again.');
+        }
+
+        $push->timetableSaved($before);
+        $this->layoutsRead[$section] = TimetableLayout::SIMPLE;
+        $n = count($plan);
+        $this->notification()->success('Saved!', $n . ' period' . ($n === 1 ? '' : 's') . ' changed.');
+        $this->editing = false;
+        $this->loadStats();
+        return true;
+    }
+
+    /** A period's name in a Simple timetable's message: "Period 3", or its time when it is not one of the periods. */
+    private function simpleRowName(string $start, string $end): string
+    {
+        $no = collect($this->periods())->first(fn ($p) => $p['start'] === $start && $p['end'] === $end)['no'] ?? null;
+        return $no ? "Period {$no}" : "{$start} – {$end}";
     }
 
     /**
@@ -1482,6 +1725,9 @@ class TimeTable extends Component
                 ->where('standard_id', $this->deleteStandardId)
                 ->where('section_id',  $this->deleteSectionId)
                 ->delete();
+            // With its timetable gone the section is Weekly again, until it is made Simple.
+            TimetableLayout::put((int) $org, (int) $this->deleteStandardId, (int) $this->deleteSectionId, TimetableLayout::WEEKLY);
+            $this->layoutsRead[(int) $this->deleteSectionId] = TimetableLayout::WEEKLY;
             $push->timetableSaved($before);
             $this->notification()->success('Deleted!', 'Section timetable removed.');
             $this->loadStats();
@@ -1496,6 +1742,11 @@ class TimeTable extends Component
     {
         $org = Auth::user()->organization_id;
 
+        // Weekly or Simple: a Simple timetable is the same every day, so the
+        // days picked in the filters do not apply to it.
+        $layout = $this->layoutOnScreen();
+        $simple = $layout === TimetableLayout::SIMPLE;
+
         // CLASS VIEW: requires both class & section. TEACHER VIEW: requires teacher.
         $entries = collect();
         if ($this->viewMode === 'class' && $this->filterClass && $this->filterSection) {
@@ -1508,7 +1759,7 @@ class TimeTable extends Component
                 ->where('organization_id', $org)
                 ->where('standard_id', $this->filterClass)
                 ->where('section_id',  $this->filterSection)
-                ->when(!empty($this->filterDays), fn($q) => $q->whereIn('day_of_week', $this->filterDays))
+                ->when(!$simple && !empty($this->filterDays), fn($q) => $q->whereIn('day_of_week', $this->filterDays))
                 ->get();
         } elseif ($this->viewMode === 'teacher' && $this->filterTeacher) {
             $entries = TeacherTimeTable::with([
@@ -1530,7 +1781,7 @@ class TimeTable extends Component
         // A section with nothing yet still opens its (empty) week while it is
         // being filled in — Create Timetable.
         $blank = $this->editing && $this->viewMode === 'class' && $this->filterClass && $this->filterSection && !empty($periods);
-        $week  = ($entries->isNotEmpty() || $blank) ? $this->weekGrid($entries, $periods, $lunch) : null;
+        $week  = ($entries->isNotEmpty() || $blank) ? $this->weekGrid($entries, $periods, $lunch, $simple) : null;
         if (!$week) {
             $this->editing = false;
         }
@@ -1575,6 +1826,8 @@ class TimeTable extends Component
             'elsewhere'    => $elsewhere,
             'editSubjects' => $editSubjects,
             'editTeachers' => $editTeachers,
+            'ttLayout'     => $layout,
+            'pickNote'     => $this->showPick ? $this->pickNote() : '',
         ]);
     }
 
@@ -1587,11 +1840,15 @@ class TimeTable extends Component
      * week, the class — sections of one class taken together as one line
      * ("Class 5 · A, B"); two classes at once is a clash.
      * Class View: the section's week. Teacher View: the teacher's week.
+     *
+     * A Simple timetable (2026-12-17) is drawn as its periods alone: each
+     * row's 'one' is the subject and teacher it has every day (on most days,
+     * with 'days' saying which, when they differ), or null.
      */
-    private function weekGrid(\Illuminate\Support\Collection $entries, array $periods, ?array $lunch): array
+    private function weekGrid(\Illuminate\Support\Collection $entries, array $periods, ?array $lunch, bool $simple = false): array
     {
         $days = array_keys($this->daysOfWeek);
-        if (!empty($this->filterDays)) {
+        if (!$simple && !empty($this->filterDays)) {
             $picked = array_map('intval', $this->filterDays);
             $days   = array_values(array_filter($days, fn ($d) => in_array($d, $picked, true)));
         }
@@ -1648,6 +1905,27 @@ class TimeTable extends Component
         }
         $taught = $rows->filter(fn ($r) => !empty($r['cells']))->count();
 
+        // Simple: what each period has every day — and whether any period is
+        // not the same on all six days yet (a weekly timetable being made Simple).
+        $mixed = false;
+        if ($simple) {
+            $rows = $rows->map(function ($r) use (&$mixed) {
+                $byDay = [];
+                foreach ($r['cells'] as $day => $cells) {
+                    foreach ($cells as $c) {
+                        $byDay[$day][] = ['subject' => $c['subject_id'], 'teacher' => $c['teacher_id'], 'cell' => $c];
+                    }
+                }
+                $one = TimetableLayout::sameEveryDay($byDay);
+                $all = count(TimetableLayout::DAYS);
+                if ($one && (count($one['days']) < $all || collect($byDay)->only(TimetableLayout::DAYS)->contains(fn ($items) => count($items) > 1))) {
+                    $mixed = true;
+                }
+                $r['one'] = $one ? $one['cell'] + ['days' => $one['days'], 'every' => count($one['days']) >= $all] : null;
+                return $r;
+            });
+        }
+
         if ($lunch) {
             $at = $rows->search(fn ($r) => $r['start'] >= $lunch['start']);
             $rows->splice($at === false ? $rows->count() : $at, 0, [['type' => 'lunch', 'no' => null, 'start' => $lunch['start'], 'end' => $lunch['end'], 'cells' => []]]);
@@ -1662,6 +1940,8 @@ class TimeTable extends Component
         $sectionId  = $first ? (int) $first->section_id : (int) $this->filterSection;
 
         return [
+            'layout'        => $simple ? TimetableLayout::SIMPLE : TimetableLayout::WEEKLY,
+            'mixed'         => $mixed,
             'days'          => $days,
             'rows'          => $rows->values()->all(),
             'count'         => $taught,

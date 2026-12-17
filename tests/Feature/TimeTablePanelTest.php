@@ -88,6 +88,16 @@ class TimeTablePanelTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('timetable_layouts', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id');
+            $t->unsignedBigInteger('standard_id');
+            $t->unsignedBigInteger('section_id');
+            $t->string('layout')->default('simple');
+            $t->timestamps();
+            $t->unique(['organization_id', 'section_id']);
+        });
+
         config(['app.key' => 'base64:' . base64_encode(str_repeat('g', 32))]);
 
         $admin = new User(['name' => 'Admin', 'email' => 'admin@example.com']);
@@ -733,5 +743,162 @@ class TimeTablePanelTest extends TestCase
         $this->period(4, 1, 1, 1, '09:00', '09:45', 2);   // Ravi also in Class 6 A on Monday period 1
         $text = $this->text($this->week()->html());
         $this->assertStringContainsString('Period 1 09:00 – 09:45 R Maths Ravi Also in Class 6 · A — S Maths Sonu · with B —', $text);
+    }
+
+    // ───────────────────────── Weekly or Simple (2026-12-17) ─────────────────────────
+
+    /** The sections saved as Simple. */
+    private function simpleSections(): array
+    {
+        return DB::table('timetable_layouts')->where('organization_id', $this->org)->where('layout', 'simple')
+            ->orderBy('section_id')->pluck('section_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** "teacher subject start-end" on each of Monday to Saturday. */
+    private function everyDay(int $teacher, int $subject, string $start, string $end): array
+    {
+        return array_map(fn ($d) => "{$teacher} {$subject} {$d} {$start}-{$end}", [1, 2, 3, 4, 5, 6]);
+    }
+
+    public function test_create_box_offers_weekly_or_simple_and_simple_is_the_periods_alone(): void
+    {
+        $this->day();
+
+        // The box: the class, the section and the type — Weekly unless Simple is picked.
+        $page = Livewire::test(TimeTable::class)->call('startCreate')->assertSet('pickLayout', 'weekly');
+        $box  = substr($page->html(), strpos($page->html(), 'data-tt-pick'));
+        $this->assertStringContainsString('data-tt-type', $box);
+        $this->assertMatchesRegularExpression('/<input type="radio" name="tt-pick-layout" value="weekly" wire:model.live="pickLayout"\s+checked>.*?Weekly.*?<input type="radio" name="tt-pick-layout" value="simple" wire:model.live="pickLayout"\s*>.*?Simple/s', $box);
+
+        $page->set('pickClass', '1')->set('pickSection', '2')->set('pickLayout', 'simple')->call('openPicked')
+            ->assertSet('editing', true)->assertSet('editLayout', 'simple')->assertSet('filterSection', '2');
+
+        // Period | Subject | Teacher: a subject and a teacher dropdown a period — no days.
+        $html = $page->html();
+        $card = $this->text(substr($html, strpos($html, 'Class 5 · B</h3>')));
+        $this->assertStringContainsString('New simple timetable', $card);
+        $this->assertStringContainsString('Period Subject Teacher Period 1 09:00 – 09:45', $card);
+        $this->assertStringNotContainsString('Monday', $card);
+        $this->assertStringContainsString('aria-label="Simple timetable"', $html);
+        $this->assertSame(3, substr_count($html, 'class="tt-pick is-sub"'));
+        $this->assertSame(3, substr_count($html, 'class="tt-pick is-who"'));
+        $this->assertStringContainsString('aria-label="Subject, Period 1"', $html);
+        $this->assertStringNotContainsString('wire:click="toggleFilterDay(1)"', $html);   // no days to pick
+
+        // Saved: each period on every day, Monday to Saturday; the section is Simple.
+        $page->call('saveCells', ['0|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1'], '0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '2']])
+            ->assertSet('editing', false);
+        $want = array_merge($this->everyDay(1, 1, '09:00', '09:45'), $this->everyDay(2, 2, '09:45', '10:30'));
+        sort($want);
+        $this->assertSame($want, $this->periods(2));
+        $this->assertSame([2], $this->simpleSections());
+
+        // Shown as Simple from then on — the days picked in the filters do not split it.
+        $html = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '2')->set('filterDays', [3])->html();
+        $text = $this->text(substr($html, strpos($html, 'Class 5 · B</h3>')));
+        $this->assertStringContainsString('2 periods · Simple — the same every day, Monday to Saturday', $text);
+        $this->assertStringContainsString('Period Subject Teacher Period 1 09:00 – 09:45 Hindi R Ravi Period 2 09:45 – 10:30 Maths S Sonu 10:30 – 11:00 Lunch break Period 3 11:00 – 11:45 — —', $text);
+        // The teacher's week has the class every day.
+        $teacher = $this->text(Livewire::test(TimeTable::class)->call('setViewMode', 'teacher')->set('filterTeacher', '1')->html());
+        $this->assertStringContainsString('Ravi 6 periods a week', $teacher);
+    }
+
+    public function test_a_simple_timetable_is_changed_on_every_day_at_once(): void
+    {
+        $this->day();
+        foreach ([1, 2, 3, 4, 5, 6] as $d) $this->period(1, 1, 1, $d);   // A: Hindi with Ravi, period 1, every day
+        DB::table('timetable_layouts')->insert(['organization_id' => $this->org, 'standard_id' => 1, 'section_id' => 1, 'layout' => 'simple']);
+
+        // Edit (the pencil) opens it as it is: Simple.
+        $page = $this->week()->call('startEditing')->assertSet('editLayout', 'simple');
+        $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Ravi<\/option>/s', $page->html());
+
+        // Sonu takes period 1: on all six days.
+        $page->call('saveCells', ['0|09:00|09:45' => ['teacher_id' => '2']])->assertSet('editing', false);
+        $this->assertSame($this->everyDay(2, 1, '09:00', '09:45'), $this->periods(1));
+
+        // Only a subject picked: not saved.
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2']])->assertSet('editing', true);
+        $this->assertCount(6, $this->periods(1));
+
+        // Ravi is in Class 6 · A on Tuesday at period 2: busy, cannot be picked, and the save is refused.
+        $this->period(4, 1, 1, 2, '09:45', '10:30', 2);
+        $html = $this->week()->call('startEditing')->html();
+        $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 2".*?<option value="1"\s+disabled>Ravi — busy: Class 6 · A<\/option>/s', $html);
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '1']])->assertSet('editing', true);
+        $this->assertCount(6, $this->periods(1));
+
+        // No subject and no teacher: a free period, every day.
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:00|09:45' => ['subject_id' => '', 'teacher_id' => '']])->assertSet('editing', false);
+        $this->assertSame([], $this->periods(1));
+        $this->assertSame([1], $this->simpleSections());
+
+        // A key of the week (a day) or a time that is not a period is not taken in a Simple timetable.
+        $this->week()->call('startEditing')->call('saveCells', ['1|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1'], '0|07:00|07:30' => ['subject_id' => '1', 'teacher_id' => '1']]);
+        $this->assertSame([], $this->periods(1));
+    }
+
+    public function test_a_weekly_timetable_made_simple_is_the_same_every_day_and_back(): void
+    {
+        $this->day();
+        foreach ([1, 2, 3, 4, 5] as $d) $this->period(1, 1, 1, $d);   // A: Hindi with Ravi, Monday to Friday
+        $this->period(1, 2, 2, 6);                                    // and Maths with Sonu on Saturday
+
+        // Its own layout is picked with the section; Simple says what it will do.
+        $page = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '1')->call('startCreate')
+            ->assertSet('pickSection', '1')->assertSet('pickLayout', 'weekly');
+        $this->assertStringNotContainsString('becomes the same on every day', $page->html());
+        $page->set('pickLayout', 'simple');
+        $this->assertStringContainsString('This section has a weekly timetable. Saved as Simple, each period becomes the same on every day.', $page->html());
+
+        // Opened as Simple: what it has on most days, and a word that Save evens it out.
+        $page->call('openPicked')->assertSet('editLayout', 'simple');
+        $html = $page->html();
+        $this->assertMatchesRegularExpression('/aria-label="Subject, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Hindi<\/option>/s', $html);
+        $this->assertStringContainsString('Save makes each period the same on all six days', $this->text($html));
+
+        // Nothing picked, Save: Hindi with Ravi every day; the section is Simple.
+        $page->call('saveCells', [])->assertSet('editing', false);
+        $this->assertSame($this->everyDay(1, 1, '09:00', '09:45'), $this->periods(1));
+        $this->assertSame([1], $this->simpleSections());
+
+        // Back to Weekly: picked with the section now, and nothing in it changes.
+        $back = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '1')->call('startCreate')->assertSet('pickLayout', 'simple');
+        $back->set('pickLayout', 'weekly')->call('openPicked')->assertSet('editLayout', 'weekly');
+        $this->assertSame(18, substr_count($back->html(), 'class="tt-pick is-sub"'));
+        $back->call('saveCells', [])->assertSet('editing', false);
+        $this->assertSame([], $this->simpleSections());
+        $this->assertSame($this->everyDay(1, 1, '09:00', '09:45'), $this->periods(1));
+        $this->assertStringContainsString('Period Monday Tuesday', $this->text($this->week()->html()));
+
+        // A section without a timetable keeps the type picked in the box.
+        Livewire::test(TimeTable::class)->call('startCreate')->set('pickLayout', 'simple')
+            ->set('pickClass', '1')->set('pickSection', '3')->assertSet('pickLayout', 'simple');
+    }
+
+    public function test_deleting_a_simple_timetable_makes_the_section_weekly_again(): void
+    {
+        $this->day();
+        foreach ([1, 2, 3, 4, 5, 6] as $d) $this->period(1, 1, 1, $d);
+        DB::table('timetable_layouts')->insert(['organization_id' => $this->org, 'standard_id' => 1, 'section_id' => 1, 'layout' => 'simple']);
+
+        $this->week()->call('onDeleteSection', 1, 1)->call('confirmDelete');
+        $this->assertSame([], $this->periods(1));
+        $this->assertSame([], $this->simpleSections());
+    }
+
+    public function test_a_simple_period_shows_what_it_has_on_most_days(): void
+    {
+        $this->assertNull(\App\Models\Admin\TimetableLayout::sameEveryDay([]));
+        $this->assertNull(\App\Models\Admin\TimetableLayout::sameEveryDay([7 => [['subject' => 1, 'teacher' => 1]]]));
+
+        $one = \App\Models\Admin\TimetableLayout::sameEveryDay([
+            3 => [['subject' => 2, 'teacher' => 2, 'x' => 'b']],
+            1 => [['subject' => 1, 'teacher' => 1, 'x' => 'a']],
+            2 => [['subject' => 2, 'teacher' => 2, 'x' => 'b']],
+            4 => [['subject' => 1, 'teacher' => 1, 'x' => 'a']],
+        ]);
+        // A tie (two days each): the one on the earlier day.
+        $this->assertSame(['subject' => 1, 'teacher' => 1, 'x' => 'a', 'days' => [1, 4]], $one);
     }
 }

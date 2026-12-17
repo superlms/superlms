@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Admin\SchoolInfo;
 use App\Models\Admin\TeacherTimeTable;
+use App\Models\Admin\TimetableLayout;
 use App\Models\Organization;
 use App\Models\Student\Section;
 use App\Models\Student\Standard;
@@ -57,6 +58,24 @@ class TimetablePdfController extends Controller
             ];
         }
 
+        // A Simple timetable (2026-12-17): each period once — the subject and
+        // teacher it has every day (on most days, as the page shows it).
+        $simple = TimetableLayout::of($orgId, $section) === TimetableLayout::SIMPLE;
+        $one    = [];
+        if ($simple) {
+            $byDay = [];
+            foreach ($entries as $e) {
+                $byDay[$e->start_time . '|' . $e->end_time][(int) $e->day_of_week][] = [
+                    'subject' => (int) $e->subject_id,
+                    'teacher' => (int) $e->teacher_detail_id,
+                    'cell'    => ['subject' => $e->subject?->name ?? '—', 'teacher' => $e->teacher?->user?->name ?? '—'],
+                ];
+            }
+            foreach ($byDay as $key => $days) {
+                $one[$key] = TimetableLayout::sameEveryDay($days)['cell'] ?? null;
+            }
+        }
+
         $pdf = Pdf::loadView('pdf.admin.timetable', [
             'organization' => $org,
             'schoolInfo'   => $schoolInfo,
@@ -65,6 +84,8 @@ class TimetablePdfController extends Controller
             'days'         => $daysShort,
             'slots'        => $slots,
             'grid'         => $grid,
+            'simple'       => $simple,
+            'one'          => $one,
         ])
             ->setPaper('a4', 'landscape')
             ->setOption('dpi', 150)

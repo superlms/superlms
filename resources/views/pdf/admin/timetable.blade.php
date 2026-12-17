@@ -134,7 +134,7 @@
                     @endif
                 </td>
                 <td style="text-align: right;">
-                    <span class="doc-badge">{{ $standard->name }} · {{ $section->name }} <span class="sub">— Weekly Timetable</span></span>
+                    <span class="doc-badge">{{ $standard->name }} · {{ $section->name }} <span class="sub">— {{ !empty($simple) ? 'Timetable (every day)' : 'Weekly Timetable' }}</span></span>
                 </td>
             </tr>
         </table>
@@ -142,6 +142,30 @@
 
     @if (empty($slots))
         <div class="empty">No timetable entries scheduled for this section.</div>
+    @elseif (!empty($simple))
+        {{-- Simple (2026-12-17): each period once — the same every day, Monday to Saturday. --}}
+        <table class="grid">
+            <thead>
+                <tr>
+                    <th class="time-col">Time</th>
+                    <th>Subject</th>
+                    <th>Teacher</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($slots as $slot)
+                    @php $cell = $one[$slot['start_time'] . '|' . $slot['end_time']] ?? null; @endphp
+                    <tr>
+                        <td class="time">
+                            {{ \Carbon\Carbon::parse($slot['start_time'])->format('h:i A') }}
+                            <span class="to">to {{ \Carbon\Carbon::parse($slot['end_time'])->format('h:i A') }}</span>
+                        </td>
+                        <td><span class="subject">{{ $cell['subject'] ?? '—' }}</span></td>
+                        <td><span class="subject" style="font-weight: 400;">{{ $cell['teacher'] ?? '—' }}</span></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
     @else
         <table class="grid">
             <thead>
