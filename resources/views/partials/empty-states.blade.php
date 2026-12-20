@@ -19,7 +19,12 @@
     No page's markup changes: a small script marks the message (data-lms-empty),
     adds the grey line and the button in one box at its end, and this CSS draws
     it. Livewire's morph drops all that when it re-renders the message, so a
-    MutationObserver puts it back before the frame is painted.
+    MutationObserver puts it back before the frame is painted. Since 2026-12-20
+    the marks and the box come out of a component just before Livewire morphs
+    it: left in, the box (wire:ignore) could be matched with the new markup's
+    element in its place and stay there — Timetable's "Select a class…" card
+    turning into the new timetable kept "Use the filter above" where the grid
+    should be.
 
     Left alone: pages marked [data-no-empty-art] (Home, Analytics, Reports, Quick
     Links, More, Messages), the slide-ins and pop-ups, the filter bands, anything
@@ -269,7 +274,28 @@
             root.querySelectorAll('[data-lms-empty]').forEach(function (el) {
                 if (kept.indexOf(el) === -1) clear(el);
             });
+            // A box whose message is gone (its mark dropped some other way) goes too.
+            root.querySelectorAll('[data-lms-empty-extra]').forEach(function (box) {
+                if (!box.parentElement || !box.parentElement.hasAttribute('data-lms-empty')) box.remove();
+            });
         }
+
+        // Just before Livewire morphs a component, our marks and boxes come out
+        // of it, so the morph matches the page's own markup only; the observer
+        // puts them back after it, before paint, where a message still shows.
+        function hookMorph() {
+            if (window.__lmsEmptyMorphHook || !window.Livewire || typeof window.Livewire.hook !== 'function') return;
+            window.__lmsEmptyMorphHook = true;
+            window.Livewire.hook('morph', function (payload) {
+                var el = payload && payload.el;
+                if (!el || !el.querySelectorAll) return;
+                if (el.hasAttribute && el.hasAttribute('data-lms-empty')) clear(el);
+                el.querySelectorAll('[data-lms-empty]').forEach(clear);
+                el.querySelectorAll('[data-lms-empty-extra]').forEach(function (box) { box.remove(); });
+            });
+        }
+        document.addEventListener('livewire:init', hookMorph);
+        hookMorph();
 
         // A re-render (nodes, our own marks) is looked at again at once, before
         // the frame is painted; a tab shown or hidden (style / class / hidden)
