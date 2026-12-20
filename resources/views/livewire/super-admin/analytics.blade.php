@@ -73,10 +73,11 @@
     <div class="sk-head">
         <div class="sk-title">
             <h1>Analytics</h1>
+            {{-- The session right after the page's name (user's ask of 2026-12-20). --}}
+            @include('livewire.super-admin.partials.session-switch', ['shown' => null])
             <p>{{ now()->format('l, d M Y') }}</p>
         </div>
         <div class="sk-right">
-            @include('livewire.super-admin.partials.session-switch', ['shown' => null])
             <select wire:model.live="months" title="Months on the monthly charts" class="sk-select" aria-label="Months on the monthly charts">
                 <option value="6">Last 6 months</option>
                 <option value="12">Last 12 months</option>
@@ -92,8 +93,6 @@
             </button>
         @endforeach
     </nav>
-
-    @include('livewire.super-admin.partials.session-note', ['shown' => null, 'money' => false])
 
     <div class="p-4 sm:p-6 pt-4 sm:pt-5">
 

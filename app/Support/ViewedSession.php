@@ -57,7 +57,7 @@ class ViewedSession
         return $session->feeYear() === FeeAccess::academicYear();
     }
 
-    /** Every session, newest first, for the switch. Empty for who may not switch. */
+    /** Every session, the current one first and the next under it, for the switch. Empty for who may not switch. */
     public static function options(): Collection
     {
         return self::allowed() ? AcademicSession::switchable() : collect();

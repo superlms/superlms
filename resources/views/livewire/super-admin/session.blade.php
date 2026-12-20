@@ -58,7 +58,8 @@
                 $daysPct = round($gone / $span * 100);
                 $left    = max(0, $span - $gone);
             }
-            $perSession = $sessions->sortBy('starts_on')->map(fn ($s) => ['label' => $s->name, 'count' => $counts[$s->id]['total'] ?? 0])->values()->all();
+            // As listed everywhere (2026-12-20): the current session, then the next.
+            $perSession = $sessions->map(fn ($s) => ['label' => $s->name, 'count' => $counts[$s->id]['total'] ?? 0])->values()->all();
         @endphp
 
         <div class="sk-head">

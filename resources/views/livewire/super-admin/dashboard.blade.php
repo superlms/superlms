@@ -105,8 +105,6 @@
         </div>
     </div>
 
-    @include('livewire.super-admin.partials.session-note', ['shown' => null, 'money' => false])
-
     <div class="p-4 sm:p-6 space-y-5">
 
         {{-- ═══════════════ KPIs — figure, change vs last month, sparkline ═══════════════ --}}

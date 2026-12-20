@@ -701,7 +701,8 @@ class Session extends Component
 
     public function render()
     {
-        $sessions = AcademicSession::orderByDesc('starts_on')->get();
+        // The current session first, then the next (AcademicSession::inOrder).
+        $sessions = AcademicSession::inOrder(AcademicSession::orderBy('starts_on')->get());
         $open     = $this->schoolsOf ? $sessions->firstWhere('id', $this->schoolsOf) : null;
 
         $data = [

@@ -338,14 +338,16 @@
         }
 
         // Where the filter button goes: the header's row of buttons, else the
-        // end of the title's row, else the header's right edge.
+        // end of the title's row, else the header's right edge. The session
+        // box right after a page's name (Fees, 2026-12-20) is part of the
+        // title, never the row of buttons.
         function spot(title, h1) {
             var node = h1;
             while (node && node !== title) {
                 var row = node.parentElement, kids = [];
                 for (var i = 0; i < row.children.length; i++) {
                     var k = row.children[i];
-                    if (!injected(k) && visible(k)) kids.push(k);
+                    if (!injected(k) && visible(k) && !k.matches('[data-session-switch]')) kids.push(k);
                 }
                 var last = kids[kids.length - 1];
                 if (last && last !== node && !last.contains(h1)) {

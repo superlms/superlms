@@ -71,10 +71,12 @@
         <div class="bg-white border-b border-gray-200 sticky top-0 z-50">
             <div class="px-4 sm:px-6 py-3">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:min-h-9">
-                    <div>
+                    {{-- The session right after the page's name (user's ask of 2026-12-20). --}}
+                    <div class="flex items-center gap-3">
                         <h1 class="text-lg sm:text-xl font-bold text-gray-900">Fees</h1>
+                        @include('livewire.super-admin.partials.session-switch', ['shown' => $academicYear])
                     </div>
-                    {{-- Close enough for the five figures, the session and the button on one line at 1366; narrower, the figures wrap. --}}
+                    {{-- Close enough for the five figures and the button on one line at 1366; narrower, the figures wrap. --}}
                     <div class="flex items-center gap-3">
                         <div class="hidden lg:flex items-center gap-2 text-sm text-gray-500 divide-x divide-gray-200 min-[1360px]:whitespace-nowrap">
                             <span class="pr-2">Students: <strong class="text-gray-800">{{ number_format($totalStudentsAll) }}</strong></span>
@@ -83,7 +85,6 @@
                             <span class="px-2">Remaining: <strong class="text-red-500">₹{{ number_format($totalFeeRemaining, 0) }}</strong></span>
                             <span class="pl-2">Avg/Student: <strong class="text-gray-800">₹{{ number_format($avgFeePerStudent, 0) }}</strong></span>
                         </div>
-                        @include('livewire.super-admin.partials.session-switch', ['shown' => $academicYear])
                         <button wire:click="openUpdatePanel"
                             class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors flex-shrink-0">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -190,8 +191,6 @@
                 return [$school->id => [$structure, $expected, $collected, $expected > 0 ? round($collected / $expected * 100) : 0, $kids]];
             });
         @endphp
-
-        @include('livewire.super-admin.partials.session-note', ['shown' => $academicYear, 'money' => true])
 
         <div class="p-4 sm:p-6 space-y-4">
 
@@ -484,10 +483,11 @@
                             {{ $dStructure ? $dPlan . ($dStructure->fee_label ? ' · ' . $dStructure->fee_label : '') . ' · ' : '' }}{{ $academicYear }}
                         </p>
                     </div>
+                    {{-- The session right after the page's name (user's ask of 2026-12-20). --}}
+                    @include('livewire.super-admin.partials.session-switch', ['shown' => $academicYear])
                 </div>
 
                 <div class="flex items-center gap-2 flex-shrink-0">
-                    @include('livewire.super-admin.partials.session-switch', ['shown' => $academicYear])
                     @if ($currentFeeType)
                         {{-- Record / edit payments (the Update Fee panel) … --}}
                         <button wire:click="openUpdatePanelForCurrent"
@@ -538,8 +538,6 @@
                 @endforeach
             </nav>
         @endif
-
-        @include('livewire.super-admin.partials.session-note', ['shown' => $academicYear, 'money' => true])
 
         <div class="p-4 sm:p-6 {{ $hasStudentsTab ? 'pt-4 sm:pt-5' : '' }} space-y-5" wire:loading.delay.class="opacity-60 pointer-events-none" wire:target="setTab">
 

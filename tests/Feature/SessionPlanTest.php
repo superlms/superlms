@@ -176,11 +176,13 @@ class SessionPlanTest extends TestCase
             ->assertSeeHtml('data-session-switch')
             ->assertDontSeeHtml('data-session-note');
 
+        // No "Planning 2027–28" line under the header any more (user's ask of 2026-12-20): the switch says it.
         $page->call('viewSession', $this->next->id)
             ->assertSet('academicYear', self::NEXT)
             ->assertSet('totalFeeToCollect', 200.0)
-            ->assertSee('Planning 2027–28.')
-            ->assertSee('Schools are on 2026–27 and see none of this. Money recorded here is an advance for 2027–28.')
+            ->assertDontSee('Planning 2027–28.')
+            ->assertDontSee('see none of this')
+            ->assertDontSeeHtml('data-session-note')
             ->assertDispatchedTo(NavBar::class, 'viewed-session-changed');
 
         // What the schools and the app go by has not moved, and no session was made current.
@@ -198,6 +200,33 @@ class SessionPlanTest extends TestCase
         $this->assertNull(ViewedSession::picked());
         ViewedSession::pick($this->live->id);
         $this->assertNull(ViewedSession::picked());
+    }
+
+    public function test_the_session_comes_right_after_the_pages_name_current_first_then_the_next(): void
+    {
+        $this->perStudent(1, 90);
+        // One before the live session too.
+        $past = AcademicSession::create(['name' => '2025–26', 'starts_on' => '2025-04-01', 'ends_on' => '2026-03-31']);
+
+        // Listed everywhere: the current one, under it the next ones, then the older ones.
+        $order = [$this->live->id, $this->next->id, $this->last->id, $past->id];
+        $this->assertSame($order, AcademicSession::switchable()->pluck('id')->all());
+        $this->assertSame($order, ViewedSession::options()->pluck('id')->all());
+
+        $switchAfter = function (string $html, string $name) use ($past) {
+            $this->assertMatchesRegularExpression('/>' . preg_quote($name, '/') . '<\/h1>\s*(<!--.*?-->\s*)*<span class="sa-skin[^"]*"[^>]*data-session-switch/', $html);
+            preg_match('/data-session-switch.*?<\/select>/s', $html, $m);
+            preg_match_all('/<option value="(\d+)"/', $m[0], $ids);
+            $this->assertSame(array_map('strval', [$this->live->id, $this->next->id, $this->last->id, $past->id]), $ids[1]);
+        };
+
+        // Fees: the list's header, and a school's own page.
+        $fees = Livewire::test(Fees::class);
+        $switchAfter($fees->html(), 'Fees');
+        $this->assertMatchesRegularExpression('/Alpha School<\/h1>.*?<\/div>\s*(<!--.*?-->\s*)*<span class="sa-skin[^"]*"[^>]*data-session-switch/s', $fees->call('selectSchool', 1)->html());
+
+        // Super Admin → Session lists them in the same order.
+        $this->assertSame($order, Livewire::test(SessionPage::class)->viewData('sessions')->pluck('id')->all());
     }
 
     public function test_a_payment_goes_to_the_session_its_own_page_shows_whatever_another_tab_picked(): void

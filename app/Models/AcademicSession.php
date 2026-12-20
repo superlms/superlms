@@ -28,10 +28,38 @@ class AcademicSession extends Model
         return rescue(fn () => static::where('is_current', true)->first(), null, false);
     }
 
-    /** Every session, newest first — the top bar's session switcher (empty before the table is there). */
+    /**
+     * Every session, in the order they are listed everywhere (inOrder): the
+     * current one, then the next — for the session switches (empty before the
+     * table is there).
+     */
     public static function switchable(): \Illuminate\Support\Collection
     {
-        return rescue(fn () => static::orderByDesc('starts_on')->get(), collect(), false);
+        return rescue(fn () => static::inOrder(static::orderBy('starts_on')->get()), collect(), false);
+    }
+
+    /**
+     * Sessions as they are listed (user's ask of 2026-12-20): the current
+     * session first, under it the next one and the ones after that, then the
+     * ones before it, the latest first. With none current, the one today falls
+     * in leads; with neither, they run oldest to newest.
+     */
+    public static function inOrder(\Illuminate\Support\Collection $sessions): \Illuminate\Support\Collection
+    {
+        $byStart = $sessions->sortBy(fn (self $s) => $s->starts_on->timestamp)->values();
+        $today   = now()->startOfDay();
+        $lead    = $byStart->first(fn (self $s) => $s->is_current)
+            ?? $byStart->first(fn (self $s) => $today->between($s->starts_on->copy()->startOfDay(), $s->ends_on->copy()->endOfDay()));
+        if (!$lead) {
+            return $byStart;
+        }
+
+        $at = $lead->starts_on->timestamp;
+
+        return $byStart::make([$lead])
+            ->concat($byStart->filter(fn (self $s) => !$s->is($lead) && $s->starts_on->timestamp >= $at))
+            ->concat($byStart->filter(fn (self $s) => !$s->is($lead) && $s->starts_on->timestamp < $at)->reverse())
+            ->values();
     }
 
     /**
