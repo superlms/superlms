@@ -394,7 +394,9 @@
                         <div class="min-w-0 flex items-baseline gap-2">
                             <h3 class="text-sm font-semibold text-gray-900 truncate">{{ $byTeacher ? $week['teacher'] : $week['standard'] . ' · ' . $week['section'] }}</h3>
                             <p class="text-xs text-gray-400 truncate">
-                                @if ($isSimple && $isEditing && $week['lessons'] === 0)
+                                @if ($isEditing && empty($editSubjects))
+                                    No subjects in this section yet — add them under Classes → Subjects, then pick them here
+                                @elseif ($isSimple && $isEditing && $week['lessons'] === 0)
                                     New simple timetable — pick a subject and a teacher for each period, the same every day, then Save
                                 @elseif ($isSimple && $isEditing)
                                     Simple — the same every day{{ $week['mixed'] ? '; Save makes each period the same on all six days' : '' }}. Pick from a period's arrow, then Save

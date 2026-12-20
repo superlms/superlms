@@ -61,6 +61,14 @@ class TimeTablePanelTest extends TestCase
             $t->unsignedBigInteger('subject_id');
             $t->timestamps();
         });
+        Schema::create('standard_subjects', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id');
+            $t->unsignedBigInteger('standard_id');
+            $t->unsignedBigInteger('subject_id');
+            $t->boolean('is_mandatory')->default(true);
+            $t->timestamps();
+        });
         Schema::create('teacher_time_tables', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('teacher_detail_id');
@@ -714,6 +722,34 @@ class TimeTablePanelTest extends TestCase
         $empty = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '3')->call('startEditing')->assertSet('editing', true);
         $this->assertStringContainsString('class="tt-pick is-sub"', $empty->html());
         $this->assertStringContainsString('No timetable entries yet.', $empty->call('cancelEditing')->html());
+    }
+
+    public function test_the_subject_dropdown_offers_only_the_picked_sections_subjects(): void
+    {
+        $this->day();
+        // English (3) is Class 6 · A's only; Science (4) is linked to Class 5 itself, no section.
+        DB::table('subjects')->insert([
+            ['id' => 3, 'organization_id' => $this->org, 'name' => 'English'],
+            ['id' => 4, 'organization_id' => $this->org, 'name' => 'Science'],
+        ]);
+        DB::table('section_subjects')->insert(['organization_id' => $this->org, 'standard_id' => 2, 'section_id' => 4, 'subject_id' => 3]);
+        DB::table('standard_subjects')->insert(['organization_id' => $this->org, 'standard_id' => 1, 'subject_id' => 4]);
+        $names = fn ($page) => array_column($page->viewData('editSubjects'), 'name');
+        $editC = fn () => Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '3')->call('startEditing');
+
+        // Class 5 · A: its own Hindi and Maths — not Class 6's English.
+        $this->assertSame(['Hindi', 'Maths'], $names($this->week()->call('startEditing')));
+
+        // A section with none of its own: its class's subjects, never the whole school's.
+        DB::table('section_subjects')->where('section_id', 3)->delete();
+        $this->assertSame(['Science'], $names($editC()));
+
+        // Nothing for the class either: no subjects offered, and the card says so.
+        DB::table('standard_subjects')->delete();
+        $none = $editC();
+        $this->assertSame([], $names($none));
+        $this->assertStringContainsString('No subjects in this section yet', $none->html());
+        $this->assertStringNotContainsString('>English</option>', $none->html());
     }
 
     public function test_create_timetable_without_periods_asks_for_them_first(): void

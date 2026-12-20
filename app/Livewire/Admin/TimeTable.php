@@ -573,7 +573,14 @@ class TimeTable extends Component
         $this->sectionSubjects = $this->subjectsFor((int) $this->createStandardId, (int) $this->createSectionId);
     }
 
-    /** A section's subjects as [['id' =>, 'name' =>], …] — the school's active subjects when it has none of its own. */
+    /**
+     * A section's subjects as [['id' =>, 'name' =>], …]: the ones linked to
+     * that section of the class (Classes → Subjects). A section with none of
+     * its own (older data, a subject linked to the class only) gets its class's
+     * active subjects — never the whole school's: a Class 12 timetable offered
+     * every class's English, Hindi… (user's ask of 2026-12-20). None at all:
+     * an empty list, and the screens say so.
+     */
     private function subjectsFor(int $standardId, int $sectionId): array
     {
         $org = Auth::user()->organization_id;
@@ -587,10 +594,10 @@ class TimeTable extends Component
             ->unique('id')
             ->values();
 
-        // Fallback to all active org subjects if no section_subjects rows exist
-        if ($subjects->isEmpty()) {
+        if ($subjects->isEmpty() && $standardId) {
             $subjects = Subject::where('organization_id', $org)
                 ->where('is_active', true)
+                ->whereIn('id', fn ($q) => $q->select('subject_id')->from('standard_subjects')->where('standard_id', $standardId))
                 ->orderBy('id')
                 ->get();
         }
