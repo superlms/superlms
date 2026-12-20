@@ -24,6 +24,8 @@
             .tt-fill .tt-box { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
             .tt-fill .tt-box > .tt-grid { flex: 1 0 auto; }
         }
+        /* Save: dull while there is nothing new to save (2026-12-20). */
+        .tt-save:disabled { opacity: .45; cursor: not-allowed; box-shadow: none !important; transform: none !important; }
         .tt-row { display: contents; }
         .tt-h { padding: 7px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #95a39e;
             background: #fff; border-bottom: 1px solid #eef1f0; white-space: nowrap; }
@@ -418,9 +420,13 @@
                     <div class="flex items-center gap-2 flex-shrink-0">
                         <button type="button" wire:click="cancelEditing" x-on:click="edits = {}"
                             class="px-3 py-1 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
-                        <button type="button" x-on:click="save()" x-bind:disabled="busy"
-                            class="px-4 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-60">
-                            <span x-text="n ? 'Save (' + n + ')' : 'Save'">Save</span>
+                        {{-- Dull while there is nothing new to save — on opening, and again
+                             right after a save — until a cell is changed (2026-12-20). A
+                             timetable opened in the other type has its switch to save. --}}
+                        <button type="button" x-on:click="save()" class="tt-save px-4 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+                            data-pending="{{ $layoutPending && $week['lessons'] > 0 ? '1' : '0' }}"
+                            x-bind:disabled="busy || (!n && $el.dataset.pending !== '1')">
+                            <span x-text="busy ? 'Saving…' : (n ? 'Save (' + n + ')' : 'Save')">Save</span>
                         </button>
                     </div>
                     @else

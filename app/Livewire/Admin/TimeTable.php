@@ -1460,7 +1460,6 @@ class TimeTable extends Component
             // Nothing in the cells changed; a Simple timetable opened as Weekly is Weekly now.
             TimetableLayout::put($org, $standard, $section, TimetableLayout::WEEKLY);
             $this->layoutsRead[$section] = TimetableLayout::WEEKLY;
-            $this->editing = false;
             $wasSimple
                 ? $this->notification()->success('Saved!', 'A weekly timetable now — each day can be changed on its own.')
                 : $this->notification()->info('Nothing changed');
@@ -1518,7 +1517,8 @@ class TimeTable extends Component
         $this->layoutsRead[$section] = TimetableLayout::WEEKLY;
         $n = count($plan);
         $this->notification()->success('Saved!', $n . ' period' . ($n === 1 ? '' : 's') . ' changed.');
-        $this->editing = false;
+        // Still editing (2026-12-20, user's ask): the week stays as it is, Save
+        // dull until something is changed again; Cancel leaves.
         $this->loadStats();
         return true;
     }
@@ -1595,7 +1595,6 @@ class TimeTable extends Component
         if (empty($plan)) {
             TimetableLayout::put($org, $standard, $section, TimetableLayout::SIMPLE);
             $this->layoutsRead[$section] = TimetableLayout::SIMPLE;
-            $this->editing = false;
             $wasWeekly && $byDay
                 ? $this->notification()->success('Saved!', 'A simple timetable now — the same every day.')
                 : $this->notification()->info('Nothing changed');
@@ -1659,7 +1658,7 @@ class TimeTable extends Component
         $this->layoutsRead[$section] = TimetableLayout::SIMPLE;
         $n = count($plan);
         $this->notification()->success('Saved!', $n . ' period' . ($n === 1 ? '' : 's') . ' changed.');
-        $this->editing = false;
+        // Still editing, Save dull until the next change (as the week's save).
         $this->loadStats();
         return true;
     }
@@ -1833,6 +1832,10 @@ class TimeTable extends Component
             'elsewhere'    => $elsewhere,
             'editSubjects' => $editSubjects,
             'editTeachers' => $editTeachers,
+            // Save has something to do with no cell changed: a timetable opened in
+            // the other type (Weekly ↔ Simple) is saved as that type.
+            'layoutPending' => $this->editing && $this->viewMode === 'class' && $this->filterSection && $this->editLayout !== ''
+                && $this->editLayout !== $this->storedLayout((int) $this->filterSection),
             'ttLayout'     => $layout,
             'pickNote'     => $this->showPick ? $this->pickNote() : '',
         ]);

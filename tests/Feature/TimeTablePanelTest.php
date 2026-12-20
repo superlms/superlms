@@ -677,11 +677,11 @@ class TimeTablePanelTest extends TestCase
         // Monday's teacher changed to Sonu; Tuesday period 2 filled: Maths with Ravi.
         $this->week()->call('startEditing')
             ->call('saveCells', ['1|09:00|09:45' => ['teacher_id' => '2'], '2|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '1']])
-            ->assertSet('editing', false);
+            ->assertReturned(true)->assertSet('editing', true);
         $this->assertSame(['1 1 3 09:00-09:45', '1 2 2 09:45-10:30', '2 1 1 09:00-09:45'], $this->periods(1));
 
         // Only a subject picked: not saved, and still editing.
-        $this->week()->call('startEditing')->call('saveCells', ['4|09:00|09:45' => ['subject_id' => '1']])->assertSet('editing', true);
+        $this->week()->call('startEditing')->call('saveCells', ['4|09:00|09:45' => ['subject_id' => '1']])->assertReturned(false)->assertSet('editing', true);
         $this->assertCount(3, $this->periods(1));
 
         // No subject and no teacher: a free period.
@@ -715,7 +715,7 @@ class TimeTablePanelTest extends TestCase
         $this->assertSame(18, substr_count($html, 'class="tt-pick is-sub"'));
 
         $page->call('saveCells', ['1|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1'], '2|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '2']])
-            ->assertSet('editing', false);
+            ->assertReturned(true)->assertSet('editing', true);
         $this->assertSame(['1 1 1 09:00-09:45', '2 2 2 09:45-10:30'], $this->periods(2));
 
         // Cancelled before anything is saved: back to "no timetable yet".
@@ -771,8 +771,8 @@ class TimeTablePanelTest extends TestCase
         $this->assertMatchesRegularExpression('/aria-label="Teacher, Wed, Period 1".*?<option value="2"\s*>Sonu — with Sec B<\/option>/s', $html);
 
         // Ravi on Tuesday period 1 is refused; Sonu on Wednesday period 1 is saved.
-        $this->week()->call('startEditing')->call('saveCells', ['2|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1']])->assertSet('editing', true);
-        $this->week()->call('startEditing')->call('saveCells', ['3|09:00|09:45' => ['subject_id' => '2', 'teacher_id' => '2']])->assertSet('editing', false);
+        $this->week()->call('startEditing')->call('saveCells', ['2|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1']])->assertReturned(false)->assertSet('editing', true);
+        $this->week()->call('startEditing')->call('saveCells', ['3|09:00|09:45' => ['subject_id' => '2', 'teacher_id' => '2']])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame(['1 2 1 09:00-09:45', '2 2 3 09:00-09:45'], $this->periods(1));
 
         // The week says so: "with B" after Sonu; a clash (from before) in red under the teacher.
@@ -823,7 +823,7 @@ class TimeTablePanelTest extends TestCase
 
         // Saved: each period on every day, Monday to Saturday; the section is Simple.
         $page->call('saveCells', ['0|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1'], '0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '2']])
-            ->assertSet('editing', false);
+            ->assertReturned(true)->assertSet('editing', true);
         $want = array_merge($this->everyDay(1, 1, '09:00', '09:45'), $this->everyDay(2, 2, '09:45', '10:30'));
         sort($want);
         $this->assertSame($want, $this->periods(2));
@@ -850,22 +850,22 @@ class TimeTablePanelTest extends TestCase
         $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Ravi<\/option>/s', $page->html());
 
         // Sonu takes period 1: on all six days.
-        $page->call('saveCells', ['0|09:00|09:45' => ['teacher_id' => '2']])->assertSet('editing', false);
+        $page->call('saveCells', ['0|09:00|09:45' => ['teacher_id' => '2']])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame($this->everyDay(2, 1, '09:00', '09:45'), $this->periods(1));
 
         // Only a subject picked: not saved.
-        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2']])->assertSet('editing', true);
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2']])->assertReturned(false)->assertSet('editing', true);
         $this->assertCount(6, $this->periods(1));
 
         // Ravi is in Class 6 · A on Tuesday at period 2: busy, cannot be picked, and the save is refused.
         $this->period(4, 1, 1, 2, '09:45', '10:30', 2);
         $html = $this->week()->call('startEditing')->html();
         $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 2".*?<option value="1"\s+disabled>Ravi — busy: Class 6 · A<\/option>/s', $html);
-        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '1']])->assertSet('editing', true);
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '1']])->assertReturned(false)->assertSet('editing', true);
         $this->assertCount(6, $this->periods(1));
 
         // No subject and no teacher: a free period, every day.
-        $this->week()->call('startEditing')->call('saveCells', ['0|09:00|09:45' => ['subject_id' => '', 'teacher_id' => '']])->assertSet('editing', false);
+        $this->week()->call('startEditing')->call('saveCells', ['0|09:00|09:45' => ['subject_id' => '', 'teacher_id' => '']])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame([], $this->periods(1));
         $this->assertSame([1], $this->simpleSections());
 
@@ -892,17 +892,22 @@ class TimeTablePanelTest extends TestCase
         $html = $page->html();
         $this->assertMatchesRegularExpression('/aria-label="Subject, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Hindi<\/option>/s', $html);
         $this->assertStringContainsString('Save makes each period the same on all six days', $this->text($html));
+        // Save works with nothing picked: the switch to Simple is to be saved.
+        $this->assertStringContainsString('data-pending="1"', $html);
 
         // Nothing picked, Save: Hindi with Ravi every day; the section is Simple.
-        $page->call('saveCells', [])->assertSet('editing', false);
+        $page->call('saveCells', [])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame($this->everyDay(1, 1, '09:00', '09:45'), $this->periods(1));
         $this->assertSame([1], $this->simpleSections());
+        // Still on the grid, and Save dull until the next change.
+        $this->assertStringContainsString('data-pending="0"', $page->html());
+        $this->assertStringContainsString('class="tt-pick is-sub"', $page->html());
 
         // Back to Weekly: picked with the section now, and nothing in it changes.
         $back = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '1')->call('startCreate')->assertSet('pickLayout', 'simple');
         $back->set('pickLayout', 'weekly')->call('openPicked')->assertSet('editLayout', 'weekly');
         $this->assertSame(18, substr_count($back->html(), 'class="tt-pick is-sub"'));
-        $back->call('saveCells', [])->assertSet('editing', false);
+        $back->call('saveCells', [])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame([], $this->simpleSections());
         $this->assertSame($this->everyDay(1, 1, '09:00', '09:45'), $this->periods(1));
         $this->assertStringContainsString('Period Monday Tuesday', $this->text($this->week()->html()));
