@@ -153,6 +153,10 @@
     {!! $in !!} {!! $name !!} + {!! $box !!}.sa-empty { color: #9ca3af; -webkit-text-fill-color: #9ca3af; }
     {!! $in !!} {!! $name !!} + {!! $box !!}.sa-empty::-webkit-datetime-edit { color: #9ca3af; }
     {!! $in !!} {!! $name !!} + select option { color: #111827; }
+    /* A dropdown's open list in small type (user's ask of 2026-12-20: Classes'
+       Class list and Students' filters read too big) — 13px, or the box's own
+       size where that is smaller. The box itself keeps its size. */
+    body.lms-ui select :is(option, optgroup) { font-size: min(13px, 1em); }
     /* Teal while typing … */
     {!! $in !!} {!! $name !!} + {!! $box !!}:focus { border-color: var(--sa-t) !important; }
     {!! $in !!} {!! $name !!}:has(+ {!! $box !!}:focus) { color: var(--sa-t7) !important; }
