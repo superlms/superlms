@@ -57,8 +57,10 @@
     <div class="hidden" data-sa-charts="home" data-payload="{{ json_encode($homeCharts) }}"></div>
 
     {{-- ══════════════════════════════ HEADER ══════════════════════════════
-         The website's analytics screen: the title, a search over the panel's
-         pages, a Live clock, Refresh and Add School. --}}
+         Since 2026-12-20 (user's ask): "Home", the session right after it, a
+         smaller pill search over the panel's pages, then the time over the
+         date (Quick Links' clock), Refresh as an icon in a circle and Add
+         School. No Live pill. --}}
     @php
         $saPages = collect(config('menu.super-admin', []))
             ->filter(fn ($l) => ($l['sidebar'] ?? true) !== false && \Illuminate\Support\Facades\Route::has($l['link']))
@@ -68,11 +70,12 @@
     @endphp
     <div class="sk-head">
         <div class="sk-title">
-            <h1>Overview</h1>
-            <p>{{ now()->format('l, d M Y') }}</p>
+            <h1>Home</h1>
         </div>
 
-        <div class="sk-search" x-data="{ q: '', open: false, pages: {{ \Illuminate\Support\Js::from($saPages) }},
+        @include('livewire.super-admin.partials.session-switch', ['shown' => null])
+
+        <div class="sk-search sk-home-find" x-data="{ q: '', open: false, pages: {{ \Illuminate\Support\Js::from($saPages) }},
                 get hits() { const s = this.q.trim().toLowerCase(); return s ? this.pages.filter(p => p.t.toLowerCase().includes(s)).slice(0, 8) : []; } }"
             x-on:click.away="open = false" x-on:keydown.escape="q = ''; open = false">
             <x-icon name="magnifying-glass" />
@@ -88,16 +91,12 @@
         </div>
 
         <div class="sk-right">
-            @include('livewire.super-admin.partials.session-switch', ['shown' => null])
-            <span wire:ignore class="sk-pill live"
-                x-data="{ t: '', tick() { this.t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }); } }"
-                x-init="tick(); setInterval(() => tick(), 15000)">Live · <span class="tabular-nums" x-text="t"></span></span>
-            <button wire:click="refreshData" class="sk-pill" type="button">
-                <svg class="w-3.5 h-3.5" wire:loading.class="animate-spin" wire:target="refreshData" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            @include('livewire.super-admin.partials.ql-clock')
+            <button wire:click="refreshData" class="sk-btn sk-home-refresh" type="button" title="Refresh" aria-label="Refresh">
+                <svg wire:loading.class="animate-spin" wire:target="refreshData" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
-                Refresh
             </button>
             <a href="{{ route('super-admin.schools') }}" class="sk-cta">
                 <x-icon name="plus" class="w-4 h-4" />

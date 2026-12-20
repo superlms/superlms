@@ -155,6 +155,17 @@
     /* ── Header's main button ── */
     .sk-cta { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; background: var(--sk-teal); color: #fff; font-size: 13.5px; font-weight: 600; transition: background .2s, box-shadow .25s, transform .2s; white-space: nowrap; }
     .sk-cta:hover { background: var(--sk-teal-700); box-shadow: 0 10px 22px -10px rgba(13,148,136,.7); transform: translateY(-1px); }
+    /* Super Admin Home's header (2026-12-20, user's ask): the search a little
+       smaller and a full pill (radius 100px) right after the session; the
+       clock, Refresh as just its icon in a circle, then Add School. */
+    .sa-home .sk-head .sk-home-find { flex: 0 1 300px; min-width: 160px; max-width: 300px; }
+    .sa-home .sk-head .sk-home-find > svg { left: 13px; width: 15px; height: 15px; }
+    .sa-home .sk-head .sk-home-find input { height: 36px; padding-left: 36px; border-radius: 100px; font-size: 13.5px; }
+    .sa-home .sk-head .sk-home-find > button { right: 8px; border-radius: 50%; }
+    .sa-home .sk-head .sk-home-find ~ .sk-right { flex: none; flex-wrap: nowrap; }   /* on a narrow screen the search gives way first */
+    .sa-home .sk-head .sk-right > .sk-clock { margin-right: 4px; }
+    .sk-home-refresh { border-radius: 50%; }
+    .sk-home-refresh svg { width: 16px; height: 16px; }
 
     /* ── Home: the dashboard's cards in the website's look ── */
     .sa-home { background: #f6f8f7; }

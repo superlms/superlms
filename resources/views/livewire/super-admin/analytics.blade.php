@@ -77,9 +77,6 @@
         </div>
         <div class="sk-right">
             @include('livewire.super-admin.partials.session-switch', ['shown' => null])
-            <span wire:ignore class="sk-pill live"
-                x-data="{ t: '', tick() { this.t = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }); } }"
-                x-init="tick(); setInterval(() => tick(), 15000)">Live · <span class="tabular-nums" x-text="t"></span></span>
             <select wire:model.live="months" title="Months on the monthly charts" class="sk-select" aria-label="Months on the monthly charts">
                 <option value="6">Last 6 months</option>
                 <option value="12">Last 12 months</option>
