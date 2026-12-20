@@ -367,7 +367,13 @@
                     ? route('admin.timetable.print', array_filter(['organization' => $orgId, 'mode' => 'teacher', 'teacher' => $filterTeacher, 'days' => implode(',', $filterDays)]))
                     : route('admin.timetable.print', array_filter(['organization' => $orgId, 'mode' => 'class', 'standard' => $week['standard_id'], 'section' => $week['section_id'], 'days' => $isSimple ? '' : implode(',', $filterDays)]));
             @endphp
+            {{-- Keyed by whose week it is (2026-12-20): another class, section or
+                 type (Weekly / Simple) gets a fresh card. The same card used to be
+                 kept and its dropdowns, already picked in, kept the last class's
+                 subjects and teachers on the new one (Create Timetable right
+                 after a save); the page's unsaved picks (edits) start empty too. --}}
             <div class="tt-weekcard bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col" data-tt-week
+                wire:key="tt-week-{{ $byTeacher ? 't' . $filterTeacher : 'c' . $filterClass . '-' . $filterSection . '-' . ($week['layout'] ?? 'weekly') }}"
                 x-data="{
                     edits: {}, busy: false,
                     get n() { return Object.keys(this.edits).length },

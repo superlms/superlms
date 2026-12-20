@@ -724,6 +724,38 @@ class TimeTablePanelTest extends TestCase
         $this->assertStringContainsString('No timetable entries yet.', $empty->call('cancelEditing')->html());
     }
 
+    /** The week card's wire:key — the page keeps a card (and what is picked in its dropdowns) only while it is the same. */
+    private function weekKey(string $html): string
+    {
+        $this->assertSame(1, preg_match('/data-tt-week\s+wire:key="([^"]+)"/', $html, $m));
+        return $m[1];
+    }
+
+    public function test_create_timetable_right_after_a_save_opens_a_fresh_week_for_the_next_class(): void
+    {
+        $this->day();
+
+        // Class 5 · B made and saved: the grid stays open (2026-12-20).
+        $page = Livewire::test(TimeTable::class)->call('startCreate')->set('pickClass', '1')->set('pickSection', '2')->call('openPicked');
+        $page->call('saveCells', ['1|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1']])->assertReturned(true)->assertSet('editing', true);
+        $saved = $this->weekKey($page->html());
+        $this->assertSame('tt-week-c1-2-weekly', $saved);
+
+        // Create Timetable again, Class 6 · A: another card, its dropdowns with nothing picked —
+        // the same card was kept before and showed Class 5's subjects and teachers on Class 6.
+        $page->call('startCreate')->set('pickClass', '2')->call('openPicked')->assertSet('filterSection', '4')->assertSet('editing', true);
+        $html = $page->html();
+        $this->assertStringContainsString('Class 6 · A</h3>', $html);
+        $this->assertSame('tt-week-c2-4-weekly', $this->weekKey($html));
+        $this->assertSame(0, preg_match('/<option value="\d+"\s+selected/', $html));
+
+        // The same section in the other type is a fresh card too; the same section and type keeps its card.
+        $this->assertSame('tt-week-c2-4-simple', $this->weekKey($page->call('startCreate')->set('pickLayout', 'simple')->call('openPicked')->html()));
+        $this->assertSame('tt-week-c2-4-simple', $this->weekKey($page->call('startCreate')->call('openPicked')->html()));
+        // Teacher View: the teacher's own card.
+        $this->assertSame('tt-week-t1', $this->weekKey($page->call('setViewMode', 'teacher')->set('filterTeacher', '1')->html()));
+    }
+
     public function test_the_subject_dropdown_offers_only_the_picked_sections_subjects(): void
     {
         $this->day();
