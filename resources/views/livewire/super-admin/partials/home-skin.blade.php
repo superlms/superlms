@@ -165,6 +165,29 @@
     .sa-home .sk-head .sk-home-find ~ .sk-right { flex: none; flex-wrap: nowrap; }   /* on a narrow screen the search gives way first */
     .sa-home .sk-head .sk-right > .sk-clock { margin-right: 4px; }
     .sk-home-refresh { border-radius: 50%; }
+    /* The Super Admin's Quick Links and Home (sk-slim; 2026-12-21, user's ask):
+       in a 50px header the boxes looked heavy (40px here, 36 and 30 on Home) —
+       the search and Ask AI are 30px, on Home the search and the session 28,
+       with smaller parts, on a soft ground that turns white with a thin teal
+       ring while in use. Phones, where the header is
+       taller, and the school admin's keep theirs. */
+    @media (min-width: 1024px) {
+        .sk-slim { --sk-slim-h: 30px; }
+        .sk-slim.sa-home { --sk-slim-h: 28px; }
+        .sk-slim .sk-head .sk-search { max-width: 320px; }
+        .sk-slim .sk-head .sk-search > svg { left: 12px; width: 15px; height: 15px; }
+        .sk-slim .sk-head .sk-search input { height: var(--sk-slim-h); padding: 0 32px 0 34px; border-radius: 100px; border-color: #e6ebe9; background: #f6f8f7; font-size: 13px; }
+        .sk-slim .sk-head .sk-search > button { right: 6px; width: 20px; height: 20px; border-radius: 50%; }
+        .sk-slim .sk-head .sk-ask { max-width: 320px; height: var(--sk-slim-h); gap: 7px; padding: 0 3px 0 11px; border-color: #e6ebe9; background: #f6f8f7; }
+        .sk-slim .sk-head .sk-ask > img { width: 16px; height: 16px; }
+        .sk-slim .sk-head .sk-ask input { font-size: 13px; }
+        .sk-slim .sk-head .sk-ask button { width: 22px; height: 22px; background: #e7eceb; }
+        .sk-slim .sk-head .sk-ask button svg { width: 12px; height: 12px; }
+        .sk-slim .sk-head .sk-ask.has-text button { background: #0c2620; }
+        .sk-slim .sk-head .sk-select { height: var(--sk-slim-h); font-size: 12.5px; border-color: #e6ebe9; background-color: #f6f8f7; }
+        .sk-slim .sk-head :is(.sk-search input, .sk-ask, .sk-select):hover { border-color: #d3dcd9; }
+        .sk-slim .sk-head .sk-search input:focus, .sk-slim .sk-head .sk-ask:focus-within { border-color: var(--sk-teal); background: #fff; box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
+    }
     .sk-home-refresh svg { width: 16px; height: 16px; }
 
     /* ── Home: the dashboard's cards in the website's look ── */
