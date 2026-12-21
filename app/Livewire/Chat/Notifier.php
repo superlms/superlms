@@ -55,6 +55,8 @@ class Notifier extends Component
         try {
             $meId = (int) Auth::id();
 
+            $platform = in_array(Auth::user()->role, Messenger::PLATFORM_ROLES, true);
+
             $new    = Message::newIncomingFor($meId, $this->lastSeenId);
             $toasts = [];
 
@@ -69,7 +71,8 @@ class Notifier extends Component
                     'name'    => $m->sender?->name ?? 'New message',
                     'image'   => ChatPerson::avatar($m->sender)['url'],
                     'logo'    => ChatPerson::avatar($m->sender)['logo'],
-                    'role'    => Messenger::roleLabel($m->sender?->role),
+                    // The platform's side reads the school of a school's person too.
+                    'role'    => $platform ? Messenger::personLabel($m->sender, true) : Messenger::roleLabel($m->sender?->role),
                     'preview' => $this->preview($m),
                     'time'    => optional($m->created_at)->format('h:i A'),
                 ])->values()->all();

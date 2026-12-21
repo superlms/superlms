@@ -259,7 +259,7 @@ class ChatCallTest extends TestCase
         // In the list, the open chat and the toast.
         $this->actingAs(User::find(1));
         $page = Livewire::test(Messenger::class);
-        $this->assertSame(1, substr_count($page->html(), 'https://cdn.test/adarsh.png'));
+        $this->assertSame(2, substr_count($page->html(), 'https://cdn.test/adarsh.png'));   // its admin, and its sub-admin without a photo
         $page->call('openChat', 10);
         $this->assertGreaterThanOrEqual(2, substr_count($page->html(), 'https://cdn.test/adarsh.png'));
         $page->assertSeeHtml("window.lmsCall.start({$this->chat}, 'audio'")->assertSeeHtml("window.lmsCall.start({$this->chat}, 'video'");

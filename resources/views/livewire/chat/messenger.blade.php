@@ -583,7 +583,7 @@
                             <x-chat-avatar :user="$u" size="w-9 h-9" />
                             <span class="min-w-0">
                                 <span class="block text-sm text-gray-800 truncate">{{ $u->name }}</span>
-                                <span class="block text-[11px] text-gray-400">{{ \App\Livewire\Chat\Messenger::roleLabel($u->role) }}</span>
+                                <span class="block text-[11px] text-gray-400 truncate">{{ $platform ? \App\Livewire\Chat\Messenger::personLabel($u, true) : \App\Livewire\Chat\Messenger::roleLabel($u->role) }}</span>
                             </span>
                         </button>
                     @empty

@@ -15,8 +15,8 @@ use Tests\TestCase;
 
 /**
  * Super Admin → Messages (2026-11-26): the school admins' chat, with the
- * platform in it. The Super Admin chats with every school's admin and the sub
- * super admins; a sub super admin with the Super Admin and the other sub
+ * platform in it. The Super Admin chats with every school's admin and users
+ * (sub-admins, accounts; since 2026-12-21) and the sub super admins; a sub super admin with the Super Admin and the other sub
  * super admins; a school's admin also has the Super Admin in their list.
  */
 class SuperAdminChatTest extends TestCase
@@ -64,14 +64,17 @@ class SuperAdminChatTest extends TestCase
 
     public function test_the_super_admin_and_a_school_admin_chat_both_ways(): void
     {
-        // The Super Admin: every school's admin and the sub super admins, each admin with their school.
+        // The Super Admin: the sub super admins, then school by school its admin and users, each with their school.
         $this->actingAs(User::find(1));
         $sa = Livewire::test(Messenger::class);
-        $this->assertSame([3, 4, 10, 11], $this->contactIds($sa));
+        $this->assertSame([3, 4, 10, 11, 12, 13], $this->contactIds($sa));
+        $this->assertSame([3, 4, 10, 12, 13, 11], $sa->viewData('contacts')->pluck('user.id')->all());
         $seen = $this->text($sa);
-        $this->assertStringContainsString("Schools' admins · Sub super admins", $seen);
+        $this->assertStringContainsString("Schools' admins and users · Sub super admins", $seen);
         $this->assertStringContainsString('Admin · Adarsh Public School', $seen);
         $this->assertStringContainsString('Admin · Sunrise Academy', $seen);
+        $this->assertStringContainsString('Sub-admin · Adarsh Public School', $seen);
+        $this->assertStringContainsString('Accounts · Adarsh Public School', $seen);
 
         $sa->call('openChat', 10)->call('sendMessage', 'Hello Adarsh, your fee is due.');
         $conversation = Conversation::first();
@@ -97,11 +100,63 @@ class SuperAdminChatTest extends TestCase
         $this->assertSame(1, Message::unreadCountFor(1));
         $this->assertStringContainsString('Paying today.', $this->text(Livewire::test(Messenger::class)->call('openChat', 10)));
 
-        // A sub-admin or the accounts team of the school do not see the Super Admin.
+        // A sub-admin or the accounts team of the school do not see the Super Admin until written to.
         $this->actingAs(User::find(12));
         $this->assertNotContains(1, $this->contactIds(Livewire::test(Messenger::class)));
         $this->actingAs(User::find(13));
         $this->assertNotContains(1, $this->contactIds(Livewire::test(Messenger::class)));
+    }
+
+    public function test_the_super_admin_and_a_schools_user_chat_both_ways(): void
+    {
+        DB::table('users')->insert([
+            ['id' => 14, 'name' => 'Left Clerk',  'role' => 'sub-admin', 'organization_id' => 1, 'is_active' => 0],
+            ['id' => 15, 'name' => 'A Teacher',   'role' => 'teacher',   'organization_id' => 1, 'is_active' => 1],
+        ]);
+
+        foreach ([12 => 'Sub-admin', 13 => 'Accounts'] as $id => $role) {
+            $this->actingAs(User::find(1));
+            $sa = Livewire::test(Messenger::class);
+            $this->assertNotContains(14, $this->contactIds($sa));   // switched off
+            $this->assertNotContains(15, $this->contactIds($sa));   // chats in the app only
+            $sa->call('openChat', $id)->call('sendMessage', "Hello {$role}");
+            $this->assertSame($role . ' · Adarsh Public School', $sa->viewData('otherRoleLabel'));
+            $this->assertSame($role . ' · Adarsh Public School', $sa->viewData('callPerson')['role']);
+            $this->assertSame(1, (int) Conversation::latest('id')->first()->organization_id);
+
+            // They now have the Super Admin in their list — this one only — and answer in the same chat.
+            $this->actingAs(User::find($id));
+            $theirs = Livewire::test(Messenger::class);
+            $this->assertSame(1, $theirs->viewData('contacts')->firstWhere('user.id', 1)['unread']);
+            $this->assertNotContains(2, $this->contactIds($theirs));
+            Livewire::test(Messenger::class)->call('openChat', 1)->call('sendMessage', "Reply {$role}");
+        }
+        $this->assertSame(2, Conversation::count());
+
+        // The Super Admin's pop-up says whose school it is.
+        $this->actingAs(User::find(1));
+        $notifier = Livewire::test(Notifier::class)->set('lastSeenId', 0)->call('poll');
+        $notifier->assertDispatched('chat-sync', fn ($name, $p) => array_column($p['toasts'], 'role')
+            === ['Sub-admin · Adarsh Public School', 'Accounts · Adarsh Public School']);
+    }
+
+    public function test_the_super_admin_finds_a_schools_people_by_the_schools_name(): void
+    {
+        $this->actingAs(User::find(1));
+        $sa = Livewire::test(Messenger::class)->set('contactSearch', 'Sunrise Acad');
+        $this->assertSame([11], $this->contactIds($sa));
+        $this->assertSame([12], $this->contactIds($sa->set('contactSearch', 'Clerk')));
+
+        // The forward picker the same, naming each one's school.
+        $sa->set('contactSearch', '')->call('openChat', 11)->call('sendMessage', 'Circular');
+        $sa->call('startMessageSelect', Message::first()->id)->call('openForward')->set('forwardSearch', 'Adarsh Public');
+        $this->assertSame([10, 12, 13], $sa->viewData('forwardContacts')->pluck('id')->all());
+        $sa->call('toggleForwardTarget', 13)->call('forwardSelected');
+        $this->assertSame(1, Message::where('sender_id', 1)->whereNotNull('forwarded_from_id')->count());
+
+        // A school's own search looks at its people, never at school names.
+        $this->actingAs(User::find(10));
+        $this->assertSame([], $this->contactIds(Livewire::test(Messenger::class)->set('contactSearch', 'Public School')));
     }
 
     public function test_another_super_admin_login_that_writes_shows_up_for_the_admin(): void

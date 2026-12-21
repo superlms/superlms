@@ -262,7 +262,7 @@ class CallController extends Controller
     public static function person(?User $user, User $viewer): array
     {
         $pic    = ChatPerson::avatar($user);
-        $school = $user?->role === 'admin' && !$viewer->organization_id ? ChatPerson::schoolName((int) $user->organization_id) : null;
+        $school = in_array($user?->role, ['admin', 'sub-admin', 'accounts'], true) && !$viewer->organization_id ? ChatPerson::schoolName((int) $user->organization_id) : null;
 
         return [
             'name'  => (string) ($user?->name ?: 'SuperLMS user'),

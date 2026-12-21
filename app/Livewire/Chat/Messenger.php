@@ -5,6 +5,7 @@ namespace App\Livewire\Chat;
 use App\Http\Controllers\Chat\CallController;
 use App\Models\Chat\Conversation;
 use App\Models\Chat\Message;
+use App\Models\Organization;
 use App\Models\User;
 use App\Support\ChatPerson;
 use Illuminate\Support\Facades\Auth;
@@ -30,6 +31,10 @@ use WireUi\Traits\WireUiActions;
  * other sub super admins; a school's admin also sees the Super Admin. A chat
  * with a school's admin belongs to that school (organization_id), one between
  * the platform's own people to none (organization_id 0).
+ *
+ * Since 2026-12-21 the Super Admin's list also has every school's users — its
+ * sub-admins and accounts logins. One of them has the Super Admin in their own
+ * list once the Super Admin has opened a chat with them, to answer in it.
  */
 class Messenger extends Component
 {
@@ -100,14 +105,29 @@ class Messenger extends Component
         };
     }
 
+    /** Who this is, next to their name: the platform's side also reads which school a school's person is of. */
+    public static function personLabel(?User $user, bool $platformViewer): string
+    {
+        if ($platformViewer && in_array($user?->role, self::CHAT_ROLES, true)) {
+            return self::roleLabel($user->role) . ' · ' . (ChatPerson::schoolName((int) $user->organization_id) ?? 'School');
+        }
+        if (!$platformViewer && $user?->role === 'super-admin') {
+            return 'Super Admin · SuperLMS';
+        }
+
+        return self::roleLabel($user?->role);
+    }
+
     /**
      * The people the current user is allowed to chat with.
      *
      *  · a school's people: everyone else in the same organization whose role
      *    is admin / sub-admin / accounts but a different role (cross-role
      *    chat) — and, for an admin, the Super Admin (the first super-admin
-     *    login, plus any other one already in a chat with them);
-     *  · the Super Admin: every school's admin and every sub super admin;
+     *    login, plus any other one already in a chat with them); a sub-admin
+     *    or the accounts team only the one already in a chat with them;
+     *  · the Super Admin: every sub super admin, every school's admin and
+     *    every school's users (sub-admins, accounts);
      *  · a sub super admin: the Super Admin and the other sub super admins.
      */
     protected function candidateQuery()
@@ -115,7 +135,7 @@ class Messenger extends Component
         $me = Auth::user();
 
         if ($this->isPlatform()) {
-            $roles = $me->role === 'super-admin' ? ['admin', 'sub-super-admin'] : ['super-admin', 'sub-super-admin'];
+            $roles = $me->role === 'super-admin' ? array_merge(self::CHAT_ROLES, ['sub-super-admin']) : ['super-admin', 'sub-super-admin'];
 
             return User::whereIn('role', $roles)
                 ->where('id', '!=', $this->meId())
@@ -127,12 +147,8 @@ class Messenger extends Component
             ->whereIn('role', self::CHAT_ROLES)
             ->where('role', '!=', $me->role);
 
-        if ($me->role !== 'admin') {
-            return User::where($school)->where('id', '!=', $this->meId());
-        }
-
         $superAdmins = array_values(array_unique(array_filter(array_merge(
-            [User::where('role', 'super-admin')->orderBy('id')->value('id')],
+            $me->role === 'admin' ? [User::where('role', 'super-admin')->orderBy('id')->value('id')] : [],
             $this->counterpartIds('super-admin')
         ))));
 
@@ -153,6 +169,12 @@ class Messenger extends Component
             ->pluck('theirs.user_id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /** … or a school's person whose school is called this — the platform's search. */
+    protected function orOfSchoolNamed($query, string $name)
+    {
+        return $query->orWhereIn('organization_id', Organization::where('name', 'like', "%{$name}%")->select('id'));
     }
 
     /** Every conversation I am in (being in it is what lets me see it). */
@@ -679,19 +701,21 @@ class Messenger extends Component
             ->get()
             ->keyBy('conversation_id');
 
-        // The Super Admin's side names each admin's school; a school's side names the Super Admin "SuperLMS".
+        // The Super Admin's side names each person's school; a school's side names the Super Admin "SuperLMS".
         $platform = $this->isPlatform();
-        $schools  = $platform ? \App\Models\Organization::pluck('name', 'id') : collect();
-        $labelFor = function (User $u) use ($platform, $schools): string {
-            if ($platform && $u->role === 'admin') {
-                return 'Admin · ' . ($schools[$u->organization_id] ?? 'School');
-            }
-            if (!$platform && $u->role === 'super-admin') {
-                return 'Super Admin · SuperLMS';
-            }
+        $labelFor = fn (User $u): string => self::personLabel($u, $platform);
 
-            return self::roleLabel($u->role);
-        };
+        // The Super Admin's list, where no chat has moved a person up: their own
+        // users, then school by school — its admin, sub-admins, accounts.
+        $bySchool = fn ($people) => $platform
+            ? $people->sortBy(fn (User $u) => [
+                $u->organization_id ? 1 : 0,
+                mb_strtolower((string) ChatPerson::schoolName((int) $u->organization_id)),
+                (int) $u->organization_id,
+                (int) array_search($u->role, self::CHAT_ROLES, true),
+                mb_strtolower((string) $u->name),
+            ])->values()
+            : $people;
 
         // Map counterpart user id → conversation id (two-participant threads).
         $conversationByUser = [];
@@ -710,10 +734,12 @@ class Messenger extends Component
         $contacts = $this->candidateQuery()
             ->when($this->contactSearch, fn($q) => $q->where(fn($q) => $q
                 ->where('name', 'like', "%{$this->contactSearch}%")
-                ->orWhere('email', 'like', "%{$this->contactSearch}%")))
+                ->orWhere('email', 'like', "%{$this->contactSearch}%")
+                ->when($platform, fn ($q) => $this->orOfSchoolNamed($q, $this->contactSearch))))
             ->orderBy('name')
             ->get()
             ->tap(fn ($people) => ChatPerson::warm($people))
+            ->pipe($bySchool)
             ->map(function (User $u) use ($meId, $conversationByUser, $myPivots, $labelFor) {
                 $cid   = $conversationByUser[$u->id] ?? null;
                 $pivot = $cid ? $myPivots->get($cid) : null;
@@ -769,9 +795,13 @@ class Messenger extends Component
 
         $forwardContacts = $this->showForward
             ? $this->candidateQuery()
-                ->when($this->forwardSearch, fn($q) => $q->where('name', 'like', "%{$this->forwardSearch}%"))
+                ->when($this->forwardSearch, fn($q) => $q->where(fn ($q) => $q
+                    ->where('name', 'like', "%{$this->forwardSearch}%")
+                    ->when($platform, fn ($q) => $this->orOfSchoolNamed($q, $this->forwardSearch))))
                 ->orderBy('name')
                 ->get()
+                ->tap(fn ($people) => ChatPerson::warm($people))
+                ->pipe($bySchool)
             : collect();
 
         return view('livewire.chat.messenger', [
@@ -784,8 +814,9 @@ class Messenger extends Component
             'callPerson'      => $other ? CallController::person($other, Auth::user()) : null,
             'myId'            => $meId,
             'forwardContacts' => $forwardContacts,
+            'platform'        => $platform,
             'panelLabel'      => match (true) {
-                Auth::user()->role === 'super-admin' => "Schools' admins · Sub super admins",
+                Auth::user()->role === 'super-admin' => "Schools' admins and users · Sub super admins",
                 $platform                            => 'Super Admin · Sub super admins',
                 Auth::user()->role === 'admin'       => 'Super Admin · Sub-admins · Accounts',
                 default                              => 'Admins · Sub-admins · Accounts',
