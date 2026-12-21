@@ -18,9 +18,10 @@ class SecurityHeaders
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         // Limit referrer leakage to other origins
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        // Drop powerful APIs we never use. The microphone is ours only: Super
-        // Assist's mic button (speech to text in the browser) needs it.
-        $response->headers->set('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(), payment=()');
+        // Drop powerful APIs we never use. The microphone is ours only (Super
+        // Assist's mic button, calls in Messages), and so are the camera and
+        // the screen (calls in Messages).
+        $response->headers->set('Permissions-Policy', 'geolocation=(), microphone=(self), camera=(self), display-capture=(self), payment=()');
 
         return $response;
     }

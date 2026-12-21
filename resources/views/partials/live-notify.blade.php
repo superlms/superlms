@@ -78,7 +78,7 @@
             }
 
             function ask() {
-                if (busy) return;
+                if (busy || window.__lmsCovered) return;
                 if (!working()) { skipped = true; return; }
 
                 // Carry on from the last ask — this page's, or another page's or

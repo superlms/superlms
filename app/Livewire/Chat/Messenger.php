@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Chat;
 
+use App\Http\Controllers\Chat\CallController;
 use App\Models\Chat\Conversation;
 use App\Models\Chat\Message;
 use App\Models\User;
+use App\Support\ChatPerson;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -584,8 +586,9 @@ class Messenger extends Component
                         'body'              => $m->body,
                         'attachment_url'    => $m->attachment_url,
                         'attachment_path'   => $m->attachment_path,
-                        'attachment_name'   => $m->attachment_name,
-                        'attachment_type'   => $m->attachment_type,
+                        // A call's line goes on as its words, not as a call of theirs.
+                        'attachment_name'   => $m->isCall() ? null : $m->attachment_name,
+                        'attachment_type'   => $m->isCall() ? null : $m->attachment_type,
                         'attachment_size'   => $m->attachment_size,
                     ]);
                 }
@@ -710,6 +713,7 @@ class Messenger extends Component
                 ->orWhere('email', 'like', "%{$this->contactSearch}%")))
             ->orderBy('name')
             ->get()
+            ->tap(fn ($people) => ChatPerson::warm($people))
             ->map(function (User $u) use ($meId, $conversationByUser, $myPivots, $labelFor) {
                 $cid   = $conversationByUser[$u->id] ?? null;
                 $pivot = $cid ? $myPivots->get($cid) : null;
@@ -776,6 +780,8 @@ class Messenger extends Component
             'pinnedMessages'  => $pinned,
             'otherUser'       => $other,
             'otherRoleLabel'  => $other ? $labelFor($other) : '',
+            // Who a call from here rings, as the call shows them.
+            'callPerson'      => $other ? CallController::person($other, Auth::user()) : null,
             'myId'            => $meId,
             'forwardContacts' => $forwardContacts,
             'panelLabel'      => match (true) {

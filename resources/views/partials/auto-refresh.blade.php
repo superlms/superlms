@@ -156,7 +156,7 @@
             }
 
             function tick() {
-                if (document.hidden || checking || !window.Livewire) return;
+                if (document.hidden || checking || !window.Livewire || window.__lmsCovered) return;
                 if (isIdle() && (Date.now() - lastCheckAt) < IDLE_INTERVAL_MS) return;
                 checking = true;
                 lastCheckAt = Date.now();

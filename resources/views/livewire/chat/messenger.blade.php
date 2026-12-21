@@ -109,13 +109,7 @@
                                 </span>
                             @endif
 
-                            <div class="relative flex-shrink-0">
-                                @if ($u->image)
-                                    <img src="{{ $u->image }}" class="w-10 h-10 rounded-full object-cover" alt="">
-                                @else
-                                    <span class="w-10 h-10 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center text-sm font-medium">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
-                                @endif
-                            </div>
+                            <x-chat-avatar :user="$u" size="w-11 h-11" />
 
                             <div class="flex-1 min-w-0">
                                 {{-- Line 1: name + time. The time lives here alone, so the
@@ -127,15 +121,28 @@
                                     @endif
                                 </div>
 
-                                {{-- Line 2: preview on the left, hover actions / unread on the right. --}}
-                                <div class="flex items-center gap-2 mt-0.5">
+                                {{-- Line 2: preview on the left, hover actions / unread on the right. The words
+                                     make room for the two hover buttons, which sit outside this button. --}}
+                                <div class="flex items-center gap-2 mt-0.5 {{ !$selectMode && $cid ? 'group-hover:pr-[60px]' : '' }}">
                                     <p class="flex-1 min-w-0 text-xs text-gray-500 truncate flex items-center gap-1">
                                         @if ($last)
-                                            @if ($mineLast)
+                                            @if ($mineLast && !$last->isCall())
                                                 <x-chat-ticks :state="$last->deliveryState()" tone="dark" />
                                             @endif
+                                            @if ($last->isCall())
+                                                @php $lastVideo = str_starts_with((string) $last->attachment_name, 'video'); $lastMissed = !$mineLast && str_ends_with((string) $last->attachment_name, 'missed'); @endphp
+                                                <svg class="w-3.5 h-3.5 flex-shrink-0 {{ $lastMissed ? 'text-rose-500' : 'text-gray-400' }}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                                    @if ($lastVideo)
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6h9A2.5 2.5 0 0116 8.5v7a2.5 2.5 0 01-2.5 2.5h-9A2.5 2.5 0 012 15.5v-7A2.5 2.5 0 014.5 6zM16 10.5l5.2-3a.5.5 0 01.8.4v8.2a.5.5 0 01-.8.4l-5.2-3"/>
+                                                    @else
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.8 19.8 0 01-8.63-3.07 19.5 19.5 0 01-6-6A19.8 19.8 0 012.12 4.18 2 2 0 014.11 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0122 16.92z"/>
+                                                    @endif
+                                                </svg>
+                                            @endif
                                             <span class="truncate">
-                                                @if ($last->body)
+                                                @if ($last->isCall() && $mineLast)
+                                                    {{ \Illuminate\Support\Str::startsWith($last->body, 'Missed') ? \Illuminate\Support\Str::ucfirst(\Illuminate\Support\Str::after($last->body, 'Missed ')) . ' · No answer' : $last->body }}
+                                                @elseif ($last->body)
                                                     {{ $last->body }}
                                                 @elseif ($last->attachment_type === 'image')
                                                     Photo
@@ -162,7 +169,7 @@
 
                         {{-- Hover actions, anchored to line 2 — never overlapping the timestamp. --}}
                         @if (!$selectMode && $cid)
-                            <div class="absolute right-4 bottom-3 hidden group-hover:flex items-center gap-0.5">
+                            <div class="absolute right-4 bottom-2.5 hidden group-hover:flex items-center gap-0.5">
                                 <button wire:click="togglePinThread({{ $cid }})" title="{{ $c['pinned'] ? 'Unpin chat' : 'Pin chat' }}"
                                     class="p-1 rounded-md text-gray-400 hover:text-blue-600 hover:bg-white">
                                     <svg class="w-4 h-4" fill="{{ $c['pinned'] ? 'currentColor' : 'none' }}" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 3v2l1 1v4l2 2v2h-6v6l-1 1-1-1v-6H5v-2l2-2V6l1-1V3h8z"/></svg>
@@ -219,18 +226,30 @@
                         <button wire:click="closeChat" class="sm:hidden p-1.5 -ml-1 rounded-lg text-gray-500 hover:bg-gray-100">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
                         </button>
-                        @if ($otherUser->image)
-                            <img src="{{ $otherUser->image }}" class="w-9 h-9 rounded-full object-cover" alt="">
-                        @else
-                            <span class="w-9 h-9 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center text-sm font-semibold">{{ strtoupper(substr($otherUser->name, 0, 1)) }}</span>
-                        @endif
+                        <x-chat-avatar :user="$otherUser" size="w-10 h-10" />
                         <div class="min-w-0">
                             <p class="text-sm font-semibold text-gray-900 truncate leading-tight">{{ $otherUser->name }}</p>
                             <p class="text-[11px] text-gray-400">{{ $otherRoleLabel }}</p>
                         </div>
 
                         @if ($conversationId)
-                            <div class="ml-auto relative" x-data="{ open: false }" @click.outside="open = false">
+                            {{-- Calls (partials.chat-call): the screen is shared from inside one. --}}
+                            <div class="ml-auto flex items-center gap-1.5 flex-shrink-0">
+                                @foreach (['audio' => 'Voice call', 'video' => 'Video call'] as $callKind => $callLabel)
+                                    <button type="button" title="{{ $callLabel }}" aria-label="{{ $callLabel }}"
+                                        @click="window.lmsCall && window.lmsCall.start({{ $conversationId }}, '{{ $callKind }}', @js($callPerson))"
+                                        class="w-9 h-9 flex items-center justify-center rounded-full border border-gray-200 text-gray-600 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 transition-colors">
+                                        <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                            @if ($callKind === 'video')
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6h9A2.5 2.5 0 0116 8.5v7a2.5 2.5 0 01-2.5 2.5h-9A2.5 2.5 0 012 15.5v-7A2.5 2.5 0 014.5 6zM16 10.5l5.2-3a.5.5 0 01.8.4v8.2a.5.5 0 01-.8.4l-5.2-3"/>
+                                            @else
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.8 19.8 0 01-8.63-3.07 19.5 19.5 0 01-6-6A19.8 19.8 0 012.12 4.18 2 2 0 014.11 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0122 16.92z"/>
+                                            @endif
+                                        </svg>
+                                    </button>
+                                @endforeach
+                            </div>
+                            <div class="relative flex-shrink-0" x-data="{ open: false }" @click.outside="open = false">
                                 <button @click="open = !open" class="p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100" title="Chat options">
                                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
                                 </button>
@@ -341,7 +360,35 @@
                                             </a>
                                         @endif
 
-                                        @if ($m->body)
+                                        @if ($m->isCall())
+                                            {{-- A call's line: what it was and how it went. --}}
+                                            @php
+                                                [$callKind, $callHow] = array_pad(explode(':', (string) $m->attachment_name), 2, '');
+                                                $callWords = $callKind === 'video' ? 'Video call' : 'Voice call';
+                                                $callHow === 'missed' && !$mine and $callWords = 'Missed ' . lcfirst($callWords);
+                                                $callNote = match (true) {
+                                                    $callHow === 'answered' => \Illuminate\Support\Str::after($m->body, '· '),
+                                                    $callHow === 'declined' => 'Declined',
+                                                    $mine                   => 'No answer',
+                                                    default                 => 'Call back from the buttons above',
+                                                };
+                                            @endphp
+                                            <div class="flex items-center gap-2.5 py-0.5 pr-2">
+                                                <span class="flex-shrink-0 w-9 h-9 rounded-full bg-white flex items-center justify-center {{ $callHow === 'answered' ? 'text-emerald-600' : 'text-rose-500' }}">
+                                                    <svg class="w-[17px] h-[17px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                                        @if ($callKind === 'video')
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 6h9A2.5 2.5 0 0116 8.5v7a2.5 2.5 0 01-2.5 2.5h-9A2.5 2.5 0 012 15.5v-7A2.5 2.5 0 014.5 6zM16 10.5l5.2-3a.5.5 0 01.8.4v8.2a.5.5 0 01-.8.4l-5.2-3"/>
+                                                        @else
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.8 19.8 0 01-8.63-3.07 19.5 19.5 0 01-6-6A19.8 19.8 0 012.12 4.18 2 2 0 014.11 2h3a2 2 0 012 1.72c.13.96.36 1.9.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0122 16.92z"/>
+                                                        @endif
+                                                    </svg>
+                                                </span>
+                                                <span class="min-w-0">
+                                                    <span class="block text-sm font-medium leading-snug">{{ $callWords }}</span>
+                                                    <span class="block text-xs text-gray-500">{{ $callNote }}</span>
+                                                </span>
+                                            </div>
+                                        @elseif ($m->body)
                                             <p class="text-sm whitespace-pre-line break-words leading-relaxed">{{ $m->body }}</p>
                                         @endif
 
@@ -350,7 +397,7 @@
                                                 <svg class="w-3 h-3 text-amber-500" fill="currentColor" viewBox="0 0 24 24"><path d="M16 3v2l1 1v4l2 2v2h-6v6l-1 1-1-1v-6H5v-2l2-2V6l1-1V3h8z"/></svg>
                                             @endif
                                             <span class="text-[10px] tabular-nums text-gray-400">{{ $m->created_at->format('h:i A') }}</span>
-                                            @if ($mine)
+                                            @if ($mine && !$m->isCall())
                                                 <x-chat-ticks :state="$m->deliveryState()" tone="dark" />
                                             @endif
                                         </div>
@@ -533,11 +580,7 @@
                                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
                                 @endif
                             </span>
-                            @if ($u->image)
-                                <img src="{{ $u->image }}" class="w-9 h-9 rounded-full object-cover" alt="">
-                            @else
-                                <span class="w-9 h-9 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center text-sm font-semibold">{{ strtoupper(substr($u->name, 0, 1)) }}</span>
-                            @endif
+                            <x-chat-avatar :user="$u" size="w-9 h-9" />
                             <span class="min-w-0">
                                 <span class="block text-sm text-gray-800 truncate">{{ $u->name }}</span>
                                 <span class="block text-[11px] text-gray-400">{{ \App\Livewire\Chat\Messenger::roleLabel($u->role) }}</span>
@@ -568,6 +611,10 @@
          messages announce themselves with a pill instead of yanking them down. --}}
     @script
     <script>
+        // In a function of its own: Livewire runs this block as one expression, and
+        // one that opens with a comment and an `if` is a syntax error there — none
+        // of what follows ran until 2026-12-21.
+        (() => {
         // One instance per tab. Re-mounting the component (wire:navigate back
         // into chat) must not leave a second copy of this state behind — two
         // copies disagreeing about `stick` is another way the thread jumps.
@@ -711,6 +758,7 @@
         } else if (window.lmsChatBaseline) {
             window.lmsChatBaseline();
         }
+        })();
     </script>
     @endscript
 </div>

@@ -140,6 +140,18 @@ Route::get('/chat/attachment/{message}', [\App\Http\Controllers\Chat\AttachmentC
     ->whereNumber('message')
     ->name('chat.attachment');
 
+// Voice / video calls in Messages: the ringing and what the two browsers need
+// to find each other. Signed in to a panel is checked in the controller (each
+// panel has its own guard). Before website.php, as the attachments above.
+Route::controller(\App\Http\Controllers\Chat\CallController::class)->prefix('chat/calls')->group(function () {
+    Route::get('poll', 'poll')->name('chat.calls.poll');
+    Route::post('/', 'start')->middleware('throttle:20,1,chat-call-start')->name('chat.calls.start');
+    Route::post('{call}/accept', 'accept')->whereNumber('call');
+    Route::post('{call}/decline', 'decline')->whereNumber('call');
+    Route::post('{call}/end', 'end')->whereNumber('call');
+    Route::post('{call}/signal', 'signal')->whereNumber('call')->middleware('throttle:600,1,chat-call-signal');
+});
+
 // The LMS assistant's "download as PDF": the panel posts the ROWS of a table it
 // has already shown, and gets the same table back as a file. Registered before
 // website.php so the {organization} wildcard does not swallow it.

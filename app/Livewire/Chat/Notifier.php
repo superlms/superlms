@@ -3,6 +3,7 @@
 namespace App\Livewire\Chat;
 
 use App\Models\Chat\Message;
+use App\Support\ChatPerson;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Component;
@@ -60,10 +61,14 @@ class Notifier extends Component
             if ($new->isNotEmpty()) {
                 $this->lastSeenId = (int) $new->max('id');
 
+                // A call this person took or turned down is no news to them.
+                $new = $new->reject(fn(Message $m) => $m->isCall() && $m->read_at);
+
                 $toasts = $new->map(fn(Message $m) => [
                     'id'      => $m->id,
                     'name'    => $m->sender?->name ?? 'New message',
-                    'image'   => $m->sender?->image,
+                    'image'   => ChatPerson::avatar($m->sender)['url'],
+                    'logo'    => ChatPerson::avatar($m->sender)['logo'],
                     'role'    => Messenger::roleLabel($m->sender?->role),
                     'preview' => $this->preview($m),
                     'time'    => optional($m->created_at)->format('h:i A'),

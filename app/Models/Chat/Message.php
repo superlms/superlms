@@ -55,6 +55,12 @@ class Message extends Model
             ->where('chat_message_deletes.user_id', $userId));
     }
 
+    /** The line a voice / video call leaves in the chat (App\Models\Chat\Call). */
+    public function isCall(): bool
+    {
+        return $this->attachment_type === 'call';
+    }
+
     /** Delivery state for the sender's ticks: 'sent' | 'delivered' | 'read'. */
     public function deliveryState(): string
     {
@@ -87,7 +93,7 @@ class Message extends Model
     public static function newIncomingFor(int $userId, int $afterId)
     {
         return static::query()
-            ->with(['sender:id,name,image,role'])
+            ->with(['sender:id,name,image,role,organization_id'])
             ->visibleTo($userId)
             ->where('id', '>', $afterId)
             ->where('sender_id', '!=', $userId)

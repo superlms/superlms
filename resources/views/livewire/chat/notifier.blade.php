@@ -50,7 +50,7 @@
                 <div class="flex items-start gap-3 p-3">
                     <div class="flex-shrink-0">
                         <template x-if="t.image">
-                            <img :src="t.image" class="w-10 h-10 rounded-full object-cover border border-gray-200" alt="">
+                            <img :src="t.image" class="w-10 h-10 rounded-full bg-white border border-gray-200" :class="t.logo ? 'object-contain p-[3px]' : 'object-cover'" alt="">
                         </template>
                         <template x-if="!t.image">
                             <span class="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-semibold" x-text="initial(t.name)"></span>

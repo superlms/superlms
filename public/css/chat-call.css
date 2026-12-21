@@ -1,0 +1,146 @@
+/* Calls in Messages (public/js/chat-call.js): the ringing card, the call's
+   window — small in a corner or over the whole page — and the "Can I see your
+   screen?" card, which is the panels' logout / delete card. */
+#lms-call { font-family: 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #0c2620; }
+#lms-call *, #lms-call *::before { box-sizing: border-box; }
+#lms-call [hidden] { display: none !important; }
+#lms-call button { font: inherit; cursor: pointer; border: 0; }
+#lms-call button:disabled { cursor: not-allowed; }
+#lms-call button:focus-visible { outline: 2px solid #99e2d6; outline-offset: 2px; }
+#lms-call svg { width: 20px; height: 20px; flex: none; }
+#lms-call b, #lms-call h3 { font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; letter-spacing: -.02em; }
+
+#lms-call-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #f9fafb; z-index: 2147482000; visibility: hidden; pointer-events: none; }
+#lms-call-frame.is-on { visibility: visible; pointer-events: auto; }
+
+/* ── A person's picture ── */
+#lms-call .lc-av { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    background: #e7f5f2; color: #0f766e; font-weight: 700; font-size: 15px; }
+#lms-call .lc-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
+#lms-call .lc-av img.is-logo { object-fit: contain; padding: 8%; }
+#lms-call .lc-av.big { width: 92px; height: 92px; font-size: 34px; }
+#lms-call .lc-who { min-width: 0; flex: 1; }
+#lms-call .lc-who b { display: block; font-size: 15px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lms-call .lc-who small { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.35; color: #6b7c76; font-variant-numeric: tabular-nums; }
+
+/* ── The call ── */
+#lms-call .lc-win { position: fixed; right: 20px; bottom: 20px; z-index: 2147483500; width: 340px; max-width: calc(100vw - 24px); display: flex; flex-direction: column;
+    border-radius: 22px; overflow: hidden; background: #fff; border: 1px solid #e5eae8;
+    box-shadow: 0 2px 4px rgba(12,38,32,.05), 0 30px 70px -24px rgba(12,38,32,.45); animation: lc-pop .3s cubic-bezier(.2,.7,.2,1) both; }
+#lms-call .lc-head { display: flex; align-items: center; gap: 11px; padding: 12px 12px 12px 14px; cursor: grab; touch-action: none; user-select: none; }
+#lms-call .lc-head:active { cursor: grabbing; }
+#lms-call .lc-ico { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: transparent; color: #6b7c76; transition: background .2s, color .2s; }
+#lms-call .lc-ico:hover { background: #f1f5f4; color: #0c2620; }
+#lms-call .lc-ico svg { width: 17px; height: 17px; }
+#lms-call .lc-ico[data-do="full"] { display: none; }
+
+#lms-call .lc-stage { position: relative; display: none; background: #0b1f1a; overflow: hidden; }
+#lms-call .lc-main { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+#lms-call .has-main .lc-main { display: block; }
+#lms-call .lc-win.has-main .lc-stage, #lms-call .lc-win:has(.is-me:not([hidden])) .lc-stage { display: block; aspect-ratio: 16 / 10; }
+#lms-call .lc-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; color: #fff; }
+#lms-call .lc-face b { margin-top: 18px; font-size: 24px; font-weight: 800; line-height: 1.25; }
+#lms-call .lc-face small { margin-top: 6px; font-size: 14px; color: #a9c4bc; font-variant-numeric: tabular-nums; }
+#lms-call .has-main .lc-face { display: none; }
+#lms-call .lc-win:not(.is-full) .lc-face .big { width: 56px; height: 56px; font-size: 21px; }
+#lms-call .lc-win:not(.is-full) .lc-face :is(b, small) { display: none; }
+#lms-call .is-wait .lc-face .lc-av { overflow: visible; }
+#lms-call .is-wait .lc-face .lc-av img { border-radius: 50%; }
+#lms-call .is-wait .lc-face .lc-av::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #2dd4bf; animation: lc-wave 1.8s ease-out infinite; }
+
+#lms-call .lc-small { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+#lms-call .lc-small video { width: 84px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #12312a; box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 8px 20px rgba(0,0,0,.35); }
+#lms-call .lc-small .is-me { transform: scaleX(-1); }
+#lms-call .lc-tags { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; }
+#lms-call .lc-tag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(11,31,26,.72); color: #fff; font-size: 12px; font-weight: 500; }
+#lms-call .lc-tag svg { width: 13px; height: 13px; }
+#lms-call .lc-tag i { font-style: normal; }
+
+#lms-call .lc-share { display: none; align-items: center; gap: 9px; margin: 0 12px; padding: 8px 8px 8px 13px; border-radius: 999px; background: #effaf7; color: #0f766e; font-size: 12.5px; font-weight: 500; }
+#lms-call .is-sharing .lc-share { display: flex; }
+#lms-call .has-main.is-sharing .lc-share, #lms-call .lc-win:has(.is-me:not([hidden])).is-sharing .lc-share { margin-top: 12px; }
+#lms-call .lc-share i { width: 8px; height: 8px; border-radius: 50%; background: #f0506e; animation: lc-blink 1.4s ease-in-out infinite; }
+#lms-call .lc-share span { flex: 1; }
+#lms-call .lc-share button { height: 28px; padding: 0 13px; border-radius: 999px; background: #fff; color: #e11d48; font-weight: 600; box-shadow: 0 1px 2px rgba(12,38,32,.12); }
+
+#lms-call .lc-bar { display: flex; justify-content: center; gap: 4px; padding: 12px 10px 13px; }
+#lms-call .lc-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0; background: transparent; color: inherit; border-radius: 14px; }
+#lms-call .lc-btn i { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #f1f5f4; color: #0c2620; transition: background .2s, color .2s, transform .2s; }
+#lms-call .lc-btn span { font-size: 11px; line-height: 1.3; white-space: nowrap; color: #6b7c76; }
+#lms-call .lc-btn:hover:not(:disabled) i { background: #e2ebe8; }
+#lms-call .lc-btn.is-off i { color: #8a9893; }
+#lms-call .lc-btn.is-on i, #lms-call .lc-btn.is-on:hover i { background: #0d9488; color: #fff; }
+#lms-call .lc-btn:disabled { opacity: .4; }
+#lms-call .lc-btn.is-end i, #lms-call .lc-btn.is-end:hover i { background: #f0506e; color: #fff; }
+#lms-call .lc-btn.is-end svg, #lms-call .lc-ans .is-no svg { transform: rotate(135deg); }
+#lms-call .is-over .lc-bar, #lms-call .is-over .lc-share, #lms-call .is-over .lc-ico { display: none; }
+
+/* Over the whole page: a dark room, the picture as large as it goes. */
+#lms-call .lc-win.is-full { inset: 0; width: auto; max-width: none; border: 0; border-radius: 0; background: #0b1f1a; color: #fff; animation: lc-fade .2s ease both; }
+#lms-call .is-full .lc-head { cursor: default; padding: 12px 18px; }
+#lms-call .is-full .lc-who small { color: #a9c4bc; }
+#lms-call .is-full .lc-ico { color: #cfe0db; }
+#lms-call .is-full .lc-ico:hover { background: rgba(255,255,255,.1); color: #fff; }
+#lms-call .is-full .lc-ico[data-do="full"] { display: flex; }
+#lms-call .lc-win.is-full .lc-stage { display: block; flex: 1; min-height: 0; aspect-ratio: auto; }
+#lms-call .is-full .lc-small { right: 18px; bottom: 14px; }
+#lms-call .is-full .lc-small video { width: clamp(120px, 15vw, 220px); border-radius: 16px; }
+#lms-call .is-full .lc-tags { left: 18px; }
+#lms-call .is-full .lc-share { align-self: center; margin-top: 10px; background: rgba(255,255,255,.1); color: #d5f3ec; }
+#lms-call .is-full .lc-bar { gap: 22px; padding: 14px 16px 18px; }
+#lms-call .is-full .lc-btn { flex: none; min-width: 84px; gap: 7px; }
+#lms-call .is-full .lc-btn i { width: 52px; height: 52px; background: rgba(255,255,255,.12); color: #fff; }
+#lms-call .is-full .lc-btn:hover:not(:disabled) i { background: rgba(255,255,255,.2); }
+#lms-call .is-full .lc-btn.is-off i, #lms-call .is-full .lc-btn.is-off:hover:not(:disabled) i { background: #fff; color: #0c2620; }
+#lms-call .is-full .lc-btn.is-on i, #lms-call .is-full .lc-btn.is-on:hover:not(:disabled) i { background: #14b8a6; }
+#lms-call .is-full .lc-btn.is-end i, #lms-call .is-full .lc-btn.is-end:hover:not(:disabled) i { background: #f0506e; }
+#lms-call .is-full .lc-btn span { font-size: 12px; color: #cfe0db; }
+
+/* ── Someone is calling ── */
+#lms-call .lc-ring { position: fixed; top: 20px; left: 50%; z-index: 2147483600; width: 330px; max-width: calc(100vw - 24px); margin-left: max(-165px, calc(-50vw + 12px)); padding: 26px 22px 22px;
+    display: flex; flex-direction: column; align-items: center; text-align: center; border-radius: 26px; background: #fff; border: 1px solid #e5eae8;
+    box-shadow: 0 2px 4px rgba(12,38,32,.05), 0 44px 90px -30px rgba(12,38,32,.5); animation: lc-drop .35s cubic-bezier(.2,.7,.2,1) both; }
+#lms-call .lc-ring .lc-av { width: 76px; height: 76px; overflow: visible; font-size: 28px; }
+#lms-call .lc-ring .lc-av img { border-radius: 50%; box-shadow: 0 0 0 1px rgba(12,38,32,.1); }
+#lms-call .lc-ring .lc-av::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid #14b8a6; animation: lc-wave 1.8s ease-out infinite; }
+#lms-call .lc-ring .lc-who { width: 100%; margin-top: 16px; }
+#lms-call .lc-ring .lc-who b { font-size: 18px; font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
+#lms-call .lc-ring .lc-who small { margin-top: 3px; }
+#lms-call .lc-ring .lc-who em { display: inline-block; margin-top: 10px; padding: 4px 12px; border-radius: 999px; background: #effaf7; color: #0f766e; font-style: normal; font-size: 12.5px; font-weight: 500; }
+#lms-call .lc-ans { display: flex; gap: 10px; width: 100%; margin-top: 20px; }
+#lms-call .lc-ans button { flex: 1; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; color: #fff; font-size: 15px; font-weight: 500; transition: background .2s, transform .2s; }
+#lms-call .lc-ans button:hover:not(:disabled) { transform: translateY(-1px); }
+#lms-call .lc-ans button:disabled { opacity: .6; }
+#lms-call .lc-ans u { display: flex; text-decoration: none; }
+#lms-call .lc-ans .is-no { background: #f0506e; }
+#lms-call .lc-ans .is-no:hover { background: #e11d48; }
+#lms-call .lc-ans .is-yes { background: #0d9488; }
+#lms-call .lc-ans .is-yes:hover { background: #0f766e; }
+
+/* ── "Can I see your screen?" — the logout card ── */
+#lms-call .lc-shade { position: fixed; inset: 0; z-index: 2147483640; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(12,38,32,.32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: lc-fade .2s ease both; }
+#lms-call .lc-card { width: 100%; max-width: 400px; border-radius: 26px; background: #fff; box-shadow: 0 2px 4px rgba(12,38,32,.05), 0 44px 90px -30px rgba(12,38,32,.45); animation: lc-pop .35s cubic-bezier(.2,.7,.2,1) both; }
+#lms-call .lc-stage2 { margin: 10px 10px 0; padding: 26px 22px 0; border-radius: 20px; overflow: hidden; background: linear-gradient(160deg, #d8f3ec 0%, #8fdccd 100%); }
+#lms-call .lc-panel { display: flex; flex-direction: column; align-items: center; margin-bottom: -16px; padding: 24px 20px 38px; border-radius: 16px 16px 0 0; background: #fff; text-align: center; box-shadow: 0 12px 30px -16px rgba(12,38,32,.35); }
+#lms-call .lc-panel .lc-av { width: 52px; height: 52px; font-size: 20px; box-shadow: 0 0 0 1px rgba(12,38,32,.1); }
+#lms-call .lc-panel h3 { margin: 14px 0 0; font-size: 19px; font-weight: 800; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere; }
+#lms-call .lc-panel p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.6; color: #6b7c76; }
+#lms-call .lc-btns { display: flex; gap: 10px; padding: 20px 22px 22px; }
+#lms-call .lc-btns button { flex: 1; height: 46px; border-radius: 999px; border: 1px solid #e5eae8; background: #fff; color: #0c2620; font-size: 15px; font-weight: 500; transition: background .2s, border-color .2s; }
+#lms-call .lc-btns button:hover { border-color: #c9d5d1; }
+#lms-call .lc-btns .is-yes { background: #0d9488; border-color: #0d9488; color: #fff; }
+#lms-call .lc-btns .is-yes:hover { background: #0f766e; border-color: #0f766e; }
+
+@keyframes lc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lc-pop { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
+@keyframes lc-drop { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
+@keyframes lc-wave { from { transform: scale(1); opacity: .8; } to { transform: scale(1.45); opacity: 0; } }
+@keyframes lc-blink { 50% { opacity: .3; } }
+@media (max-width: 640px) {
+    #lms-call .lc-win:not(.is-full) { right: 12px; bottom: 12px; }
+    #lms-call .is-full .lc-bar { gap: 6px; }
+    #lms-call .is-full .lc-btn { min-width: 62px; }
+    #lms-call .is-full .lc-btn span { font-size: 11px; white-space: normal; line-height: 1.2; max-width: 66px; }
+}
+@media (prefers-reduced-motion: reduce) { #lms-call * { animation: none !important; } }

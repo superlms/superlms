@@ -339,6 +339,8 @@
     {{-- ─── Live chat notifications (toast preview + badge sync) ─── --}}
     @if (Auth::user() && in_array(Auth::user()->role, ['admin', 'sub-admin', 'accounts', 'super-admin', 'sub-super-admin']))
         @livewire('chat.notifier')
+        {{-- … and its calls: voice, video, the screen (2026-12-21) --}}
+        @include('partials.chat-call')
     @endif
 
     {{-- ─── Super LMS assistant panel ───
@@ -399,8 +401,33 @@
     {{-- ─── Global toast for Livewire `notify` events ───
          Many components dispatch `$this->dispatch('notify', ['type'=>.., 'message'=>..])`.
          Render them as a lightweight top-end toast so success/error feedback is
-         actually visible (WireUI's <x-notifications> only listens to its own API). --}}
-    <div id="lms-toasts" style="position:fixed;top:16px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none"></div>
+         actually visible (WireUI's <x-notifications> only listens to its own API).
+         Since 2026-12-21 a white card under the page's header row, never over
+         its buttons: an icon in the message's colour, the words, a × and a thin
+         line that runs out with it (it waits while the pointer is on it).
+         type: success (default) | error | warning | info. --}}
+    <style>
+        #lms-toasts { position: fixed; top: 62px; right: 20px; z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; width: 340px; max-width: calc(100vw - 32px); pointer-events: none; }
+        .lms-toast { --c: #0d9488; --bg: #e7f5f2; position: relative; display: flex; align-items: center; gap: 12px; max-width: 100%; padding: 12px 10px 13px 13px; overflow: hidden; pointer-events: auto;
+            border: 1px solid #e5eae8; border-radius: 16px; background: #fff; color: #0c2620; font: 500 13.5px/1.45 'Geist', 'Segoe UI', system-ui, sans-serif;
+            box-shadow: 0 1px 2px rgba(12,38,32,.05), 0 18px 40px -18px rgba(12,38,32,.32); opacity: 0; transform: translateX(16px); transition: opacity .22s ease, transform .28s cubic-bezier(.2,.7,.2,1); }
+        .lms-toast.is-in { opacity: 1; transform: none; }
+        .lms-toast.is-error { --c: #e11d48; --bg: #fff1f3; }
+        .lms-toast.is-warning { --c: #d97706; --bg: #fff7e8; }
+        .lms-toast.is-info { --c: #2563eb; --bg: #eef4ff; }
+        .lms-toast > i { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bg); color: var(--c); }
+        .lms-toast > i svg { width: 17px; height: 17px; }
+        .lms-toast > span { min-width: 0; overflow-wrap: anywhere; }
+        .lms-toast > button { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%; background: none; color: #9aa8a3; cursor: pointer; transition: background .2s, color .2s; }
+        .lms-toast > button:hover { background: #f1f5f4; color: #0c2620; }
+        .lms-toast > button svg { width: 14px; height: 14px; }
+        .lms-toast::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--c); opacity: .55; transform-origin: left; animation: lms-toast-run 4.5s linear forwards; }
+        .lms-toast:hover::after { animation-play-state: paused; }
+        @keyframes lms-toast-run { to { transform: scaleX(0); } }
+        @media (max-width: 767px) { #lms-toasts { top: 76px; right: 16px; } }
+        @media (prefers-reduced-motion: reduce) { .lms-toast { transition: none; transform: none; } }
+    </style>
+    <div id="lms-toasts"></div>
     <script>
         (function () {
             if (window.__lmsNotify) return;
@@ -450,17 +477,38 @@
                 if (!p || !p.message) return;
                 var wrap = document.getElementById('lms-toasts');
                 if (!wrap) return;
-                var ok = (p.type || 'success') === 'success';
+                var type = ICONS[p.type] ? p.type : (!p.type ? 'success' : 'error');
+                // The same words again (Refresh pressed twice): one card, started over.
+                Array.prototype.forEach.call(wrap.children, function (old) {
+                    if (old.dataset.words === type + p.message) old.remove();
+                });
                 var el = document.createElement('div');
-                el.setAttribute('role', 'status');
-                el.style.cssText = 'pointer-events:auto;max-width:340px;padding:12px 16px;border-radius:12px;font:500 13px/1.5 system-ui,sans-serif;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.18);opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .25s;background:' + (ok ? '#059669' : '#dc2626');
-                el.textContent = p.message;
+                el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+                el.className = 'lms-toast is-' + type;
+                el.dataset.words = type + p.message;
+                el.innerHTML = '<i>' + icon(ICONS[type]) + '</i><span></span><button type="button" aria-label="Close">' + icon('<path d="M6 6l12 12M18 6L6 18"/>') + '</button>';
+                el.querySelector('span').textContent = p.message;
                 wrap.appendChild(el);
-                requestAnimationFrame(function () { el.style.opacity = '1'; el.style.transform = 'none'; });
-                setTimeout(function () {
-                    el.style.opacity = '0'; el.style.transform = 'translateY(-8px)';
+                requestAnimationFrame(function () { el.classList.add('is-in'); });
+
+                function close() {
+                    el.classList.remove('is-in');
                     setTimeout(function () { el.remove(); }, 300);
-                }, 4500);
+                }
+                el.querySelector('button').addEventListener('click', close);
+                // Gone when its line has run out; a pointer on the card holds both.
+                var left = 4500, since = Date.now(), t = setTimeout(close, left);
+                el.addEventListener('mouseenter', function () { clearTimeout(t); left -= Date.now() - since; });
+                el.addEventListener('mouseleave', function () { since = Date.now(); t = setTimeout(close, Math.max(400, left)); });
+            }
+            var ICONS = {
+                success: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+                error: '<path d="M12 7v6M12 16.8v.2"/>',
+                warning: '<path d="M12 7v6M12 16.8v.2"/>',
+                info: '<path d="M12 11v6M12 7v.2"/>',
+            };
+            function icon(path) {
+                return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
             }
             // Also reachable from plain JS (e.g. the chat "Copied" confirmation).
             window.lmsToast = toast;
