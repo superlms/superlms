@@ -235,3 +235,37 @@ free -h                      # box memory + swap
 sustained >80%, bump the instance to `t4g.large` (8 GB) and raise
 `pm.max_children` + `innodb_buffer_pool_size`. One box scales a long way for
 this workload; only split MySQL onto its own box if the DB becomes the bottleneck.
+
+---
+
+## 12. The relay for calls (TURN)
+
+Calls in Messages go straight from one browser to the other. Some networks
+(some mobile data, office firewalls) allow no direct line; for those the
+`turn` service (coturn, `turn/start.sh`) carries the call. The browsers use it
+only when there is no direct way, and what it carries stays encrypted end to
+end. It is **off** until these are in `.env`:
+
+```bash
+COMPOSE_PROFILES=turn
+CALLS_TURN_SECRET=<openssl rand -hex 32>      # only here, never in git
+CALLS_TURN_URLS=turn:superlms.in:3478?transport=udp,turn:superlms.in:3478?transport=tcp
+TURN_PUBLIC_IP=<the box's Elastic IP>
+```
+
+and the security group lets in **3478 tcp + udp** and **49160-49400 udp**.
+Then `$C up -d` (web, worker and scheduler are recreated to read `.env`: about
+15 seconds of 503).
+
+- **Check:** `docker logs superlms-turn` ends with "Relay ports initialization
+  done"; a call between two phones' hotspots connects.
+- **Off again:** blank `COMPOSE_PROFILES` and `CALLS_TURN_URLS`, `$C up -d`,
+  `docker rm -f superlms-turn`. Calls are as before, direct only.
+- **After changing `turn/start.sh`:** `$C up -d --force-recreate turn`.
+- **Cost:** about 10 MB of memory; the traffic of relayed calls counts as AWS
+  data out, roughly 0.5-1 GB for an hour of video or screen.
+- **Limits** (in `turn/start.sh`): about 25 calls at once, 4 Mbit/s a leg. It
+  relays to public addresses only, never into the box, its containers or AWS'
+  metadata address.
+- **Not covered:** a network that lets nothing out but port 443. That needs
+  TURN over TLS on 443, which Caddy holds here: a second address or box.
