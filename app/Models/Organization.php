@@ -129,6 +129,8 @@ class Organization extends Model
             $this->deleteChildren('invigilator_assignments','seating_plan_id', $planIds);
             $this->deleteChildren('chat_conversation_user', 'conversation_id', $convoIds);
             $this->deleteChildren('chat_messages',          'conversation_id', $convoIds);
+            $this->deleteChildren('chat_calls',             'caller_id',       $userIds);
+            $this->deleteChildren('chat_calls',             'callee_id',       $userIds);
             $this->deleteChildren('user_fcm_tokens',        'user_id',         $userIds);
             $this->deleteChildren('notifications',          'notifiable_id',   $userIds);
             $this->deleteChildren('personal_access_tokens', 'tokenable_id',    $userIds);

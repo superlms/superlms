@@ -148,6 +148,11 @@ class AccountsNotifier
      */
     public static function chatMessage(Message $message): void
     {
+        // The line of a call they took or turned down is no news to them.
+        if ($message->isCall() && $message->read_at) {
+            return;
+        }
+
         try {
             $recipients = User::query()
                 ->whereIn('id', function ($q) use ($message) {

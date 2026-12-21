@@ -245,6 +245,9 @@ class ChatCallTest extends TestCase
     /** A missed call is news to the one who was rung; one they took is not. */
     public function test_only_a_missed_call_pops_up_afterwards(): void
     {
+        Schema::create('notifications', function (Blueprint $t) {
+            $t->uuid('id')->primary(); $t->string('type'); $t->morphs('notifiable'); $t->text('data'); $t->timestamp('read_at')->nullable(); $t->timestamps();
+        });
         $this->actingAs(User::find(10));
         $page = Livewire::test(Notifier::class);
         $line = fn(string $status, $answered) => Call::create([
@@ -254,10 +257,17 @@ class ChatCallTest extends TestCase
 
         $line('ended', now()->subSeconds(9));
         $page->call('poll')->assertDispatched('chat-sync', unread: 0, toasts: []);
+        $this->assertSame(0, DB::table('notifications')->count());
 
         $line('missed', null);
         $page->call('poll')->assertDispatched('chat-sync', fn($name, $data) => $data['unread'] === 1
             && count($data['toasts']) === 1 && $data['toasts'][0]['preview'] === 'Missed voice call');
+        $this->assertSame([10], DB::table('notifications')->pluck('notifiable_id')->map(fn($id) => (int) $id)->all());
+        $this->assertStringContainsString('Missed voice call', DB::table('notifications')->value('data'));
+
+        // Their calls go with them.
+        \App\Support\Cascade::user(10);
+        $this->assertSame(0, Call::count());
     }
 
     public function test_a_call_line_reads_right_on_both_sides_and_is_forwarded_as_words(): void

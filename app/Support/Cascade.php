@@ -55,6 +55,7 @@ class Cascade
     /** The people pointed at under other names: [table, column]. */
     private const USER_ALIASES = [
         ['chat_messages', 'sender_id'], ['chat_blocks', 'blocked_user_id'],
+        ['chat_calls', 'caller_id'], ['chat_calls', 'callee_id'],
         ['notifications', 'notifiable_id'], ['personal_access_tokens', 'tokenable_id'],
     ];
     private const STUDENT_ALIASES = [['seat_assignments', 'student_id']];

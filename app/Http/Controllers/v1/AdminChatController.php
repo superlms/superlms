@@ -304,8 +304,9 @@ class AdminChatController extends ApiController
                         'body'              => $m->body,
                         'attachment_url'    => $m->attachment_url,
                         'attachment_path'   => $m->attachment_path,
-                        'attachment_name'   => $m->attachment_name,
-                        'attachment_type'   => $m->attachment_type,
+                        // A call's line goes on as its words only.
+                        'attachment_name'   => $m->isCall() ? null : $m->attachment_name,
+                        'attachment_type'   => $m->isCall() ? null : $m->attachment_type,
                         'attachment_size'   => $m->attachment_size,
                     ]);
                 }
