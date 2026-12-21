@@ -205,6 +205,33 @@ class ChatCallTest extends TestCase
         $this->postJson('/chat/calls' . $this->as(1), ['conversation_id' => $this->chat, 'kind' => 'audio'])->assertStatus(403);
     }
 
+    public function test_a_call_also_tells_the_phone_app_of_the_school_person_rung(): void
+    {
+        $sent = [];
+        $this->mock(\App\Services\FirebaseNotificationService::class, function ($m) use (&$sent) {
+            $m->shouldReceive('notifyUserIds')->andReturnUsing(function (...$a) use (&$sent) { $sent[] = $a; return true; });
+        });
+
+        $id = $this->ring('video');
+        $this->assertCount(1, $sent);
+        $this->assertSame([[10], 'general'], [$sent[0][0], $sent[0][1]]);
+        $this->assertSame('Video call from Amit Dagur', $sent[0][2]['title']);
+        $this->assertStringContainsString('/login', $sent[0][2]['body']);
+        $this->assertStringNotContainsString('http', $sent[0][2]['body']);
+
+        // (The test's one application runs the first call's sending again after each request.)
+        $titles = function () use (&$sent) { return array_values(array_unique(array_map(fn ($a) => $a[2]['title'], $sent))); };
+
+        // On another call already: nothing rings, so nothing is sent.
+        $this->postJson('/chat/calls' . $this->as(3), ['conversation_id' => $this->chat(3, 10, 1), 'kind' => 'audio'])->assertJsonPath('call.status', 'busy');
+        $this->assertSame(['Video call from Amit Dagur'], $titles());
+
+        // The Super Admin's side has no app.
+        Call::find($id)->finish('cancelled');
+        $this->postJson('/chat/calls' . $this->as(10), ['conversation_id' => $this->chat, 'kind' => 'audio'])->assertJsonPath('call.status', 'ringing');
+        $this->assertSame(['Video call from Amit Dagur'], $titles());
+    }
+
     public function test_the_relay_is_offered_only_when_one_is_set(): void
     {
         config(['calls.turn.urls' => [], 'calls.stun' => ['stun:stun.test:3478']]);

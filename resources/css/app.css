@@ -144,10 +144,33 @@
 
 @media (max-width: 767.98px) {
     /* Any wide table inside an admin card becomes touch-scrollable
-       (its parent uses overflow-x-auto, the table just keeps min-width). */
-    .min-h-screen table,
-    .overflow-x-auto > table {
+       (its parent uses overflow-x-auto, the table just keeps min-width). One
+       that names a width of its own keeps that: cut to 640px, Documents' 900px
+       table had nothing left for its Description column and read as empty. */
+    .min-h-screen table:not([class*="min-w-["]),
+    .overflow-x-auto > table:not([class*="min-w-["]) {
         min-width: 640px;
+    }
+
+    /* … but a table with no scroll box of its own ran past the screen (Ledger,
+       Boards: columns cut off with no way to reach them). Whatever holds a
+       table scrolls it sideways, so the page itself never moves. The small
+       comparison tables (Analytics, Messaging, Reports) fit a phone as they are.
+       `relative`: a screen reader's label in a cell (absolutely placed) stays in
+       the box with its table, or it alone would widen the page. */
+    .min-h-screen :not(td, th):has(> table:not(.an-cmp)) {
+        position: relative;
+        overflow-x: auto;
+    }
+    /* Many columns in 640px broke names and numbers over three to five lines. */
+    .min-h-screen table:not(.an-cmp):not([class*="min-w-["]):has(th:nth-child(7)) {
+        min-width: 760px;
+    }
+    .min-h-screen table:not(.an-cmp):not([class*="min-w-["]):has(th:nth-child(9)) {
+        min-width: 920px;
+    }
+    .min-h-screen table.an-cmp {
+        min-width: 0;
     }
 
     /* Tame the typical sticky page header on phones. */
@@ -172,6 +195,34 @@
     .min-h-screen span,
     .min-h-screen a {
         overflow-wrap: anywhere;
+    }
+    /* In a table whole words count for a column's width (the table scrolls, so
+       it may be as wide as they need): amounts and ID numbers stood in four
+       pieces under each other. */
+    .min-h-screen td,
+    .min-h-screen td :is(p, span, a) {
+        overflow-wrap: break-word;
+    }
+}
+
+/* A page header's figures (Schools: 5 | Active: 5 …) take a second line when a
+   small laptop or a tablet has no room for them, instead of pushing the page's
+   button off the right edge. */
+@media (min-width: 1024px) and (max-width: 1365.98px) {
+    .sticky.top-0 .lg\:flex.divide-x,
+    .sticky.top-0 .xl\:flex.divide-x {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        row-gap: 2px;
+    }
+}
+
+/* On a tablet too, a table in a box that cuts what does not fit scrolls there
+   instead (Fee Concessions lost its Actions column). */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+    .min-h-screen .overflow-hidden:has(> table) {
+        position: relative;
+        overflow-x: auto;
     }
 }
 

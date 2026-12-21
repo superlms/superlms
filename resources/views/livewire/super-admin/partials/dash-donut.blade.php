@@ -35,9 +35,10 @@
         @if ($legend)
             <ul class="space-y-2.5">
                 @foreach ($segments as $i => $s)
-                    <li class="flex items-start gap-2 text-sm min-w-0">
+                    {{-- In a narrow card the figure goes under its name; the name never breaks letter by letter. --}}
+                    <li class="flex flex-wrap items-start gap-x-2 text-sm min-w-0">
                         <span class="sa-dot mt-[0.4rem]" style="background: {{ $s['color'] }}"></span>
-                        <span class="flex-1 min-w-0 leading-snug break-words {{ $dark ? 'text-white/70' : 'text-gray-600' }}" title="{{ $s['label'] }}">{{ $s['label'] }}</span>
+                        <span class="flex-[1_1_3.5rem] min-w-0 leading-snug break-words {{ $dark ? 'text-white/70' : 'text-gray-600' }}" title="{{ $s['label'] }}">{{ $s['label'] }}</span>
                         <span class="pl-2 font-semibold tabular-nums whitespace-nowrap leading-snug {{ $dark ? 'text-white' : 'text-gray-900' }}">
                             @if (!empty($format)){{ $format($s['value']) }} <span class="font-normal {{ $dark ? 'text-white/50' : 'text-gray-400' }}">·</span> @endif{{ $rings[$i]['pct'] }}%
                         </span>

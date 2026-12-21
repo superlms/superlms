@@ -154,6 +154,13 @@
             #main-scroll,
             #main-scroll div[class*="absolute top-0 right-0 bottom-0 w-full max-w-"] .overflow-y-auto { scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
         }
+        /* A finger needs no bar to catch: on a phone or a tablet it only stood in
+           an 8px empty strip of its own down the right edge of every page (and of
+           every slide-in). A table that scrolls sideways keeps its bar below. */
+        @media (pointer: coarse) {
+            #main-scroll::-webkit-scrollbar,
+            #main-scroll :is(.overflow-y-auto, .overflow-auto)::-webkit-scrollbar { width: 0 !important; }
+        }
         /* While a slide-in is open the page behind it stands still. The page's
            scrollbar was drawn over the panel's own at the window's right edge,
            so dragging the panel's bar (or the wheel on that strip) scrolled the

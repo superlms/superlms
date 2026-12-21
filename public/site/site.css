@@ -74,6 +74,16 @@ body {
   font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--text);
   background: var(--bg); overflow-x: hidden; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
+/* Nothing may make the page wider than the screen. `hidden` on the body alone
+   is handed over to the window, where a phone or a tablet still measures what
+   sticks out (a glow, a block waiting to slide in) and lays the page out that
+   much wider: an empty strip on the right, and a page that swipes sideways.
+   With the window's own rule on <html>, the body keeps its `clip` and cuts
+   everything at its edge — and, unlike `hidden`, leaves the sticky menu alone. */
+@supports (overflow: clip) {
+  html { overflow-x: hidden; }
+  body { overflow-x: clip; }
+}
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
@@ -187,6 +197,8 @@ input, select, textarea { font: inherit; color: inherit; }
 .js .rv-l { transform: translateX(-28px); }
 .js .rv-r { transform: translateX(28px); }
 .js .rv-s { transform: scale(.96); }
+/* One column (phones, tablets): blocks come up from below, not from the side. */
+@media (max-width: 980px) { .js .rv-l, .js .rv-r { transform: translateY(26px); } }
 .js .rv-l.in, .js .rv-r.in, .js .rv-s.in { transform: none; }
 
 /* ─────────────────────────── Page hero (inner pages) ─────────────────────────── */
@@ -1295,7 +1307,7 @@ a.chip { cursor: pointer; }
   .nav-burger { display: grid; }
   .section { padding: 84px 0; }
   .hero { padding: 40px 0 70px; }
-  .hero-grid, .split, .contact-grid, .demo-grid { grid-template-columns: 1fr; gap: 48px; }
+  .hero-grid, .split, .contact-grid, .demo-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
   .split.flip > :first-child { order: 0; }
   .g4, .stats, .pcards.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g3, .pcards, .fdir, .mods, .blog-grid, .apps, .wm { grid-template-columns: repeat(2, minmax(0, 1fr)); }

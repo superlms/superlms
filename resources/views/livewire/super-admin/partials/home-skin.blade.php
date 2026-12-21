@@ -23,6 +23,12 @@
     .sk-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
     .sk-title h1 { font-family: var(--sk-display); font-size: 22px; font-weight: 800; letter-spacing: -.035em; color: var(--sk-ink); line-height: 1.1; white-space: nowrap; }
     .sk-title p { font-size: 12.5px; color: var(--sk-muted); white-space: nowrap; }
+    /* A long line beside the title (a school's name, an email) takes a second
+       line on a phone or tablet instead of making the page wider. */
+    @media (max-width: 1023px) {
+        .sk-head:not(.sk-ql *) .sk-title { flex-wrap: wrap; row-gap: 2px; }
+        .sk-head:not(.sk-ql *) .sk-title p { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+    }
     .sk-search { position: relative; flex: 1 1 260px; max-width: 440px; }
     .sk-search > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: #8b9893; pointer-events: none; }
     .sk-search input { width: 100%; height: 40px; padding: 0 36px 0 40px; border-radius: 12px; border: 1px solid #e3e8e6; background: #fbfcfc; font-size: 14px; color: var(--sk-ink); outline: none; transition: border-color .2s, box-shadow .2s, background .2s; }

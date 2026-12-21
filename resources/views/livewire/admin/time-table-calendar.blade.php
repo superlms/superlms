@@ -94,7 +94,7 @@
 
         {{-- ═══════════ THE MONTH (or the year) — previous / next and Monthly / Yearly on the card ═══════════ --}}
         <div class="sa-card overflow-hidden flex flex-col {{ $isMonth ? 'xl:h-full xl:min-h-0' : '' }}" data-cal-month>
-            <div class="flex-none flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-100" data-cal-nav>
+            <div class="flex-none flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 border-b border-gray-100" data-cal-nav>
                 <div class="flex items-center gap-1.5">
                     <button type="button" wire:click="{{ $isMonth ? 'goToPreviousMonth' : 'goToPreviousYear' }}"
                         title="{{ $isMonth ? 'Previous month' : 'Previous session' }}" aria-label="{{ $isMonth ? 'Previous month' : 'Previous session' }}" class="{{ $navBtn }}">

@@ -78,7 +78,7 @@
                     </div>
                     {{-- Close enough for the five figures and the button on one line at 1366; narrower, the figures wrap. --}}
                     <div class="flex items-center gap-3">
-                        <div class="hidden lg:flex items-center gap-2 text-sm text-gray-500 divide-x divide-gray-200 min-[1360px]:whitespace-nowrap">
+                        <div class="hidden xl:flex items-center gap-2 text-sm text-gray-500 divide-x divide-gray-200 min-[1360px]:whitespace-nowrap">
                             <span class="pr-2">Students: <strong class="text-gray-800">{{ number_format($totalStudentsAll) }}</strong></span>
                             <span class="px-2">To Collect: <strong class="text-blue-600">₹{{ number_format($totalFeeToCollect, 0) }}</strong></span>
                             <span class="px-2">Collected: <strong class="text-emerald-600">₹{{ number_format($totalFeeCollected, 0) }}</strong></span>
@@ -97,7 +97,7 @@
                 </div>
 
                 {{-- Mobile/Tablet stats --}}
-                <div class="flex lg:hidden items-center gap-3 sm:gap-4 text-xs text-gray-500 mt-3 flex-wrap">
+                <div class="flex xl:hidden items-center gap-3 sm:gap-4 text-xs text-gray-500 mt-3 flex-wrap">
                     <span>Students: <strong class="text-gray-800">{{ number_format($totalStudentsAll) }}</strong></span>
                     <span>To Collect: <strong class="text-blue-600">₹{{ number_format($totalFeeToCollect, 0) }}</strong></span>
                     <span>Collected: <strong class="text-emerald-600">₹{{ number_format($totalFeeCollected, 0) }}</strong></span>
@@ -241,7 +241,7 @@
                                         </div>
                                     </td>
 
-                                    <td class="{{ $td }}" title="{{ $board }}">{{ $board ?: '—' }}</td>
+                                    <td class="{{ $td }}" style="overflow-wrap: normal" title="{{ $board }}">{{ $board ?: '—' }}</td>
                                     {{-- Fee Type as plain text: the plan as it was set (Monthly / One Time / Per Student). --}}
                                     <td class="{{ $td }} {{ $orgStructure ? '' : 'text-gray-400' }}">{{ \App\Support\SuperAdminFeeTotals::planName($orgStructure) }}</td>
                                     {{-- Amount on one line: the figure, then what it is for. --}}

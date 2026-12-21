@@ -182,7 +182,7 @@
                                     </td>
 
                                     <td class="{{ $td }} tabular-nums">{{ $school->mobile_number ?: '—' }}</td>
-                                    <td class="{{ $td }}" title="{{ $board }}">{{ $board ?: '—' }}</td>
+                                    <td class="{{ $td }}" style="overflow-wrap: normal" title="{{ $board }}">{{ $board ?: '—' }}</td>
                                     <td class="{{ $td }}" title="{{ $school->school_code }}">{{ $school->school_code ?: '—' }}</td>
                                     <td class="{{ $td }} text-right tabular-nums">{{ number_format($school->total_students) }}</td>
                                     <td class="{{ $td }} text-right tabular-nums">{{ number_format($school->total_teachers) }}</td>

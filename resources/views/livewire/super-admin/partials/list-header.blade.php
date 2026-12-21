@@ -1,6 +1,7 @@
 {{-- The top of a Super Admin list's header in the Fees look (Students,
      Teachers): the title on the left; on the right its figures in one line,
      split by faint rules, and the page's blue button. On a phone or tablet
+     (up to 1279px: with the sidebar open an iPad on its side has 790px left)
      the figures move under the title.
 
      $title; $stats = [[label, figure, colour class, note|null], …];
@@ -12,7 +13,7 @@
             <h1 class="text-lg sm:text-xl font-bold text-gray-900">{{ $title }}</h1>
         </div>
         <div class="flex items-center gap-4">
-            <div class="hidden lg:flex items-center gap-4 text-sm text-gray-500 divide-x divide-gray-200" data-list-stats>
+            <div class="hidden xl:flex items-center gap-4 text-sm text-gray-500 divide-x divide-gray-200" data-list-stats>
                 @foreach ($stats as [$label, $figure, $tone, $note])
                     <span class="{{ $loop->first ? 'pr-4' : ($loop->last ? 'pl-4' : 'px-4') }} whitespace-nowrap">{{ $label }}: <strong class="{{ $tone }}">{{ $figure }}</strong>@if ($note) <span class="text-xs text-gray-400">({{ $note }})</span>@endif</span>
                 @endforeach
@@ -26,7 +27,7 @@
     </div>
 
     {{-- Mobile/Tablet stats --}}
-    <div class="flex lg:hidden items-center gap-3 sm:gap-4 text-xs text-gray-500 mt-3 flex-wrap">
+    <div class="flex xl:hidden items-center gap-3 sm:gap-4 text-xs text-gray-500 mt-3 flex-wrap">
         @foreach ($stats as [$label, $figure, $tone, $note])
             <span class="whitespace-nowrap">{{ $label }}: <strong class="{{ $tone }}">{{ $figure }}</strong>@if ($note) <span class="text-gray-400">({{ $note }})</span>@endif</span>
         @endforeach

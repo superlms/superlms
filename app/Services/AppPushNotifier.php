@@ -138,6 +138,29 @@ class AppPushNotifier
         });
     }
 
+    /**
+     * A call in Messages is ringing for someone of a school (admin, sub-admin,
+     * accounts). Calls are taken in the web panel; the phone app has none, so
+     * with the panel shut nothing told them (user's report of 2026-12-21). The
+     * app shows this as any other notification, and says where to answer. The
+     * words stay true when the phone only gets it later.
+     */
+    public function incomingCall(User $caller, User $callee, string $kind): void
+    {
+        if (!$callee->organization_id) {
+            return;     // the super admin's side has no app
+        }
+
+        $this->safe(function () use ($caller, $callee, $kind) {
+            $panel = preg_replace('#^https?://#', '', route($callee->role === 'accounts' ? 'accounts.login' : 'admin.login'));
+
+            $this->fcm()->notifyUserIds([(int) $callee->id], 'general', [
+                'title' => ($kind === 'video' ? 'Video call' : 'Voice call') . ' from ' . ($caller->name ?: 'SuperLMS'),
+                'body'  => "To answer, open your panel in this phone's browser: {$panel}",
+            ]);
+        });
+    }
+
     /** New homework was created → notify the students of that class & section. */
     public function homeworkAssigned(HomeWork $hw): void
     {

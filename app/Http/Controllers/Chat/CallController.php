@@ -7,6 +7,7 @@ use App\Livewire\Chat\Messenger;
 use App\Models\Chat\Call;
 use App\Models\Chat\Conversation;
 use App\Models\User;
+use App\Services\AppPushNotifier;
 use App\Support\ChatPerson;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -123,6 +124,9 @@ class CallController extends Controller
 
         if ($busy) {
             $call->finish('busy');
+        } else {
+            // Their phone's app too, once the answer is on its way: ringing here never waits on it.
+            app()->terminating(fn () => app(AppPushNotifier::class)->incomingCall($me, $other, $data['kind']));
         }
 
         // Yesterday's leftovers of calls nobody closed.

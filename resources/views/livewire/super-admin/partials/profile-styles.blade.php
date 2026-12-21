@@ -32,6 +32,7 @@
         border-radius: 9999px; border: 1px solid transparent; white-space: nowrap;
         font-size: .6875rem; font-weight: 600; line-height: 1; letter-spacing: .01em;
     }
+    @media (max-width: 639px) { .pf-chip { height: auto; min-height: 1.5rem; max-width: 100%; padding-block: .25rem; white-space: normal; line-height: 1.25; } }
     .pf-chip > svg { width: .8rem; height: .8rem; flex-shrink: 0; }
     .pf-chip.pf-dot::before { content: ''; width: .375rem; height: .375rem; border-radius: 9999px; background: currentColor; }
     .pf-chip.pf-teal    { background: #effaf7; color: #0f766e; border-color: #d8f3ec; }
