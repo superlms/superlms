@@ -3,7 +3,6 @@
 namespace App\Livewire\SuperAdmin;
 
 use App\Helpers\CityGetHelper;
-use App\Models\Admin\SchoolInfo;
 use App\Models\Admin\Transportation;
 use App\Models\Organization;
 use App\Models\Student\Section;
@@ -187,7 +186,7 @@ class Student extends Component
 
     private function loadStats(): void
     {
-        $this->totalSchools     = SchoolInfo::count();
+        $this->totalSchools     = Organization::count();
         $this->totalStudents    = $this->baseQuery()->count();
         $this->activeStudents   = $this->baseQuery()->whereHas('user', fn($q) => $q->where('is_active', 1))->count();
         $this->inactiveStudents = $this->baseQuery()->whereHas('user', fn($q) => $q->where('is_active', 0))->count();

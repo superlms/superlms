@@ -92,6 +92,14 @@ class SuperAdminStudentListTest extends TestCase
         return array_map('trim', $m[1]);
     }
 
+    /** Every school counts, one that has not filled in its school info too (2026-12-21: 3 were shown of 6). */
+    public function test_the_header_counts_every_school(): void
+    {
+        DB::table('organizations')->insert([['id' => 10, 'name' => 'Sunrise Academy'], ['id' => 11, 'name' => 'Khema Inter College']]);
+
+        $this->assertSame(['Schools', '3', 'text-gray-800', null], Livewire::test(Student::class)->viewData('stats')[0]);
+    }
+
     public function test_the_header_carries_the_figures_in_the_fees_look(): void
     {
         $page = Livewire::test(Student::class);
