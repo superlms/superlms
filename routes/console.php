@@ -71,3 +71,11 @@ Schedule::command('superadmin:daily-digests')
     ->dailyAt('20:00')
     ->timezone('Asia/Kolkata')
     ->withoutOverlapping();
+
+// Every night: the files uploaded to Super Admin → Students / Teachers →
+// Import more than a week ago. They hold children's details, so they are not
+// kept; the students and teachers added from them stay.
+// See App\Console\Commands\PurgeOldImports.
+Schedule::command('imports:purge-old')
+    ->dailyAt('03:25')
+    ->withoutOverlapping();

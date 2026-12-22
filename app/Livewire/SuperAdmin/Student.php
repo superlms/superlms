@@ -29,6 +29,7 @@ class Student extends Component
 {
     use WireUiActions, WithFileUploads, WithPagination;
     use \App\Livewire\Concerns\SuperAdminSchoolExport;
+    use \App\Livewire\Concerns\OpensDataImport;
 
     // ─── Stats ───────────────────────────────────────────────────────────────
     public int $totalSchools     = 0;
@@ -1034,6 +1035,11 @@ class Student extends Component
 
     public function render()
     {
+        // Import is open: it stands in the list's place (App\Livewire\SuperAdmin\DataImport).
+        if ($this->showImport) {
+            return view('livewire.super-admin.data-import-page', ['kind' => 'students']);
+        }
+
         $query = $this->baseQuery();
 
         if (isset(self::SORTABLE[$this->sortBy])) {

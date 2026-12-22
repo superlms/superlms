@@ -72,6 +72,7 @@
     <div class="bg-white border-b border-gray-200 sticky top-0 z-40">
         @include('livewire.super-admin.partials.list-header', [
             'title' => 'Students', 'stats' => $stats, 'addLabel' => 'Add New Student', 'addAction' => 'openAddPanel',
+            'importAction' => 'openImport',
         ])
 
         {{-- FILTER BAR — the Fees bar, a little smaller --}}

@@ -158,6 +158,50 @@ class WelcomeWhatsApp
     }
 
     /**
+     * The welcome sent straight away, for a queued job (App\Jobs\SendImportWelcomes):
+     * student() and teacher() wait for the web page's answer to go out first,
+     * and a worker has none. The same message, free to the school. A dedupe
+     * key already used sends nothing. Returns whether it went.
+     */
+    public static function sendNow(User $user, string $kind, string $dedupeKey): bool
+    {
+        // Off: no message, and no sign-in link made for one (as student() and teacher()).
+        if (!WhatsAppService::enabled()) {
+            return false;
+        }
+
+        if ($kind === 'student') {
+            $detail = StudentDetail::with(['standard', 'section'])->where('user_id', $user->id)->first();
+            if (!$detail) {
+                return false;
+            }
+            $class = trim(($detail->standard->name ?? '') . ($detail->section ? ' - ' . $detail->section->name : ''));
+
+            return SchoolWhatsApp::send(
+                (int) $user->organization_id ?: null,
+                'welcome',
+                $detail->phone ?: $user->mobile_number,
+                config('services.whatsapp.templates.student', 'admission_confirmed'),
+                [$detail->full_name ?: $user->name, $class !== '' ? $class : '-', self::school($user), $detail->admission_no ?: '-'],
+                self::buttons(AccountSetupLink::issue($user)),
+                ['user_id' => $user->id, 'student_detail_id' => $detail->id],
+                $dedupeKey,
+            );
+        }
+
+        return $user->username && SchoolWhatsApp::send(
+            (int) $user->organization_id ?: null,
+            'welcome',
+            $user->mobile_number,
+            config('services.whatsapp.templates.teacher', 'teacher_joining_confirmed'),
+            [$user->name, self::school($user), $user->username],
+            self::buttons(AccountSetupLink::issue($user)),
+            ['user_id' => $user->id],
+            $dedupeKey,
+        );
+    }
+
+    /**
      * Whether an edit moved the person to a different mobile — the new one
      * gets the message too. The same number written another way ("98765
      * 43210", "+91…") is not a change.
