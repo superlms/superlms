@@ -317,6 +317,32 @@
                                 @endforeach
                             </div>
                         </div>
+
+                        {{-- Ask AI (2026-12-23): it always reads; it changes only the
+                             areas ticked here, and each change only after this
+                             user presses "Yes, do it" on its review card. --}}
+                        @php $aiCatalog = $this->aiWriteCatalog(); @endphp
+                        <div class="space-y-3 pt-4 border-t border-gray-100">
+                            <div class="flex items-center justify-between gap-3">
+                                <label class="block text-sm font-medium text-gray-700">
+                                    Ask AI — write access
+                                    <span class="text-gray-400 font-normal text-xs">({{ count($aiWriteModules) ? count($aiWriteModules) . ' of ' . count($aiCatalog) . ' areas' : 'read only' }})</span>
+                                </label>
+                                <div class="flex items-center gap-3 text-xs">
+                                    <button type="button" wire:click="selectAllAiWrite" class="font-medium text-blue-600 hover:text-blue-800">Select all</button>
+                                    <button type="button" wire:click="clearAiWrite" class="font-medium text-gray-500 hover:text-gray-800">Clear all</button>
+                                </div>
+                            </div>
+                            <p class="text-xs text-gray-400">Ask AI can always read. Tick an area to let it also change, add or delete records there — each change is shown first and made only when this user presses "Yes, do it". Nothing ticked = read only.</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-2">
+                                @foreach ($aiCatalog as $module => $title)
+                                    <label wire:key="sa-aiw-{{ $module }}" class="flex items-center gap-2.5 px-3.5 py-2.5 border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50">
+                                        <input type="checkbox" value="{{ $module }}" wire:model.live="aiWriteModules" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                                        <span class="text-sm text-gray-700">{{ $title }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -413,6 +439,16 @@
                                     {{ implode(' · ', $viewData['permissions']) }}
                                 @else
                                     <span class="text-gray-400 font-normal">None granted</span>
+                                @endif
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-3 text-sm mt-3">
+                            <span class="text-xs text-gray-400 uppercase tracking-wider">Ask AI</span>
+                            <span class="col-span-2 text-gray-800 font-medium leading-relaxed">
+                                @if (!empty($viewData['ai_write']))
+                                    Read + write: {{ implode(' · ', $viewData['ai_write']) }}
+                                @else
+                                    <span class="text-gray-500 font-normal">Read only</span>
                                 @endif
                             </span>
                         </div>

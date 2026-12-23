@@ -144,6 +144,8 @@ class User extends Authenticatable
             'password' => 'hashed',
             'last_login_at' => 'datetime',
             'permissions' => 'array',
+            // A sub super admin's Ask AI: the areas it may change (empty = read only).
+            'ai_write_modules' => 'array',
         ];
     }
 

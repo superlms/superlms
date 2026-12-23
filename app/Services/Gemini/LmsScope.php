@@ -37,6 +37,14 @@ class LmsScope
         public readonly string $userName,
         /** @var array<int,string> Module slugs from {@see LmsAccess}. */
         public readonly array $modules,
+        /**
+         * The modules Ask AI may CHANGE (2026-12-23), always through a review
+         * card the user approves ({@see LmsChanges}). Empty = read only, which
+         * is every school login and a sub super admin nobody gave any to.
+         *
+         * @var array<int,string>
+         */
+        public readonly array $writeModules = [],
     ) {}
 
     public static function for(User $user): ?self
@@ -64,6 +72,7 @@ class LmsScope
                 $role,
                 (string) $user->name,
                 $modules,
+                LmsAccess::writeModulesFor($user),
             );
         }
 
@@ -94,6 +103,25 @@ class LmsScope
     public function isPlatform(): bool
     {
         return $this->kind === self::KIND_PLATFORM;
+    }
+
+    /** The same login with nothing to change: the app's assistant, for one. */
+    public function readOnly(): self
+    {
+        return new self($this->kind, $this->organizationId, $this->restrictedOrganizationId,
+            $this->role, $this->userName, $this->modules, []);
+    }
+
+    /** Whether Ask AI may propose changes at all for this login. */
+    public function writes(): bool
+    {
+        return $this->writeModules !== [];
+    }
+
+    /** Whether Ask AI may change records of this module (it must read it too). */
+    public function canWrite(string $module): bool
+    {
+        return $this->can($module) && in_array($module, $this->writeModules, true);
     }
 
     /** Whether this login may read a module at all. */
@@ -160,7 +188,14 @@ class LmsScope
         $modules = $this->modules;
         sort($modules);
 
-        return $base . '-' . $this->role . '-' . substr(md5(implode(',', $modules)), 0, 8);
+        // What it may change is part of its instructions and tools, so a login
+        // that writes never shares a context cache with one that only reads.
+        // (Unchanged for every read-only login.)
+        $writes = $this->writeModules;
+        sort($writes);
+
+        return $base . '-' . $this->role . '-' . substr(md5(implode(',', $modules)), 0, 8)
+            . ($writes !== [] ? '-w' . substr(md5(implode(',', $writes)), 0, 8) : '');
     }
 
     /**

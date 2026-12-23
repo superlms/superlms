@@ -370,6 +370,33 @@
                 .gem-pop .gem-send { border-radius: 50%; background: #0c2620; }
                 .gem-pop .gem-send:hover { background: #0d9488; }
                 .gem-pop .gem-tool { border-radius: 50%; background: #f4f6f5; }
+
+                /* Review card of a change Ask AI proposed */
+                .gem-chg { margin-top: 8px; width: 100%; max-width: 95%; background: #fff; border: 1px solid #d9e4e1; border-radius: 16px; padding: 12px 14px; }
+                .gem-chg-head { display: flex; align-items: flex-start; gap: 10px; }
+                .gem-chg-badge { flex-shrink: 0; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #e6f4f1; color: #0f766e; }
+                .gem-chg-badge.gem-chg-create { background: #e8f1fd; color: #1d4ed8; }
+                .gem-chg-badge.gem-chg-delete { background: #fdecec; color: #b91c1c; }
+                .gem-chg-title { font-size: 13.5px; font-weight: 600; color: #0c2620; line-height: 1.3; }
+                .gem-chg-sub { font-size: 11.5px; color: #6b7f78; margin-top: 2px; }
+                .gem-chg-sum { font-size: 12.5px; color: #2b433b; margin-top: 8px; line-height: 1.45; }
+                .gem-chg-table { margin-top: 8px; max-height: 220px; overflow: auto; border: 1px solid #edf1f0; border-radius: 10px; }
+                .gem-chg-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
+                .gem-chg-table th { position: sticky; top: 0; background: #f4f6f5; color: #4b625a; font-weight: 600; text-align: left; padding: 6px 8px; white-space: nowrap; }
+                .gem-chg-table td { padding: 6px 8px; border-top: 1px solid #edf1f0; color: #2b433b; vertical-align: top; }
+                .gem-chg-more { font-size: 11.5px; color: #6b7f78; margin-top: 6px; }
+                .gem-chg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+                .gem-chg-no, .gem-chg-yes { font-size: 12.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+                .gem-chg-no { color: #4b625a; background: #f4f6f5; }
+                .gem-chg-no:hover { background: #e9eeec; }
+                .gem-chg-yes { color: #fff; background: #0f766e; }
+                .gem-chg-yes:hover { background: #0d9488; }
+                .gem-chg-yes-del { background: #b91c1c; }
+                .gem-chg-yes-del:hover { background: #dc2626; }
+                .gem-chg-no:disabled, .gem-chg-yes:disabled { opacity: .6; }
+                .gem-chg-state { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #6b7f78; }
+                .gem-chg-is-done .gem-chg-state { color: #0f766e; }
+                .gem-chg-is-failed .gem-chg-state { color: #b91c1c; }
                 @media (max-width: 767px) { .gem-pop .gem-box { top: 64px; right: 12px; height: calc(100vh - 80px); height: calc(100dvh - 80px); } }
             </style>
 
@@ -444,6 +471,11 @@
                         @endif
 
                         @foreach ($messages as $i => $message)
+                            {{-- "Done — …" after a card: already on the card; kept in the
+                                 chat only so Ask AI's next answer knows it was made. --}}
+                            @if (isset($message['status']))
+                                @continue
+                            @endif
                             @if ($message['role'] === 'user')
                                 <div wire:key="gm-{{ $i }}" data-gem-row x-show="! clearing" class="flex flex-col items-end">
                                     <div data-gem-bubble class="gem-user max-w-[85%] px-3 py-2 rounded-2xl rounded-br-sm bg-blue-600 text-white text-[13px] leading-relaxed whitespace-pre-wrap break-words">{{ $message['text'] }}</div>
@@ -479,6 +511,55 @@
                                             <button type="button" class="gem-act" x-on:click="saveFiles($el)">Save file</button>
                                         @endif
                                     </div>
+
+                                    {{-- A change Ask AI proposed (2026-12-23): what it will touch,
+                                         and nothing happens until "Yes, do it" (LmsChanges). --}}
+                                    @foreach ((array) ($message['changes'] ?? []) as $c => $card)
+                                        @php $cardState = (string) ($card['state'] ?? 'waiting'); @endphp
+                                        <div wire:key="gm-{{ $i }}-chg-{{ $c }}" class="gem-chg gem-chg-is-{{ $cardState }}">
+                                            <div class="gem-chg-head">
+                                                <span class="gem-chg-badge gem-chg-{{ $card['action'] ?? 'update' }}">{{ ['create' => 'Add', 'delete' => 'Delete'][$card['action'] ?? ''] ?? 'Change' }}</span>
+                                                <div class="min-w-0">
+                                                    <p class="gem-chg-title">{{ $card['title'] ?? '' }}</p>
+                                                    @if (($card['school'] ?? '') !== '')
+                                                        <p class="gem-chg-sub">{{ $card['school'] }}</p>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                            @if (($card['summary'] ?? '') !== '')
+                                                <p class="gem-chg-sum">{{ $card['summary'] }}</p>
+                                            @endif
+                                            @if (! empty($card['rows']))
+                                                <div class="gem-chg-table">
+                                                    <table>
+                                                        <thead><tr>@foreach ((array) ($card['head'] ?? []) as $h)<th>{{ $h }}</th>@endforeach</tr></thead>
+                                                        <tbody>
+                                                            @foreach ((array) $card['rows'] as $row)
+                                                                <tr>@foreach ((array) $row as $cell)<td>{{ $cell }}</td>@endforeach</tr>
+                                                            @endforeach
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                @if ((int) ($card['more'] ?? 0) > 0)
+                                                    <p class="gem-chg-more">and {{ (int) $card['more'] }} more</p>
+                                                @endif
+                                            @endif
+                                            @if ($cardState === 'waiting')
+                                                <div class="gem-chg-actions">
+                                                    <button type="button" class="gem-chg-no" wire:click="rejectChange({{ $i }}, {{ $c }})"
+                                                        wire:loading.attr="disabled" wire:target="approveChange,rejectChange">Cancel</button>
+                                                    <button type="button" class="gem-chg-yes {{ ($card['action'] ?? '') === 'delete' ? 'gem-chg-yes-del' : '' }}"
+                                                        wire:click="approveChange({{ $i }}, {{ $c }})"
+                                                        wire:loading.attr="disabled" wire:target="approveChange,rejectChange">
+                                                        <span wire:loading.remove wire:target="approveChange">Yes, do it</span>
+                                                        <span wire:loading wire:target="approveChange">Working…</span>
+                                                    </button>
+                                                </div>
+                                            @else
+                                                <p class="gem-chg-state">{{ $card['result'] ?? '' }}</p>
+                                            @endif
+                                        </div>
+                                    @endforeach
                                 </div>
                             @endif
                         @endforeach

@@ -41,6 +41,15 @@ class Users extends Component
     // Organization scope: '' = all organizations, otherwise an organization id
     public $allowedOrgId = '';
 
+    /**
+     * Ask AI (2026-12-23): the areas this user's Ask AI may CHANGE, after the
+     * user approves each change on its review card. None (the default) = it
+     * only reads.
+     *
+     * @var array<int,string>
+     */
+    public array $aiWriteModules = [];
+
     // ─── View panel ──────────────────────────────────────────────────────
     public bool $showViewPanel = false;
     public array $viewData      = [];
@@ -97,6 +106,28 @@ class Users extends Component
             ], true))
             ->mapWithKeys(fn($i) => [$i['link'] => $i['title']])
             ->all();
+    }
+
+    /** @return array<string,string> [module => title] for Ask AI's write access */
+    public function aiWriteCatalog(): array
+    {
+        return \App\Services\Gemini\LmsAccess::writeCatalog();
+    }
+
+    /** False until the migration that adds the column has run. */
+    protected function aiWriteStored(): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn('users', 'ai_write_modules');
+    }
+
+    public function selectAllAiWrite(): void
+    {
+        $this->aiWriteModules = array_keys($this->aiWriteCatalog());
+    }
+
+    public function clearAiWrite(): void
+    {
+        $this->aiWriteModules = [];
     }
 
     // ─── Panel controls ──────────────────────────────────────────────────
@@ -208,6 +239,13 @@ class Users extends Component
             $user->organization_id         = 0; // column is NOT NULL with default 0
             $user->allowed_organization_id = $this->allowedOrgId ?: null; // null = all organizations
             $user->permissions             = $grants;
+
+            if ($this->aiWriteStored()) {
+                $user->ai_write_modules = array_values(array_intersect(
+                    array_keys($this->aiWriteCatalog()),
+                    $this->aiWriteModules,
+                ));
+            }
 
             if (!$isEdit) {
                 $plainPassword  = substr(str_shuffle('abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789@#$!'), 0, 10);
@@ -336,6 +374,7 @@ class Users extends Component
         $this->image             = null;
         $this->permissions       = (array) $user->permissions;
         $this->allowedOrgId      = $user->allowed_organization_id ? (string) $user->allowed_organization_id : '';
+        $this->aiWriteModules    = array_values((array) ($user->ai_write_modules ?? []));
 
         $this->step      = 1;
         $this->showPanel = true;
@@ -369,6 +408,11 @@ class Users extends Component
                 : 'All Organizations',
             'permissions'        => collect((array) $user->permissions)
                 ->map(fn($p) => $catalog[$p] ?? $p)
+                ->all(),
+            'ai_write'           => collect((array) ($user->ai_write_modules ?? []))
+                ->map(fn($m) => $this->aiWriteCatalog()[$m] ?? null)
+                ->filter()
+                ->values()
                 ->all(),
         ];
         $this->showViewPanel = true;
@@ -443,7 +487,7 @@ class Users extends Component
         $this->reset([
             'editId', 'fullName', 'email', 'mobile', 'alternativeMobile', 'address',
             'dob', 'dateOfJoining', 'gender', 'image', 'imageUrl', 'permissions',
-            'allowedOrgId',
+            'allowedOrgId', 'aiWriteModules',
         ]);
         $this->isActive = 1;
         $this->step     = 1;

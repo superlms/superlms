@@ -151,9 +151,27 @@ class LmsToolbox
         'search_schools'        => 'platform',
         'school_overview'       => 'platform',
         'platform_fee_payments' => 'platform',
+        // Ask AI's write side (2026-12-23): declared only for a login that may
+        // change something; which records it may change is LmsChanges' call.
+        'propose_change'        => 'overview',
     ];
 
+    /**
+     * Changes asked for during this question, waiting for the user's "Yes, do
+     * it" (see LmsChanges). Kept here, not stored: a tool call runs inside a
+     * transaction that is rolled back, and the panel stores them afterwards.
+     *
+     * @var array<int,array<string,mixed>>
+     */
+    private array $proposals = [];
+
     public function __construct(private readonly LmsScope $scope) {}
+
+    /** @return array<int,array<string,mixed>> */
+    public function proposals(): array
+    {
+        return $this->proposals;
+    }
 
     /**
      * Function declarations in the shape Gemini expects.
@@ -170,6 +188,10 @@ class LmsToolbox
 
         if ($this->scope->isPlatform()) {
             $tools = array_merge($tools, $this->platformToolDeclarations());
+        }
+
+        if ($this->scope->writes()) {
+            $tools[] = LmsChanges::declaration($this->scope);
         }
 
         // Drop anything this login was not granted. Done here rather than only
@@ -270,8 +292,79 @@ class LmsToolbox
             'search_schools'        => $this->searchSchools($args),
             'school_overview'       => $this->schoolOverview($args),
             'platform_fee_payments' => $this->platformFeePayments($args),
+            'propose_change'        => $this->proposeChange($args),
             default                 => ['error' => 'Tool not implemented.'],
         };
+    }
+
+    /**
+     * Ask AI asking to change something: checked and laid out for the review
+     * card, but nothing is changed here.
+     */
+    private function proposeChange(array $args): array
+    {
+        if (! $this->scope->writes()) {
+            return ['error' => 'This login can only read. Nothing was changed.'];
+        }
+
+        if (count($this->proposals) >= LmsChanges::MAX_PER_QUESTION) {
+            return ['error' => 'That is as many changes as one question can ask for. Tell the user to approve these first, then ask for the rest.'];
+        }
+
+        $result = (new LmsChanges($this->scope, $this))->propose($args);
+
+        if (isset($result['plan'])) {
+            $this->proposals[] = $result['plan'];
+        }
+
+        return $result['reply'];
+    }
+
+    // ── for LmsChanges: the same gate the reads go through ──────────────
+
+    /** The school a change may touch: the pinned one, or the one named. */
+    public function organizationFor(array $args): ?int
+    {
+        return $this->effectiveOrganizationId($args);
+    }
+
+    /** One record type's rows, already pinned to $orgId (null = cannot be pinned). */
+    public function rowsFor(array $entity, ?int $orgId): ?Builder
+    {
+        return $this->scopedQuery($entity, $orgId);
+    }
+
+    /**
+     * Narrow rows with query_records' own filters (where, search, standard,
+     * section).
+     *
+     * @return array{0:array<int,string>,1:array<int,string>}  [applied, not understood]
+     */
+    public function narrowRows(Builder $query, array $args, array $entity, array $columns, ?int $orgId): array
+    {
+        [$applied, $rejected] = $this->applyWhere($query, (array) ($args['where'] ?? []), $columns, $orgId, $entity);
+        $this->applySearch($query, $args['search'] ?? null, $entity, $columns);
+        $this->narrowByClass($query, $args, $columns, $orgId);
+
+        return [$applied, $rejected];
+    }
+
+    /** A field as a person names it ("class", "photo") → its column. */
+    public function fieldFor(string $field, array $entity): string
+    {
+        return $this->resolveField($field, $entity);
+    }
+
+    /** @return array<int,string> e.g. user.name — fields of a linked record */
+    public function linkedFields(array $entity): array
+    {
+        return $this->relatedFieldNames($entity);
+    }
+
+    /** What a school is called on a card: its name, or "all schools". */
+    public function schoolLabel(?int $orgId): string
+    {
+        return $this->coverage($orgId);
     }
 
     // ══════════════════════════════════════════════════════════════════

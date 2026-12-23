@@ -151,6 +151,48 @@ class LmsAccess
         return self::ALWAYS;
     }
 
+    /**
+     * The areas this user's Ask AI may CHANGE (user's ask, 2026-12-23).
+     *
+     * The main Super Admin changes every area. A sub super admin only reads
+     * until the main Super Admin ticks areas for it on Users (ai_write_modules).
+     * School logins only ever read.
+     *
+     * @return array<int,string>
+     */
+    public static function writeModulesFor(User $user): array
+    {
+        $role = (string) $user->role;
+
+        if ($role === 'super-admin') {
+            return array_keys(self::MODULES);
+        }
+
+        if ($role === 'sub-super-admin') {
+            return array_values(array_intersect(array_keys(self::MODULES), (array) ($user->ai_write_modules ?? [])));
+        }
+
+        return [];
+    }
+
+    /**
+     * What the Users screen offers to tick for a sub super admin's Ask AI.
+     * Not the Ledger or Payroll: everything in them is money changed only
+     * from their own screens (LmsChanges::READ_ONLY), so a tick would give
+     * nothing.
+     *
+     * @return array<string,string>  module => what to call it there
+     */
+    public static function writeCatalog(): array
+    {
+        $catalog = array_merge(self::MODULES, [
+            'overview' => 'School profile & documents',
+            'support'  => 'Support messages & ratings',
+        ]);
+
+        return array_diff_key($catalog, array_flip(['ledger', 'payroll']));
+    }
+
     /** "Fees", "Attendance" … — how a refusal names what is out of reach. */
     public static function label(string $module): string
     {

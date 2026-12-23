@@ -5,8 +5,10 @@ namespace App\Livewire\Components;
 use App\Services\Gemini\GeminiAssistant as Assistant;
 use App\Services\Gemini\GeminiException;
 use App\Services\Gemini\GeminiQuota;
+use App\Services\Gemini\LmsChanges;
 use App\Services\Gemini\LmsScope;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Isolate;
@@ -127,6 +129,13 @@ class GeminiAssistant extends Component
 
     public function clear(): void
     {
+        // Cards still waiting cannot be approved once the chat is gone.
+        foreach ($this->messages as $message) {
+            foreach ((array) ($message['changes'] ?? []) as $card) {
+                Cache::forget(self::changeKey((string) ($card['token'] ?? '')));
+            }
+        }
+
         $this->messages = [];
         $this->pending  = false;
         $this->prompt   = '';
@@ -185,8 +194,16 @@ class GeminiAssistant extends Component
         $history = array_slice($this->messages, 0, -1);
 
         try {
-            $answer = $assistant->ask($user, $last['text'], $history);
-            $this->messages[] = ['role' => 'model', 'text' => $answer['text']];
+            // withChanges: this panel shows review cards, so Ask AI may propose
+            // changes for a login that may make them (LmsChanges).
+            $answer  = $assistant->ask($user, $last['text'], $history, true);
+            $message = ['role' => 'model', 'text' => $answer['text']];
+
+            if ($cards = $this->cardsFor($user->id, (array) ($answer['changes'] ?? []))) {
+                $message['changes'] = $cards;
+            }
+
+            $this->messages[] = $message;
         } catch (GeminiException $e) {
             $this->messages[] = ['role' => 'model', 'text' => $e->userMessage()];
         } catch (\Throwable $e) {
@@ -195,6 +212,101 @@ class GeminiAssistant extends Component
         } finally {
             $this->refreshQuota();
         }
+    }
+
+    // ── Review cards: Ask AI's changes, made only on "Yes, do it" ──────────
+
+    private const CHANGE_MINUTES = 30;
+
+    private static function changeKey(string $token): string
+    {
+        return 'assistant:change:' . $token;
+    }
+
+    /**
+     * The changes proposed while answering, kept on the server for half an
+     * hour; the page only holds a token and what the card shows. The plan
+     * itself never travels through the browser, so the browser cannot alter
+     * what is made.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    private function cardsFor(int $userId, array $plans): array
+    {
+        $cards = [];
+
+        foreach ($plans as $plan) {
+            $token = Str::random(40);
+            Cache::put(self::changeKey($token), ['user' => $userId, 'plan' => $plan], now()->addMinutes(self::CHANGE_MINUTES));
+
+            $cards[] = [
+                'token'   => $token,
+                'action'  => (string) ($plan['action'] ?? 'update'),
+                'title'   => (string) ($plan['title'] ?? 'Change'),
+                'school'  => (string) ($plan['school'] ?? ''),
+                'summary' => (string) ($plan['summary'] ?? ''),
+                'head'    => array_values((array) ($plan['head'] ?? [])),
+                'rows'    => array_values((array) ($plan['rows'] ?? [])),
+                'more'    => (int) ($plan['more'] ?? 0),
+                'state'   => 'waiting',
+                'result'  => '',
+            ];
+        }
+
+        return $cards;
+    }
+
+    /** "Yes, do it" on a card. */
+    public function approveChange(int $message, int $card): void
+    {
+        $this->settleChange($message, $card, true);
+    }
+
+    /** "Cancel" on a card. */
+    public function rejectChange(int $message, int $card): void
+    {
+        $this->settleChange($message, $card, false);
+    }
+
+    private function settleChange(int $message, int $card, bool $approve): void
+    {
+        $entry = $this->messages[$message]['changes'][$card] ?? null;
+        $user  = Auth::user();
+
+        if (! is_array($entry) || ($entry['state'] ?? '') !== 'waiting' || ! $user) {
+            return;
+        }
+
+        // Taken from the cache, not read: a second click (or a second tab)
+        // finds nothing, so a change is never made twice.
+        $stored = Cache::pull(self::changeKey((string) ($entry['token'] ?? '')));
+
+        if (! is_array($stored) || (int) ($stored['user'] ?? 0) !== (int) $user->id) {
+            $this->settle($message, $card, 'expired', 'This card has expired. Ask again for a fresh one.');
+
+            return;
+        }
+
+        if (! $approve) {
+            $this->settle($message, $card, 'cancelled', 'Cancelled — nothing was changed.');
+
+            return;
+        }
+
+        $result = LmsChanges::apply($user, (array) ($stored['plan'] ?? []));
+
+        $this->settle($message, $card, $result['ok'] ? 'done' : 'failed', $result['text']);
+    }
+
+    /**
+     * Mark the card, and say it in the chat too, so the next question's
+     * history tells Ask AI what was (or was not) made.
+     */
+    private function settle(int $message, int $card, string $state, string $text): void
+    {
+        $this->messages[$message]['changes'][$card]['state']  = $state;
+        $this->messages[$message]['changes'][$card]['result'] = $text;
+        $this->messages[] = ['role' => 'model', 'text' => $text, 'status' => $state];
     }
 
     /** Model output is markdown; render it with raw HTML stripped out. */
