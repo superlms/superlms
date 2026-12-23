@@ -35,6 +35,12 @@ use Illuminate\Support\Facades\Storage;
  *   POST /admin/chat/messages/forward       forward messages             { ids: [], user_ids: [] }
  *   POST /admin/chat/conversations/delete   delete chats for me          { user_ids: [] }
  *   POST /admin/chat/conversations/pin      pin or unpin chats for me    { user_ids: [] }
+ *   POST /admin/chat/with/{userId}/conversation   the conversation to call in, made if there is none
+ *
+ * Since 2026-12-22 the Super Admin is in it too, as in the web panel: a
+ * school's admin has the main Super Admin login (and any other one already in
+ * a chat with them); a sub-admin or the accounts team the Super Admin once
+ * written to. Calls: AdminCallController.
  */
 class AdminChatController extends ApiController
 {
@@ -224,6 +230,21 @@ class AdminChatController extends ApiController
         return $this->success($this->format($message, $me->id), 'Message sent.', 201);
     }
 
+    /** The conversation to call in: a call needs one, and a chat may not have begun yet. */
+    public function conversation(int $userId)
+    {
+        [$me, $err] = $this->guard();
+        if ($err) return $err;
+
+        if (!$this->candidates($me)->whereKey($userId)->exists()) {
+            return $this->error('You cannot call this person.', 403);
+        }
+
+        $conversation = $this->conversationWith($me, $userId) ?? $this->startConversation($me, $userId);
+
+        return $this->success(['conversation_id' => (int) $conversation->id], 'Conversation ready.');
+    }
+
     public function deleteMessages(Request $request)
     {
         [$me, $err] = $this->guard();
@@ -394,25 +415,56 @@ class AdminChatController extends ApiController
 
     /**
      * The people $me may message, as on the web: everyone active in the same
-     * school whose role is admin, sub-admin or accounts, but not $me's own.
+     * school whose role is admin, sub-admin or accounts, but not $me's own —
+     * and the Super Admin (Messenger::candidateQuery).
      */
     private function candidates(User $me): Builder
     {
-        return User::where('organization_id', $me->organization_id)
-            ->where('is_active', 1)
-            ->whereIn('role', self::CHAT_ROLES)
-            ->where('role', '!=', $me->role)
-            ->where('id', '!=', $me->id);
+        // Asked afresh each time: a controller can outlive its request.
+        $superAdmins = $this->superAdminIds($me);
+
+        return User::where('id', '!=', $me->id)
+            ->where(fn ($q) => $q
+                ->where(fn ($s) => $s->where('organization_id', $me->organization_id)
+                    ->where('is_active', 1)
+                    ->whereIn('role', self::CHAT_ROLES)
+                    ->where('role', '!=', $me->role))
+                ->orWhere(fn ($s) => $s->where('role', 'super-admin')->whereIn('id', $superAdmins ?: [0])));
+    }
+
+    /** An admin: the main Super Admin login; anyone: a Super Admin login already in a chat with them. */
+    private function superAdminIds(User $me): array
+    {
+        $inChat = DB::table('chat_conversation_user as mine')
+            ->join('chat_conversation_user as theirs', fn ($j) => $j->on('theirs.conversation_id', '=', 'mine.conversation_id')
+                ->whereColumn('theirs.user_id', '!=', 'mine.user_id'))
+            ->join('users', 'users.id', '=', 'theirs.user_id')
+            ->where('mine.user_id', $me->id)
+            ->where('users.role', 'super-admin')
+            ->pluck('theirs.user_id')
+            ->all();
+
+        $main = $me->role === 'admin' ? [User::where('role', 'super-admin')->orderBy('id')->value('id')] : [];
+
+        return array_values(array_unique(array_map('intval', array_filter(array_merge($main, $inChat)))));
     }
 
     /** A person as the app shows them: name, photo and their role ("Sub-admin"). */
     private function person(User $u): array
     {
+        return self::card($u);
+    }
+
+    /** … also for a push that opens their chat. The Super Admin: the SuperLMS logo and "Super Admin · SuperLMS". */
+    public static function card(User $u): array
+    {
+        $platform = $u->role === 'super-admin';
+
         return [
             'user_id'  => (int) $u->id,
             'name'     => (string) $u->name,
-            'avatar'   => $u->image,
-            'subtitle' => Messenger::roleLabel($u->role),
+            'avatar'   => $platform ? \App\Support\ChatPerson::avatar($u)['url'] : $u->image,
+            'subtitle' => $platform ? Messenger::personLabel($u, false) : Messenger::roleLabel($u->role),
             'role'     => $u->role,
         ];
     }

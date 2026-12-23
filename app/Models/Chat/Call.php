@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\DB;
  * When a call is over it leaves one line in the chat — "Voice call · 3 min",
  * "Missed video call" — an ordinary message (attachment_type "call"), so the
  * unread badge, the toasts and the mobile app show it like any other.
+ *
+ * The callee's phone app is told when a call rings for them and when that
+ * ringing stops — answered, declined, given up, unanswered — so it rings and
+ * stops as a browser does (AppPushNotifier::incomingCall, callUpdate).
  */
 class Call extends Model
 {
@@ -104,6 +108,10 @@ class Call extends Model
             ->update(['status' => 'active', 'answered_at' => $now, 'callee_seen_at' => $now]) === 1;
         $this->refresh();
 
+        if ($won) {
+            $this->tellCalleesApp();
+        }
+
         return $won;
     }
 
@@ -118,9 +126,21 @@ class Call extends Model
         if ($won) {
             DB::table('chat_call_signals')->where('call_id', $this->id)->delete();
             $this->note();
+
+            // It rang on their phone: it stops there too. (A busy one never rang.)
+            if ($this->answered_at === null && in_array($status, ['declined', 'cancelled', 'missed'], true)) {
+                $this->tellCalleesApp();
+            }
         }
 
         return $won;
+    }
+
+    /** Once this request's answer is on its way: the push never holds up a call. */
+    private function tellCalleesApp(): void
+    {
+        $call = clone $this;
+        app()->terminating(fn () => app(\App\Services\AppPushNotifier::class)->callUpdate($call));
     }
 
     /** Seconds talked. */

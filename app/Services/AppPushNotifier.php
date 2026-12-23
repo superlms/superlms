@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Admin\Announcement;
 use App\Models\Admin\HomeWork;
+use App\Models\Chat\Call;
+use App\Models\Chat\Message;
 use App\Models\Student\StudentDetail;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -145,20 +147,102 @@ class AppPushNotifier
      * app shows this as any other notification, and says where to answer. The
      * words stay true when the phone only gets it later.
      */
-    public function incomingCall(User $caller, User $callee, string $kind): void
+    public function incomingCall(User $caller, User $callee, string $kind, ?Call $call = null): void
     {
         if (!$callee->organization_id) {
             return;     // the super admin's side has no app
         }
 
-        $this->safe(function () use ($caller, $callee, $kind) {
+        $this->safe(function () use ($caller, $callee, $kind, $call) {
             $panel = preg_replace('#^https?://#', '', route($callee->role === 'accounts' ? 'accounts.login' : 'admin.login'));
 
-            $this->fcm()->notifyUserIds([(int) $callee->id], 'general', [
-                'title' => ($kind === 'video' ? 'Video call' : 'Voice call') . ' from ' . ($caller->name ?: 'SuperLMS'),
-                'body'  => "To answer, open your panel in this phone's browser: {$panel}",
+            // An app that takes calls rings with the call (since 2026-12-22); an
+            // older one shows the words, as it always has.
+            $this->fcm()->notifyUserIds([(int) $callee->id], $call ? 'incoming_call' : 'general', [
+                'title'  => ($kind === 'video' ? 'Video call' : 'Voice call') . ' from ' . ($caller->name ?: 'SuperLMS'),
+                'body'   => "To answer, open your panel in this phone's browser: {$panel}",
+                'params' => $call ? $this->callParams($call, $caller, $callee) + [
+                    // Rings no longer than the server lets a call ring.
+                    'ring_until' => $call->created_at->copy()->addSeconds((int) config('calls.ring_seconds'))->getTimestampMs(),
+                ] : [],
             ]);
         });
+    }
+
+    /**
+     * A call that rang on the callee's phone stopped ringing: answered (maybe on
+     * another device), declined, given up by the caller, or not answered. The
+     * app stops ringing; a missed one stays as a notification that opens the chat.
+     */
+    public function callUpdate(Call $call): void
+    {
+        $callee = User::find($call->callee_id);
+        if (!$callee?->organization_id) {
+            return;
+        }
+
+        $this->safe(function () use ($call, $callee) {
+            $caller = User::find($call->caller_id);
+            $what   = $call->kind === 'video' ? 'video call' : 'voice call';
+            $missed = in_array($call->status, ['cancelled', 'missed'], true);
+
+            [$title, $body] = match (true) {
+                $missed                      => ['Missed ' . $what, ($caller?->name ?: 'Someone') . ' called you.'],
+                $call->status === 'declined' => ['Call declined', 'The call was declined on another device.'],
+                default                      => ['Call answered', 'The call was answered on another device.'],
+            };
+
+            $this->fcm()->notifyUserIds([(int) $callee->id], 'call_update', [
+                'title'  => $title,
+                'body'   => $body,
+                // Tapping a missed call opens the chat with the caller.
+                'screen' => $missed && $caller ? 'UserChats' : null,
+                'params' => $this->callParams($call, $caller, $callee) + ['status' => $call->status]
+                    + ($missed && $caller ? ['contact' => \App\Http\Controllers\v1\AdminChatController::card($caller), 'userRole' => 'admin'] : []),
+            ]);
+        });
+    }
+
+    /**
+     * The Super Admin (or a sub super admin) wrote to a school's admin, sub-admin
+     * or accounts login: their phone gets it as a chat message of the app's
+     * Messages, as a student gets a teacher's. Tapping it opens that chat.
+     */
+    public function platformMessage(Message $message, User $sender, ?User $to): void
+    {
+        if (!$to?->organization_id || !in_array($to->role, ['admin', 'sub-admin', 'accounts'], true)) {
+            return;
+        }
+
+        $this->safe(function () use ($message, $sender, $to) {
+            $preview = $message->body
+                ? Str::limit($message->body, 120)
+                : ($message->attachment_type === 'image' ? 'Sent a photo' : 'Sent a file');
+
+            $this->fcm()->notifyUserIds([(int) $to->id], 'chat_message', [
+                'title'  => $sender->name ?: 'SuperLMS',
+                'body'   => $preview,
+                'screen' => 'UserChats',
+                'params' => [
+                    'contact'   => \App\Http\Controllers\v1\AdminChatController::card($sender),
+                    'userRole'  => 'admin',
+                    // Which of the phone's signed-in accounts it is for.
+                    'accountId' => (int) $to->id,
+                ],
+            ]);
+        });
+    }
+
+    /** What the app needs of a call to ring for it and answer it. */
+    private function callParams(Call $call, ?User $caller, User $callee): array
+    {
+        return [
+            'call_id'         => (int) $call->id,
+            'conversation_id' => (int) $call->conversation_id,
+            'kind'            => $call->kind,
+            'person'          => \App\Http\Controllers\Chat\CallController::person($caller, $callee),
+            'accountId'       => (int) $callee->id,
+        ];
     }
 
     /** New homework was created → notify the students of that class & section. */

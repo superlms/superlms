@@ -296,15 +296,32 @@ class Messenger extends Component
             $data['attachment_size'] = (int) $this->attachment->getSize();
         }
 
-        Message::create($data);
+        $message = Message::create($data);
         $conversation->update(['last_message_at' => now()]);
 
         // Sending re-opens a chat the sender had cleared for themselves.
         $conversation->participants()->updateExistingPivot($this->meId(), ['cleared_at' => null]);
 
+        $this->tellTheirApp($message, $this->selectedUserId);
+
         $this->reset(['body']);
         $this->attachment = null;
         $this->resetValidation();
+    }
+
+    /**
+     * The Super Admin's message reaches a school person's phone app too (since
+     * 2026-12-22), once the page has its answer. A school's own people chat on
+     * as they did.
+     */
+    protected function tellTheirApp(Message $message, ?int $toId): void
+    {
+        if (!$this->isPlatform() || !$toId) {
+            return;
+        }
+
+        $sender = Auth::user();
+        app()->terminating(fn () => app(\App\Services\AppPushNotifier::class)->platformMessage($message, $sender, User::find($toId)));
     }
 
     /** Mark all messages from the other party in the open conversation as read. */
@@ -601,7 +618,7 @@ class Messenger extends Component
                 $conversation = $this->findOrCreateConversation((int) $userId);
 
                 foreach ($messages as $m) {
-                    Message::create([
+                    $copy = Message::create([
                         'conversation_id'   => $conversation->id,
                         'sender_id'         => $this->meId(),
                         'forwarded_from_id' => $m->id,
@@ -613,6 +630,7 @@ class Messenger extends Component
                         'attachment_type'   => $m->isCall() ? null : $m->attachment_type,
                         'attachment_size'   => $m->attachment_size,
                     ]);
+                    $this->tellTheirApp($copy, (int) $userId);
                 }
 
                 $conversation->update(['last_message_at' => now()]);

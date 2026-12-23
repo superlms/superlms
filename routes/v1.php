@@ -525,6 +525,17 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/messages/forward',     [AdminChatController::class, 'forwardMessages']);
                 Route::post('/conversations/delete', [AdminChatController::class, 'deleteConversations']);
                 Route::post('/conversations/pin',    [AdminChatController::class, 'pinConversations']);
+
+                // Calls, as the web panels' (2026-12-22): v1\AdminCallController
+                Route::post('/with/{userId}/conversation', [AdminChatController::class, 'conversation'])->whereNumber('userId');
+                Route::controller(\App\Http\Controllers\v1\AdminCallController::class)->prefix('calls')->group(function () {
+                    Route::get('/poll', 'poll');
+                    Route::post('/', 'start')->middleware('throttle:20,1,app-call-start');
+                    Route::post('/{call}/accept', 'accept')->whereNumber('call');
+                    Route::post('/{call}/decline', 'decline')->whereNumber('call');
+                    Route::post('/{call}/end', 'end')->whereNumber('call');
+                    Route::post('/{call}/signal', 'signal')->whereNumber('call')->middleware('throttle:600,1,app-call-signal');
+                });
             });
 
             // ─── Phase 1: Academic management (web parity) ───────────────────

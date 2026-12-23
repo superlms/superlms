@@ -214,13 +214,13 @@ class ChatCallTest extends TestCase
 
         $id = $this->ring('video');
         $this->assertCount(1, $sent);
-        $this->assertSame([[10], 'general'], [$sent[0][0], $sent[0][1]]);
+        $this->assertSame([[10], 'incoming_call'], [$sent[0][0], $sent[0][1]]);   // an older app shows its words
         $this->assertSame('Video call from Amit Dagur', $sent[0][2]['title']);
         $this->assertStringContainsString('/login', $sent[0][2]['body']);
         $this->assertStringNotContainsString('http', $sent[0][2]['body']);
 
         // (The test's one application runs the first call's sending again after each request.)
-        $titles = function () use (&$sent) { return array_values(array_unique(array_map(fn ($a) => $a[2]['title'], $sent))); };
+        $titles = function () use (&$sent) { return array_values(array_unique(array_map(fn ($a) => $a[2]['title'], array_filter($sent, fn ($a) => $a[1] === 'incoming_call')))); };
 
         // On another call already: nothing rings, so nothing is sent.
         $this->postJson('/chat/calls' . $this->as(3), ['conversation_id' => $this->chat(3, 10, 1), 'kind' => 'audio'])->assertJsonPath('call.status', 'busy');

@@ -32,6 +32,9 @@ use Illuminate\Support\Facades\DB;
  *
  * `as` is the panel (guard) the page is in: one browser can be signed in to
  * the Super Admin's panel and a school's at the same time.
+ *
+ * The admin app calls through the same steps with its token
+ * (v1\AdminCallController, which says who is signed in its own way).
  */
 class CallController extends Controller
 {
@@ -126,7 +129,7 @@ class CallController extends Controller
             $call->finish('busy');
         } else {
             // Their phone's app too, once the answer is on its way: ringing here never waits on it.
-            app()->terminating(fn () => app(AppPushNotifier::class)->incomingCall($me, $other, $data['kind']));
+            app()->terminating(fn () => app(AppPushNotifier::class)->incomingCall($me, $other, $data['kind'], $call));
         }
 
         // Yesterday's leftovers of calls nobody closed.
@@ -203,7 +206,7 @@ class CallController extends Controller
     // ── Plumbing ────────────────────────────────────────────────────────────
 
     /** Who is signed in to the panel the page is in. */
-    private function me(Request $request): User
+    protected function me(Request $request): User
     {
         $as    = (string) $request->query('as');
         $roles = self::PANELS[$as] ?? null;
@@ -224,17 +227,17 @@ class CallController extends Controller
         return $user;
     }
 
-    private function call(int $id, User $me): Call
+    protected function call(int $id, User $me): Call
     {
         return Call::of($me->id)->find($id) ?? $this->refuse('This call has ended.', 404);
     }
 
-    private function refuse(string $message, int $status): never
+    protected function refuse(string $message, int $status): never
     {
         throw new HttpResponseException($this->reply(['message' => $message], $status));
     }
 
-    private function reply(array $data, int $status = 200)
+    protected function reply(array $data, int $status = 200)
     {
         // The page may outlive its own CSRF token (another panel signed in to
         // in this browser): it takes the current one from every answer.
