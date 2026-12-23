@@ -60,7 +60,13 @@ class SchoolLoginController extends Controller
 
         $home = route('admin.home', ['organization' => $organization]);
 
-        return redirect($home)->with('school-login', [
+        // Schools → a school → Other → Delete Fee's arrow: straight to its Fee → Payments.
+        // The other admin tabs still follow to its home.
+        $land = $request->input('to') === 'fee-payments'
+            ? route('admin.fee', ['organization' => $organization, 'activeTab' => 'payments'])
+            : $home;
+
+        return redirect($land)->with('school-login', [
             'org' => (string) $organization,
             'url' => $home,
         ]);

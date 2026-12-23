@@ -145,7 +145,10 @@ class FeeDeleteModuleTest extends TestCase
         $this->assertSame('notification', array_key_last(config('modules')));
 
         $this->assertFalse(Organization::find($this->org)->hasModule('fee_delete'));
-        $this->assertArrayHasKey('fee_delete', (new \App\Livewire\SuperAdmin\Schools())->shownModules());
+        // Ticked in the school's Other tab now, not the Modules tab.
+        $this->assertArrayNotHasKey('fee_delete', (new \App\Livewire\SuperAdmin\Schools())->shownModules());
+        $this->assertSame('Delete Fee', \App\Support\SchoolTools::ITEMS['fee_delete']);
+        $this->assertFalse(\App\Support\SchoolTools::on(Organization::find($this->org), 'fee_delete'));
 
         // Off: no Delete on the list, and asking does nothing.
         $p = $this->payments();

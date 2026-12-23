@@ -72,6 +72,7 @@ class SchoolBrandPanelsTest extends TestCase
             $t->id(); $t->unsignedBigInteger('section_id'); $t->unsignedBigInteger('subject_id'); $t->unsignedBigInteger('standard_id');
             $t->unsignedBigInteger('organization_id')->nullable(); $t->timestamps();
         });
+        (require base_path('database/migrations/2026_05_27_000001_create_module_organization_table.php'))->up();
         (require base_path('database/migrations/2026_06_17_000001_create_organization_payment_settings_table.php'))->up();
         (require base_path('database/migrations/2026_11_02_140000_create_fee_autopay_tables.php'))->up();
         // The columns this feature adds, by its own migration.
@@ -98,14 +99,18 @@ class SchoolBrandPanelsTest extends TestCase
         $this->actingAs($admin);
     }
 
-    public function test_the_super_admin_sets_the_second_name_and_logo_under_custom_fee(): void
+    public function test_the_super_admin_sets_the_second_name_and_logo_under_other(): void
     {
         Storage::fake('s3');
         $this->actAsSuperAdmin();
 
         $page = Livewire::test(Schools::class)
             ->call('viewSchoolDetail', 1)
-            ->call('setDetailTab', 'custom_fee')
+            // Its own page of the Other tab now, once ticked there (no longer inside Custom Fee).
+            ->call('setDetailTab', 'other')
+            ->call('toggleOther', 'second_name')
+            ->call('setDetailTab', 'second_name')
+            ->assertSet('detailTab', 'second_name')
             ->assertSee('Second Name &amp; Logo', false)
             ->assertSee('Save Second Name');
 

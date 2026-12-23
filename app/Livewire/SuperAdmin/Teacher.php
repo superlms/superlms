@@ -23,7 +23,6 @@ class Teacher extends Component
 {
     use WireUiActions, WithFileUploads, WithPagination;
     use \App\Livewire\Concerns\SuperAdminSchoolExport;
-    use \App\Livewire\Concerns\OpensDataImport;
 
     public int $totalSchools      = 0;
     public int $totalTeachers     = 0;
@@ -658,11 +657,6 @@ class Teacher extends Component
 
     public function render()
     {
-        // Import is open: it stands in the list's place (App\Livewire\SuperAdmin\DataImport).
-        if ($this->showImport) {
-            return view('livewire.super-admin.data-import-page', ['kind' => 'teachers']);
-        }
-
         $teachers = $this->baseQuery()->tap(fn ($q) => NameOrder::teachers($q))->paginate($this->perPage);
         $stats    = $this->headerStats();
 

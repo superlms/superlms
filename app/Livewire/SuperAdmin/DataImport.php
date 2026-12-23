@@ -3,6 +3,7 @@
 namespace App\Livewire\SuperAdmin;
 
 use App\Exports\ImportSheetExport;
+use App\Jobs\ReadImportDocument;
 use App\Jobs\RunDataImport;
 use App\Jobs\SendImportWelcomes;
 use App\Models\Organization;
@@ -10,6 +11,7 @@ use App\Models\SuperAdmin\DataImport as Import;
 use App\Models\SuperAdmin\DataImportRow;
 use App\Services\WelcomeSms;
 use App\Support\Import\ClassMatcher;
+use App\Support\Import\DocumentReader;
 use App\Support\Import\ImportChecker;
 use App\Support\Import\ImportException;
 use App\Support\Import\ImportFields;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Livewire\WithoutUrlPagination;
@@ -28,8 +31,8 @@ use Maatwebsite\Excel\Facades\Excel;
 use WireUi\Traits\WireUiActions;
 
 /**
- * Super Admin → Students / Teachers → Import: a school's Excel or CSV list,
- * read, checked on screen, corrected where needed, and only then — on Import,
+ * Super Admin → Students / Teachers → Import: a school's Excel or CSV list —
+ * or a PDF or photos of it, read by the AI (ReadImportDocument) — read, checked on screen, corrected where needed, and only then — on Import,
  * and a yes to its question — added to the school in the background.
  *
  * The file's lines are kept in data_import_rows, not in this component, so a
@@ -46,8 +49,20 @@ class DataImport extends Component
     #[Locked]
     public string $kind = ImportFields::STUDENTS;
 
+    /**
+     * Schools → a school → Other → Import (App\Livewire\SuperAdmin\SchoolImport):
+     * this school only, with no school to pick, and only while its Import is on.
+     */
+    #[Locked]
+    public ?int $school = null;
+
     public string $orgId = '';
     public        $file  = null;
+
+    /** Several photos of a list's pages: each comes up on its own as $photo (S3 takes one file at a time). */
+    #[Locked]
+    public array $photos = [];
+    public       $photo  = null;
 
     public ?int   $importId = null;
     public string $tab      = 'all';
@@ -58,43 +73,109 @@ class DataImport extends Component
     public string $active  = '';        // '1' can log in, '0' cannot — must be picked
     public string $welcome = 'later';   // now | later
 
-    public function mount(string $kind): void
+    /** $school: on that school's Import page; $open: one of its imports to show at once (prepared by Super LMS AI). */
+    public function mount(string $kind, ?int $school = null, ?int $open = null): void
     {
         $this->kind = $kind === ImportFields::TEACHERS ? ImportFields::TEACHERS : ImportFields::STUDENTS;
 
         if ($locked = $this->lockedSchool()) {
             $this->orgId = (string) $locked;
         }
+
+        if ($school) {
+            abort_if($locked && $locked !== $school, 403);
+            $this->school = $school;
+            $this->orgId  = (string) $school;
+
+            if ($open && ($import = $this->mine()->find($open))) {
+                $this->show($import);
+            }
+        }
+    }
+
+    /** On a school's Import page, whether its Import is still on (Other tab). */
+    private function importOff(): bool
+    {
+        return $this->school !== null && !\App\Support\SchoolTools::importOn($this->school);
     }
 
     // ─── 1. The file ─────────────────────────────────────────────────────
 
     public function updatedFile(): void
     {
-        $this->resetErrorBag('file');
+        $this->resetErrorBag(['file', 'photo']);
+        if ($this->file) {
+            $this->photos = [];
+        }
+    }
+
+    public function updatedPhoto(): void
+    {
+        $this->resetErrorBag(['file', 'photo']);
+        $photo       = $this->photo;
+        $this->photo = null;
+        if (!$photo instanceof TemporaryUploadedFile) {
+            return;
+        }
+
+        if ($photo->getSize() > 10 * 1024 * 1024) {
+            $this->addError('file', '“' . $photo->getClientOriginalName() . '” is bigger than 10 MB.');
+        } elseif (count($this->photos) >= DocumentReader::MAX_PHOTOS) {
+            $this->addError('file', 'Up to ' . DocumentReader::MAX_PHOTOS . ' photos at a time.');
+        } else {
+            $this->photos[] = $photo;
+            $this->file     = null;
+        }
+    }
+
+    public function removePhoto(int $i): void
+    {
+        unset($this->photos[$i]);
+        $this->photos = array_values($this->photos);
     }
 
     public function read(): void
     {
         $this->validate([
             'orgId' => 'required|integer',
-            'file'  => 'required|file|max:10240',
+            'file'  => $this->photos ? 'nullable' : 'required|file|max:10240',
         ], [
             'orgId.required' => 'Please choose a school.',
             'file.required'  => 'Please choose a file.',
             'file.max'       => 'The file must be 10 MB or smaller.',
         ]);
 
-        $org = $this->school((int) $this->orgId);
+        $org = $this->school((int) ($this->school ?: $this->orgId));
         if (!$org) {
             $this->addError('orgId', 'Please choose a school.');
+            return;
+        }
+        if ($this->importOff()) {
+            $this->addError('file', 'Import is turned off for this school.');
+            return;
+        }
+
+        // A PDF or photos: read by the AI in the background.
+        if ($this->photos) {
+            $this->readDocument($org, $this->photos);
+            return;
+        }
+        try {
+            $bytes = $this->file->get();
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('file', 'This file could not be read. Please choose it again.');
+            return;
+        }
+        if (DocumentReader::typeOf($bytes)) {
+            $this->readDocument($org, [$this->file]);
             return;
         }
 
         $path = tempnam(sys_get_temp_dir(), 'import');
         try {
             // Uploads wait on S3; the reader needs a file of its own.
-            file_put_contents($path, $this->file->get());
+            file_put_contents($path, $bytes);
             $sheet = SheetReader::read($path, $this->kind);
         } catch (ImportException $e) {
             $this->addError('file', $e->getMessage());
@@ -139,6 +220,87 @@ class DataImport extends Component
         $this->show($import);
     }
 
+    /**
+     * One PDF, or photos of a list's pages: kept (encrypted) and read page by
+     * page by the AI; the check screen follows when every page is read.
+     *
+     * @param  array<int, TemporaryUploadedFile>  $uploads
+     */
+    private function readDocument(Organization $org, array $uploads): void
+    {
+        if (!DocumentReader::configured()) {
+            $this->addError('file', 'PDFs and photos are read by Super LMS AI, which is not set up. Please upload an Excel or CSV file.');
+            return;
+        }
+
+        $uploads = array_values(array_filter($uploads, fn ($u) => $u instanceof TemporaryUploadedFile));
+        $many    = count($uploads) > 1;
+        $import  = Import::create([
+            'organization_id' => $org->id,
+            'created_by'      => Auth::id(),
+            'kind'            => $this->kind,
+            'status'          => 'reading',
+            'file_name'       => $many ? count($uploads) . ' photos' : Str::limit((string) $uploads[0]->getClientOriginalName(), 200, ''),
+            'columns'         => [],
+            'mapping'         => [],
+            'options'         => ['source' => 'ai', 'at' => ['file' => 0, 'page' => 1], 'sheets' => [], 'read' => []],
+        ]);
+
+        $kept = [];
+        try {
+            foreach ($uploads as $n => $upload) {
+                $name  = (string) $upload->getClientOriginalName();
+                $bytes = $upload->get();
+                $type  = DocumentReader::typeOf($bytes);
+                $pages = $type === 'application/pdf' ? DocumentReader::pdfPages($bytes) : null;
+
+                $why = match (true) {
+                    !$type                                     => "“{$name}” is not a PDF or a photo.",
+                    $many && $type === 'application/pdf'       => 'Choose photos only, or one PDF.',
+                    strlen($bytes) > 10 * 1024 * 1024          => "“{$name}” is bigger than 10 MB.",
+                    $pages !== null && $pages > DocumentReader::MAX_PAGES => 'The PDF has more than ' . DocumentReader::MAX_PAGES . ' pages. Please upload it in parts.',
+                    default                                    => null,
+                };
+                if ($why) {
+                    throw new ImportException($why);
+                }
+
+                $kept[] = $import->keepFile($n, $bytes, $type, $name, $pages);
+                unset($bytes);
+            }
+            $import->setOption('files', $kept);
+            $import->save();
+        } catch (\Throwable $e) {
+            $import->setOption('files', $kept);
+            $import->forgetFiles();
+            $import->delete();
+            if (!$e instanceof ImportException) {
+                report($e);
+            }
+            $this->addError('file', $e instanceof ImportException ? $e->getMessage() : 'This file could not be kept for reading. Please try again.');
+            return;
+        }
+
+        ReadImportDocument::dispatch($import->id);
+
+        $this->reset('file', 'photos', 'photo');
+        $this->show($import);
+    }
+
+    /** Reading stopped (the AI busy, a page it could not read): from the page it stopped at. */
+    public function readAgain(): void
+    {
+        $import = $this->import();
+        if (!$import?->reading() || (!$import->option('read_error') && !$import->stalled())) {
+            return;
+        }
+
+        $import->setOption('read_error', null);
+        $import->setOption('busy', 0);
+        $import->save();
+        ReadImportDocument::dispatch($import->id);
+    }
+
     /** The empty file a school fills in, with how to fill it and the school's classes beside it. */
     public function exportSample()
     {
@@ -155,7 +317,8 @@ class DataImport extends Component
             'fill'     => false,
         ]];
 
-        $org = (int) $this->orgId ? $this->school((int) $this->orgId) : null;
+        $orgId = (int) ($this->school ?: $this->orgId);
+        $org   = $orgId ? $this->school($orgId) : null;
         if ($org && $this->kind === ImportFields::STUDENTS) {
             $sheets[] = [
                 'title'    => 'Classes',
@@ -283,8 +446,11 @@ class DataImport extends Component
         $this->resetErrorBag('active');
 
         $import = $this->editable();
-        if (!$import) {
+        if (!$import || $this->importOff()) {
             $this->asking = false;
+            if ($import) {
+                $this->notification()->error('Import is turned off for this school.');
+            }
             return;
         }
 
@@ -321,7 +487,11 @@ class DataImport extends Component
 
         $welcoming = $import->welcoming();
         $import->touch();
-        $welcoming ? SendImportWelcomes::dispatch($import->id) : RunDataImport::dispatch($import->id);
+        match (true) {
+            $import->reading() => ReadImportDocument::dispatch($import->id),
+            $welcoming         => SendImportWelcomes::dispatch($import->id),
+            default            => RunDataImport::dispatch($import->id),
+        };
     }
 
     /** After an import: back to the lines that were not added, to correct and send them. */
@@ -385,6 +555,7 @@ class DataImport extends Component
     {
         $import = $this->mine()->find($id);
         if ($import && !$import->working() && !$import->welcoming()) {
+            $import->forgetFiles();   // a PDF or photos not read to the end
             $import->rows()->delete();
             $import->delete();
         }
@@ -395,7 +566,7 @@ class DataImport extends Component
 
     public function startOver(): void
     {
-        $this->reset('importId', 'file', 'tab', 'openRow', 'asking', 'active', 'welcome');
+        $this->reset('importId', 'file', 'photos', 'photo', 'tab', 'openRow', 'asking', 'active', 'welcome');
         $this->resetErrorBag();
         $this->resetPage();
     }
@@ -423,16 +594,17 @@ class DataImport extends Component
     {
         $locked = $this->lockedSchool();
 
-        return $locked && $locked !== $id ? null : Organization::find($id);
+        return ($locked && $locked !== $id) || ($this->school && $this->school !== $id) ? null : Organization::find($id);
     }
 
-    /** This person's own files of this kind, of the schools they may see. */
+    /** This person's own files of this kind, of the schools they may see (on a school's page, of that school). */
     private function mine()
     {
         $locked = $this->lockedSchool();
 
         return Import::where('created_by', Auth::id())->where('kind', $this->kind)
-            ->when($locked, fn ($q) => $q->where('organization_id', $locked));
+            ->when($locked, fn ($q) => $q->where('organization_id', $locked))
+            ->when($this->school, fn ($q) => $q->where('organization_id', $this->school));
     }
 
     private function import(): ?Import
@@ -516,6 +688,8 @@ class DataImport extends Component
             'many'     => $this->kind,
             'schools'  => collect(),
             'recent'   => collect(),
+            // On a school's Import page: no header of its own, no school to pick.
+            'embedded' => $this->school !== null,
         ];
 
         if (!$import) {
@@ -530,6 +704,19 @@ class DataImport extends Component
 
         $counts = $import->counts();
         $data  += ['counts' => $counts, 'channel' => WelcomeSms::on((int) $import->organization_id) ? 'SMS' : 'WhatsApp'];
+
+        if ($import->reading()) {
+            $files = (array) $import->option('files', []);
+            $pdf   = ($files[0]['type'] ?? '') === 'application/pdf';
+
+            return view('livewire.super-admin.data-import', $data + [
+                'screen'    => 'reading',
+                'pdf'       => $pdf,
+                'readDone'  => count((array) $import->option('read', [])),
+                'readTotal' => $pdf ? ($files[0]['pages'] ?? null) : count($files),
+                'readError' => $import->option('read_error'),
+            ]);
+        }
 
         if ($import->status !== 'draft') {
             return view('livewire.super-admin.data-import', $data + [

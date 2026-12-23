@@ -168,6 +168,8 @@ class SchoolCodeUniqueTest extends TestCase
 
         $this->assertArrayNotHasKey('credit', $modules);
         $this->assertArrayHasKey('fees', $modules);
-        $this->assertCount(count(config('modules')) - 1, $modules);
+        // Delete Fee is ticked in the school's Other tab instead.
+        $this->assertArrayNotHasKey('fee_delete', $modules);
+        $this->assertCount(count(config('modules')) - 1 - count(Schools::OTHER_TAB_MODULES), $modules);
     }
 }

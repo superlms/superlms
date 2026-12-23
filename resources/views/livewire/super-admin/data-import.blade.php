@@ -1,4 +1,4 @@
-{{-- Super Admin → Students / Teachers → Import (App\Livewire\SuperAdmin\DataImport):
+{{-- Super Admin → Schools → a school → Other → Import → Students / Teachers (App\Livewire\SuperAdmin\DataImport):
      1. the school and its file, 2. every line checked and corrected on screen,
      3. on Import and a yes, added in the background with its progress shown. --}}
 @php
@@ -9,64 +9,96 @@
     $plain = 'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-md hover:bg-gray-50 whitespace-nowrap';
     $blue  = 'inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-60 whitespace-nowrap';
 @endphp
-<div data-import-screen="{{ $screen }}">
-    {{-- ══════════ HEADER ══════════ --}}
-    <div class="bg-white border-b border-gray-200 sticky top-0 z-40">
-        <div class="px-4 sm:px-6 py-3">
-            <div class="flex items-center justify-between gap-3 sm:min-h-9">
-                <div class="flex items-center gap-2 min-w-0">
-                    <button type="button" wire:click="$parent.closeImport" title="Back to {{ ucfirst($many) }}" aria-label="Back to {{ ucfirst($many) }}"
-                        class="w-8 h-8 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-800 hover:bg-gray-100 flex-shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                    </button>
-                    <h1 class="text-lg sm:text-xl font-bold text-gray-900 truncate">{{ $title }}</h1>
-                </div>
-                @if ($screen === 'check')
-                    <div class="flex items-center gap-2 flex-shrink-0">
-                        {{-- Not on a phone: there the title needs the room. --}}
-                        <div class="hidden sm:block">
-                            <button type="button" wire:click="discard({{ $import->id }})" wire:confirm="Remove this file? Nobody has been added from the rows still in it." class="{{ $plain }}">Remove file</button>
-                        </div>
-                        <button type="button" wire:click="ask" wire:loading.attr="disabled" @disabled($counts['ready'] === 0) class="{{ $blue }}">
-                            Import {{ number_format($counts['ready']) }}<span class="hidden sm:inline"> {{ $counts['ready'] === 1 ? $one : $many }}</span>
+<div data-import-screen="{{ $screen }}" @if ($embedded) data-import-embedded @endif>
+    {{-- ══════════ HEADER — on a school's Import page (Schools → Other → Import)
+         the page has the header; only the check screen's buttons are here. ══════════ --}}
+    @if (!$embedded)
+        <div class="bg-white border-b border-gray-200 sticky top-0 z-40">
+            <div class="px-4 sm:px-6 py-3">
+                <div class="flex items-center justify-between gap-3 sm:min-h-9">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button type="button" wire:click="$parent.closeImport" title="Back to {{ ucfirst($many) }}" aria-label="Back to {{ ucfirst($many) }}"
+                            class="w-8 h-8 flex items-center justify-center rounded-md text-gray-500 hover:text-gray-800 hover:bg-gray-100 flex-shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
                         </button>
+                        <h1 class="text-lg sm:text-xl font-bold text-gray-900 truncate">{{ $title }}</h1>
                     </div>
-                @endif
+                    @if ($screen === 'check')
+                        @include('livewire.super-admin.partials.data-import-actions')
+                    @endif
+                </div>
             </div>
         </div>
-    </div>
+    @elseif ($screen === 'check')
+        <div class="px-4 sm:px-6 pt-4 flex items-center justify-end">
+            @include('livewire.super-admin.partials.data-import-actions')
+        </div>
+    @endif
 
     {{-- ══════════ 1. THE FILE ══════════ --}}
     @if ($screen === 'file')
         <div class="p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
             <div class="{{ $card }} p-5 sm:p-6 space-y-5 lg:col-span-3">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1.5">School <span class="text-red-500">*</span></label>
-                    <select wire:model.live="orgId" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm @error('orgId') border-red-400 @enderror">
-                        <option value="">Select School</option>
-                        @foreach ($schools as $org)
-                            <option value="{{ $org->id }}">{{ $org->name }}</option>
-                        @endforeach
-                    </select>
-                    @error('orgId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                </div>
+                @unless ($embedded)
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1.5">School <span class="text-red-500">*</span></label>
+                        <select wire:model.live="orgId" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm @error('orgId') border-red-400 @enderror">
+                            <option value="">Select School</option>
+                            @foreach ($schools as $org)
+                                <option value="{{ $org->id }}">{{ $org->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('orgId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                    </div>
+                @endunless
 
                 <div>
                     <div class="flex items-center justify-between gap-3 mb-1.5">
-                        <label class="block text-sm font-medium text-gray-700">Excel file <span class="text-red-500">*</span></label>
+                        <label class="block text-sm font-medium text-gray-700">The school's list <span class="text-red-500">*</span></label>
                         <button type="button" wire:click="exportSample" class="text-xs font-medium text-teal-700 hover:text-teal-800 underline underline-offset-2">Download sample file</button>
                     </div>
-                    <div class="relative rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors {{ $file ? 'border-teal-300 bg-teal-50/60' : 'border-gray-300 hover:border-gray-400' }}">
-                        <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" aria-label="Choose the Excel file" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
-                        <svg class="w-8 h-8 mx-auto {{ $file ? 'text-teal-600' : 'text-gray-400' }}" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                        <p class="mt-2 text-sm font-medium text-gray-800 break-words">{{ $file ? $file->getClientOriginalName() : 'Choose a file or drop it here' }}</p>
-                        <p class="mt-0.5 text-xs text-gray-500" wire:loading.remove wire:target="file">{{ $file ? 'Click to choose another' : '.xlsx, .xls or .csv, up to ' . number_format(\App\Support\Import\SheetReader::MAX_ROWS) . ' rows' }}</p>
-                        <p class="mt-0.5 text-xs text-teal-700" wire:loading wire:target="file">Uploading…</p>
+                    @php $chosen = $file || $photos; @endphp
+                    {{-- One file (Excel, CSV, PDF or a photo) goes up as $file; several photos one after
+                         another as $photo, Livewire's S3 uploads taking one file at a time. --}}
+                    <div x-data="{ left: 0 }" class="relative rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors {{ $chosen ? 'border-teal-300 bg-teal-50/60' : 'border-gray-300 hover:border-gray-400' }}">
+                        <input type="file" multiple accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" aria-label="Choose the list: Excel, PDF or photos"
+                            class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" x-bind:disabled="left > 0"
+                            x-on:change="const files = [...$event.target.files]; $event.target.value = '';
+                                left = files.length;
+                                if (files.length === 1) {
+                                    await new Promise((done) => $wire.upload('file', files[0], done, done));
+                                    left = 0;
+                                } else {
+                                    for (const one of files) {
+                                        await new Promise((done) => $wire.upload('photo', one, done, done));
+                                        left--;
+                                    }
+                                }">
+                        <svg class="w-8 h-8 mx-auto {{ $chosen ? 'text-teal-600' : 'text-gray-400' }}" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <p class="mt-2 text-sm font-medium text-gray-800 break-words">
+                            @if ($photos) {{ count($photos) }} {{ count($photos) === 1 ? 'photo' : 'photos' }}
+                            @elseif ($file) {{ $file->getClientOriginalName() }}
+                            @else Choose a file or drop it here @endif
+                        </p>
+                        <p class="mt-0.5 text-xs text-gray-500" x-show="! left">{{ $chosen ? 'Click to choose another' : 'Excel or CSV, a PDF, or photos of the pages' }}</p>
+                        <p class="mt-0.5 text-xs text-teal-700" x-show="left" x-cloak x-text="left > 1 ? 'Uploading… ' + left + ' left' : 'Uploading…'"></p>
                     </div>
+                    @if ($photos)
+                        <ul class="mt-2 flex flex-wrap gap-1.5">
+                            @foreach ($photos as $i => $p)
+                                <li wire:key="photo-{{ $i }}-{{ md5($p->getFilename()) }}" class="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full bg-gray-100 text-[11px] text-gray-700">
+                                    <span class="max-w-[10rem] truncate">{{ $i + 1 }}. {{ $p->getClientOriginalName() }}</span>
+                                    <button type="button" wire:click="removePhoto({{ $i }})" aria-label="Remove {{ $p->getClientOriginalName() }}" class="w-4 h-4 rounded-full flex items-center justify-center text-gray-500 hover:bg-gray-200 hover:text-gray-800">×</button>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p class="mt-1 text-[11px] text-gray-500">Read in this order, as page 1, 2, 3…</p>
+                    @endif
                     @error('file')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                    @error('photo')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
                 </div>
 
-                <button type="button" wire:click="read" wire:loading.attr="disabled" wire:target="read,file" @disabled(!$file) class="{{ $blue }} w-full sm:w-auto">
+                <button type="button" wire:click="read" wire:loading.attr="disabled" wire:target="read,file,photo" @disabled(!$chosen) class="{{ $blue }} w-full sm:w-auto">
                     <span wire:loading.remove wire:target="read">Read file</span>
                     <span wire:loading wire:target="read">Reading…</span>
                 </button>
@@ -79,8 +111,11 @@
                     {{ collect($fields)->where('required', true)->except('section')->pluck('label')->join(', ', ' and ') }}@if (isset($fields['section'])), and the Section where a class has more than one @endif.
                     A school's own list works too, its columns are matched for you.
                 </p>
+                <p class="mt-2 text-xs text-gray-600 leading-relaxed">
+                    A PDF or photos of a printed or handwritten list are read by Super LMS AI, up to {{ \App\Support\Import\DocumentReader::MAX_PAGES }} pages. It copies what is written and marks with [?] what it cannot read clearly. Check the rows against the paper before you import.
+                </p>
                 @if ($many === 'students')
-                    <p class="mt-2 text-xs text-gray-600 leading-relaxed">The school's classes and sections must be there already. Admission and roll numbers are made by SuperLMS. Photos and transport are not read from the file.</p>
+                    <p class="mt-2 text-xs text-gray-600 leading-relaxed">The school's classes and sections must be there already{{ $embedded ? ' (add any missing ones under Classes first)' : '' }}. Admission and roll numbers are made by SuperLMS. Photos and transport are not read from the file.</p>
                 @else
                     <p class="mt-2 text-xs text-gray-600 leading-relaxed">Usernames are made by SuperLMS. Photos and class teachers are not read from the file.</p>
                 @endif
@@ -94,9 +129,16 @@
                                     <span class="block text-xs font-medium text-gray-800 truncate">{{ $r->file_name ?: 'File' }}</span>
                                     <span class="block text-[11px] text-gray-500 truncate">{{ $r->organization?->name }} · {{ $r->created_at->timezone('Asia/Kolkata')->format('d M, h:i A') }}</span>
                                 </button>
-                                <span class="text-[11px] font-medium whitespace-nowrap {{ $r->status === 'draft' ? 'text-amber-700' : ($r->working() ? 'text-teal-700' : 'text-gray-500') }}">
-                                    {{ $r->status === 'draft' ? 'Not finished' : ($r->working() ? 'Adding…' : 'Done') }}
-                                </span>
+                                @php
+                                    [$said, $tone] = match (true) {
+                                        $r->reading() && $r->option('read_error') => ['Not read', 'text-red-600'],
+                                        $r->reading()        => ['Reading…', 'text-teal-700'],
+                                        $r->status === 'draft' => ['Not finished', 'text-amber-700'],
+                                        $r->working()        => ['Adding…', 'text-teal-700'],
+                                        default              => ['Done', 'text-gray-500'],
+                                    };
+                                @endphp
+                                <span class="text-[11px] font-medium whitespace-nowrap {{ $tone }}">{{ $said }}</span>
                             </li>
                         @endforeach
                     </ul>
@@ -111,13 +153,18 @@
         @php
             $toFix    = $counts['error'] + $counts['failed'];
             $unplaced = collect($groups)->filter(fn ($g) => $g['waiting'] && (!$g['standard'] || !$g['section']))->count();
+            $pagesShown = count((array) $import->option('sheets')) > 1;
             $missing  = collect($fields)->filter(fn ($f, $key) => $f['required'] && !isset(($import->mapping ?? [])[$key]) && !in_array($key, ['class', 'section'], true));
         @endphp
         <div class="p-4 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                 <span class="font-semibold text-gray-800">{{ $import->organization?->name }}</span>
                 <span class="break-all">{{ $import->file_name }}</span>
-                @if (count((array) $import->option('sheets')) > 1)<span>{{ count($import->option('sheets')) }} sheets read</span>@endif
+                @if ($import->option('source') === 'ai')
+                    <span>Read by Super LMS AI: {{ collect((array) $import->option('read'))->map(fn ($p) => $p['label'] . ': ' . $p['rows'] . ' ' . \Illuminate\Support\Str::plural('row', $p['rows']))->join(', ') }}. Compare them with the paper.</span>
+                @elseif ($import->option('source') === 'ask')
+                    <span>Prepared by Super LMS AI from what was written to it. Check every row before you import.</span>
+                @elseif (count((array) $import->option('sheets')) > 1)<span>{{ count($import->option('sheets')) }} sheets read</span>@endif
                 @if ($import->option('left_out'))<span class="text-amber-700">Sheets without a list, not read: {{ implode(', ', $import->option('left_out')) }}</span>@endif
             </div>
 
@@ -222,7 +269,7 @@
                                     $quiet  = in_array($row->status, ['skipped', 'duplicate'], true);
                                 @endphp
                                 <tr wire:key="row-{{ $row->id }}" class="align-top {{ $quiet ? 'text-gray-400' : '' }}">
-                                    <td class="pl-4 pr-2 py-3 tabular-nums text-gray-400" style="white-space: nowrap" title="{{ $row->sheet }}">{{ $row->row_no }}</td>
+                                    <td class="pl-4 pr-2 py-3 tabular-nums text-gray-400" style="white-space: nowrap" title="{{ $row->sheet }}">{{ $row->row_no }}@if ($pagesShown)<span class="block text-[10px] text-gray-400">{{ $row->sheet }}</span>@endif</td>
                                     <td class="px-3 py-3 min-w-[7.5rem]" style="overflow-wrap: normal">
                                         <p class="font-medium {{ $quiet ? '' : 'text-gray-900' }} break-words">{{ $shown($row, 'name') ?: '—' }}</p>
                                         <p class="text-[11px] text-gray-400 break-words">{{ $shown($row, $many === 'students' ? 'father_name' : 'qualification') }}</p>
@@ -292,6 +339,40 @@
         </div>
     @endif
 
+    {{-- ══════════ A PDF OR PHOTOS, BEING READ ══════════ --}}
+    @if ($screen === 'reading')
+        <div class="p-4 sm:p-6" @if (!$readError) wire:poll.2s @endif>
+            <div class="{{ $card }} p-5 sm:p-8 max-w-2xl mx-auto">
+                <p class="text-xs text-gray-500 break-words">{{ $import->organization?->name }} · {{ $import->file_name }}</p>
+                @if ($readError)
+                    <h2 class="mt-1 text-lg font-bold text-gray-900">Reading stopped</h2>
+                    <p class="mt-1 text-sm text-red-600">{{ $readError }}</p>
+                    @if ($readDone)<p class="mt-1 text-xs text-gray-500">{{ $readDone }} {{ $pdf ? 'pages' : 'photos' }} read so far are kept.</p>@endif
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        <button type="button" wire:click="readAgain" class="{{ $blue }}">Try again</button>
+                        <button type="button" wire:click="discard({{ $import->id }})" class="{{ $plain }}">Remove file</button>
+                    </div>
+                @else
+                    <h2 class="mt-1 text-lg font-bold text-gray-900">Reading the {{ $pdf ? 'PDF' : 'photos' }}…</h2>
+                    @php $pct = $readTotal ? min(100, (int) floor($readDone * 100 / $readTotal)) : 0; @endphp
+                    <div class="mt-4 h-2 rounded-full bg-gray-100 overflow-hidden" role="progressbar" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="h-full bg-teal-600 rounded-full transition-all duration-500" style="width: {{ max($pct, 4) }}%"></div>
+                    </div>
+                    <p class="mt-2 text-sm text-gray-600 tabular-nums">
+                        {{ ($pdf ? 'Page ' : 'Photo ') . min($readDone + 1, $readTotal ?: $readDone + 1) . ($readTotal ? ' of ' . $readTotal : '') }}
+                    </p>
+                    <p class="mt-3 text-xs text-gray-500">Super LMS AI reads about a page a minute. You can close this page; find it again under Recent files. Nobody is added until you check the rows and press Import.</p>
+                    @if ($import->stalled())
+                        <div class="mt-4 flex flex-wrap items-center gap-3 text-xs text-amber-800">
+                            <span>This has not moved for a few minutes.</span>
+                            <button type="button" wire:click="readAgain" class="{{ $plain }}">Continue</button>
+                        </div>
+                    @endif
+                @endif
+            </div>
+        </div>
+    @endif
+
     {{-- ══════════ 3. ADDING, AND WHAT CAME OF IT ══════════ --}}
     @if ($screen === 'adding')
         @php
@@ -338,7 +419,12 @@
 
                     <div class="mt-6 pt-5 border-t border-gray-100 flex flex-wrap gap-2">
                         <button type="button" wire:click="startOver" class="{{ $plain }}">Import another file</button>
-                        <button type="button" wire:click="$parent.closeImport" class="{{ $plain }}">Go to {{ ucfirst($many) }}</button>
+                        @if ($embedded)
+                            {{-- To the school's own Students / Teachers tab (Schools::openSchoolTab). --}}
+                            <button type="button" wire:click="$dispatch('school-open-tab', { tab: '{{ $many }}' })" class="{{ $plain }}">Go to {{ ucfirst($many) }}</button>
+                        @else
+                            <button type="button" wire:click="$parent.closeImport" class="{{ $plain }}">Go to {{ ucfirst($many) }}</button>
+                        @endif
                     </div>
                 @endif
 

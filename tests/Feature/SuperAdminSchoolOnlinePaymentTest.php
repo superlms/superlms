@@ -43,6 +43,7 @@ class SuperAdminSchoolOnlinePaymentTest extends TestCase
         Schema::create('teacher_details', function (Blueprint $t) {
             $t->id(); $t->unsignedBigInteger('organization_id'); $t->unsignedBigInteger('user_id')->nullable(); $t->timestamps();
         });
+        (require base_path('database/migrations/2026_05_27_000001_create_module_organization_table.php'))->up();
         (require base_path('database/migrations/2026_06_17_000001_create_organization_payment_settings_table.php'))->up();
         (require base_path('database/migrations/2026_11_02_140000_create_fee_autopay_tables.php'))->up();
 
@@ -58,9 +59,12 @@ class SuperAdminSchoolOnlinePaymentTest extends TestCase
     public function test_the_online_payment_tab_sets_the_merchant_and_fee_autopay(): void
     {
         $page = Livewire::test(Schools::class)->call('viewSchoolDetail', 1);
-        $this->assertStringContainsString("setDetailTab('payment')", $page->html());
-        $page->assertSee('Online Payment');
-
+        // Online Payment is a page of the Other tab now, not a tab of its own: it opens once ticked there.
+        $this->assertStringContainsString("wire:click=\"setDetailTab('other')\"", $page->html());
+        $this->assertStringNotContainsString("wire:click=\"setDetailTab('payment')\"", $page->html());
+        $page->call('setDetailTab', 'payment')->assertSet('detailTab', 'other')->assertSee('Online Payment')
+            ->call('toggleOther', 'payment');
+        $this->assertStringContainsString("wire:click=\"setDetailTab('payment')\" title=\"Open Online Payment\"", $page->html());
         $page->call('setDetailTab', 'payment')
             ->assertSee('PhonePe Merchant (fee collection)')
             ->call('openPaymentModal')
@@ -150,7 +154,7 @@ class SuperAdminSchoolOnlinePaymentTest extends TestCase
 
         // A tab: rows for the lists, fields for the rest; the open tab hidden meanwhile.
         $this->assertStringContainsString("wire:target=\"setDetailTab('fees'),setDetailTab('students'),setDetailTab('teachers'),selectStudent,selectTeacher\"", $html);
-        $this->assertStringContainsString("wire:target=\"setDetailTab('overview'),setDetailTab('modules'),setDetailTab('custom_fee'),setDetailTab('biometric'),setDetailTab('bank'),setDetailTab('payment')\"", $html);
+        $this->assertStringContainsString("wire:target=\"setDetailTab('overview'),setDetailTab('modules'),setDetailTab('other'),setDetailTab('import'),setDetailTab('custom_fee'),setDetailTab('second_name'),setDetailTab('biometric'),setDetailTab('bank'),setDetailTab('payment')\"", $html);
         $this->assertStringContainsString('<div wire:loading.delay.longer.class="hidden" wire:target="setDetailTab,selectStudent,selectTeacher">', $html);
         $this->assertSame(2, substr_count($html, 'data-tab-skeleton'));
 

@@ -24,6 +24,9 @@ class PurgeOldImports extends Command
         $cutoff = now()->subDays(max(1, (int) $this->option('days')));
         $old    = DataImport::where('updated_at', '<', $cutoff)->pluck('id');
 
+        // A PDF or photos never read to the end: its files go too.
+        DataImport::whereIn('id', $old)->where('status', 'reading')->each(fn ($i) => $i->forgetFiles());
+
         $lines = 0;
         foreach ($old->chunk(100) as $ids) {
             $lines += DataImportRow::whereIn('data_import_id', $ids)->delete();

@@ -635,6 +635,11 @@ class Schools extends Component
 
     public function setDetailTab(string $tab): void
     {
+        // A page of the Other tab opens only while its tool is ticked there.
+        if (in_array($tab, \App\Support\SchoolTools::PAGES, true) && !$this->otherOn($tab)) {
+            $tab = 'other';
+        }
+
         $this->detailTab         = $tab;
         $this->selectedStudentId = null;
         $this->selectedTeacherId = null;
@@ -642,8 +647,122 @@ class Schools extends Component
         if ($tab === 'modules') {
             $this->loadModuleStates();
         }
-        if ($tab === 'custom_fee') {
+        if ($tab === 'custom_fee' || $tab === 'second_name') {
             $this->loadSecondName();
+        }
+    }
+
+    // ─── Other tab: the school's own tools (App\Support\SchoolTools) ─────────
+    // In the Modules tab's look: a tick turns a tool on (Custom Fee and
+    // Biometric after the code emailed to the super admin, as before) or shows
+    // its page; a ticked one has an arrow to that page. Unticked: its name alone.
+
+    /** This request's ticks of the school on screen (read again after a change). */
+    private ?array $otherStatesMemo = null;
+
+    private function otherStates(): array
+    {
+        if ($this->otherStatesMemo === null) {
+            $org = $this->detailSchool ? Organization::find($this->detailSchool->id) : null;
+            $this->otherStatesMemo = $org ? \App\Support\SchoolTools::states($org) : [];
+        }
+
+        return $this->otherStatesMemo;
+    }
+
+    private function otherOn(string $item): bool
+    {
+        return \App\Support\SchoolTools::available($item) && (bool) ($this->otherStates()[$item] ?? false);
+    }
+
+    /** The tab shown: a page of Other whose tool was unticked meanwhile shows Other instead. */
+    public function shownDetailTab(): string
+    {
+        return in_array($this->detailTab, \App\Support\SchoolTools::PAGES, true) && !$this->otherOn($this->detailTab)
+            ? 'other'
+            : $this->detailTab;
+    }
+
+    /** What the Other tab lists: each tool, ticked or not, and where its arrow goes. */
+    public function otherTools(): array
+    {
+        if (!$this->detailSchool) {
+            return [];
+        }
+
+        $user      = Auth::user();
+        $messaging = $user && method_exists($user, 'canAccessSuperAdminRoute') && $user->canAccessSuperAdminRoute('super-admin.messaging');
+        $tools     = [];
+        foreach (\App\Support\SchoolTools::ITEMS as $key => $label) {
+            if (!\App\Support\SchoolTools::available($key)) {
+                continue;
+            }
+            $tools[$key] = [
+                'label' => $label,
+                'on'    => (bool) ($this->otherStates()[$key] ?? false),
+                // Where the arrow goes: a page here, Messaging, or the school's own Fee → Payments.
+                'goes'  => match (true) {
+                    in_array($key, \App\Support\SchoolTools::PAGES, true) => 'page',
+                    $key === 'credentials' => $messaging ? 'messaging' : null,
+                    $key === 'fee_delete'  => 'school',
+                    default                => null,
+                },
+            ];
+        }
+
+        return $tools;
+    }
+
+    /** A tick in the Other tab. */
+    public function toggleOther(string $item): void
+    {
+        $org = $this->detailSchool ? Organization::find($this->detailSchool->id) : null;
+        if (!$org || !array_key_exists($item, \App\Support\SchoolTools::ITEMS) || !\App\Support\SchoolTools::available($item)) {
+            return;
+        }
+
+        $on   = $this->otherOn($item);
+        $name = \App\Support\SchoolTools::ITEMS[$item];
+
+        // Their own switches, as on their pages: asked first, then a code by email.
+        if ($item === 'custom_fee') {
+            $this->toggleCustomFee();
+            return;
+        }
+        if ($item === 'biometric') {
+            $this->toggleBiometric();
+            return;
+        }
+
+        // A page with something working on it is not hidden: it is turned off there first.
+        if ($on && $item === 'payment' && OrganizationPaymentSetting::forOrg((int) $org->id)?->collectionReady()) {
+            $this->notification()->error('Online Payment is collecting', 'Fees go to this school\'s own PhonePe account. Turn off Active on its page first.');
+            return;
+        }
+        if ($on && $item === 'second_name' && filled($org->second_name)) {
+            $this->notification()->error('The second name is in use', 'Its classes print it on their documents. Clear the name on its page first.');
+            return;
+        }
+
+        if ($item === 'credentials') {
+            \App\Services\SchoolWhatsApp::setEnabled((int) $org->id, 'credentials', !$on);
+        } else {
+            \App\Support\SchoolTools::setFlag((int) $org->id, $item, !$on);
+        }
+        $this->otherStatesMemo = null;
+
+        if ($on && $this->detailTab === $item) {
+            $this->detailTab = 'other';
+        }
+        $this->notification()->success($name . ' is ' . ($on ? 'off' : 'on') . ' for ' . $org->name . '.');
+    }
+
+    /** From the Import page: on to the school's Students or Teachers (App\Livewire\SuperAdmin\SchoolImport). */
+    #[\Livewire\Attributes\On('school-open-tab')]
+    public function openSchoolTab(string $tab): void
+    {
+        if ($this->detailSchool && in_array($tab, ['students', 'teachers', 'other'], true)) {
+            $this->setDetailTab($tab);
         }
     }
 
@@ -762,14 +881,18 @@ class Schools extends Component
     public function enableAllModules(): void
     {
         foreach (array_keys(config('modules', [])) as $key) {
-            $this->moduleStates[$key] = true;
+            if (!in_array($key, self::OTHER_TAB_MODULES, true)) {
+                $this->moduleStates[$key] = true;
+            }
         }
     }
 
     public function disableAllModules(): void
     {
         foreach (array_keys(config('modules', [])) as $key) {
-            $this->moduleStates[$key] = false;
+            if (!in_array($key, self::OTHER_TAB_MODULES, true)) {
+                $this->moduleStates[$key] = false;
+            }
         }
     }
 
@@ -780,6 +903,10 @@ class Schools extends Component
         }
 
         foreach (config('modules', []) as $key => $def) {
+            // Delete Fee is ticked in the Other tab, at once: never written from here.
+            if (in_array($key, self::OTHER_TAB_MODULES, true)) {
+                continue;
+            }
             $enabled = (bool) ($this->moduleStates[$key] ?? ($def['default'] ?? true));
 
             \App\Models\OrganizationModule::updateOrCreate(
@@ -973,10 +1100,17 @@ class Schools extends Component
      */
     public const HIDDEN_MODULES = ['credit'];
 
+    /**
+     * Modules ticked in the school's Other tab instead (App\Support\SchoolTools):
+     * not listed in Modules or Add School, and never set by their Enable all,
+     * Disable all or Save — a new school has them at their default (off).
+     */
+    public const OTHER_TAB_MODULES = ['fee_delete'];
+
     /** The modules listed in the Modules tab and the Add School step. */
     public function shownModules(): array
     {
-        return array_diff_key((array) config('modules', []), array_flip(self::HIDDEN_MODULES));
+        return array_diff_key((array) config('modules', []), array_flip([...self::HIDDEN_MODULES, ...self::OTHER_TAB_MODULES]));
     }
 
     /** Step 1 → 2: validate the school fields, then show module selection. */
@@ -1008,14 +1142,18 @@ class Schools extends Component
     public function enableAllNewModules(): void
     {
         foreach (array_keys(config('modules', [])) as $key) {
-            $this->selectedModules[$key] = true;
+            if (!in_array($key, self::OTHER_TAB_MODULES, true)) {
+                $this->selectedModules[$key] = true;
+            }
         }
     }
 
     public function disableAllNewModules(): void
     {
         foreach (array_keys(config('modules', [])) as $key) {
-            $this->selectedModules[$key] = false;
+            if (!in_array($key, self::OTHER_TAB_MODULES, true)) {
+                $this->selectedModules[$key] = false;
+            }
         }
     }
 

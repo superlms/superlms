@@ -25,7 +25,7 @@
                 <span>{{ $addLabel }}</span>
             </button>
             @isset($importAction)
-                <button wire:click="{{ $importAction }}" title="Add many at once from an Excel file"
+                <button wire:click="{{ $importAction }}" title="Add many at once from an Excel file, a PDF or photos"
                     class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-full border border-gray-200 transition-colors flex-shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
                     <span>Import</span>

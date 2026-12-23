@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exports\ImportSheetExport;
+use App\Jobs\ReadImportDocument;
 use App\Jobs\RunDataImport;
 use App\Jobs\SendImportWelcomes;
 use App\Livewire\SuperAdmin\DataImport as Screen;
@@ -14,6 +15,7 @@ use App\Models\Teacher\TeacherDetail;
 use App\Models\User;
 use App\Support\Import\ClassMatcher;
 use App\Support\Import\Clean;
+use App\Support\Import\DocumentReader;
 use App\Support\Import\ImportException;
 use App\Support\Import\ImportFields;
 use App\Support\Import\SheetReader;
@@ -326,12 +328,11 @@ class SuperAdminDataImportTest extends TestCase
 
     // ─── On screen ───────────────────────────────────────────────────────
 
-    public function test_the_list_page_opens_it_and_comes_back(): void
+    /** Import is the school's own now (Schools → a school → Other → Import): the list has no Import. */
+    public function test_the_list_page_has_no_import_of_its_own(): void
     {
         Livewire::test(Student::class)
-            ->assertSee('Add New Student')->assertSeeHtml('wire:click="openImport"')
-            ->call('openImport')->assertSee('Import Students')->assertDontSee('Add New Student')
-            ->call('closeImport')->assertSee('Add New Student');
+            ->assertSee('Add New Student')->assertDontSeeHtml('openImport')->assertDontSee('Import Students');
     }
 
     public function test_every_line_is_checked_and_nobody_is_added_by_reading(): void
@@ -666,5 +667,216 @@ class SuperAdminDataImportTest extends TestCase
 
         $this->assertSame(['s', '=1+1'], [$book->getActiveSheet()->getCell('A2')->getDataType(), $book->getActiveSheet()->getCell('A2')->getValue()]);
         $this->assertSame('09876543210', $book->getActiveSheet()->getCell('B2')->getValue());
+    }
+
+    // ─── A PDF or photos, read by the AI ─────────────────────────────────
+
+    /** Gemini answering each request in turn with these pages (or HTTP statuses). */
+    private function gemini(array ...$pages): void
+    {
+        config(['gemini.api_key' => 'test-key', 'gemini.base_url' => 'https://gemini.test/v1beta', 'gemini.enabled' => true,
+                'gemini.model' => 'lite', 'gemini.fallback_models' => '', 'gemini.import_models' => 'flash']);
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        $answers = Http::sequence();
+        foreach ($pages as $page) {
+            isset($page['status'])
+                ? $answers->push(['error' => ['message' => 'busy']], $page['status'])
+                : $answers->push(['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => json_encode($page)]]]]]]);
+        }
+        Http::fake(['gemini.test/*' => $answers]);
+    }
+
+    private function readAll(): DataImport
+    {
+        $import = DataImport::latest('id')->first();
+        for ($i = 0; $i < 10 && $import->fresh()->reading() && !$import->fresh()->option('read_error'); $i++) {
+            (new ReadImportDocument($import->id))->handle();
+        }
+
+        return $import->fresh();
+    }
+
+    private function pdf(int $pages = 2): string
+    {
+        return "%PDF-1.4\n" . implode("\n", array_map(fn ($n) => "{$n} 0 obj << /Type /Page /Parent 9 0 R >> endobj", range(1, $pages))) . "\n9 0 obj << /Type /Pages >> endobj\n%%EOF";
+    }
+
+    private const HEADINGS = ['S.No', 'Name of Student', "Father's Name", 'Class', 'Sec', 'DOB', 'Gender', 'Mobile'];
+
+    public function test_a_pdf_is_read_page_by_page_into_the_same_check(): void
+    {
+        $this->gemini(
+            ['is_list' => true, 'pages' => 2, 'headings' => self::HEADINGS, 'rows' => [
+                ['1', 'Aarav Sharma', 'Rakesh Sharma', 'VI', 'A', '15/08/2014', 'M', '9876543210'],
+                ['2', 'Diya Verma', 'Mohan Verma', '6', 'B', '20/08/2014', 'F', '98765[?]3211'],
+            ]],
+            ['is_list' => true, 'headings' => self::HEADINGS, 'rows' => [
+                self::HEADINGS,
+                ['3', 'Kabir Khan', 'Imran Khan', '7', 'A', '03/02/2013', 'M', '9876543212'],
+            ]],
+        );
+
+        $page = Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('file', UploadedFile::fake()->createWithContent('list.pdf', $this->pdf()))
+            ->call('read')->assertHasNoErrors()->assertSee('Reading the PDF…')->assertSee('Page 1 of 2');
+
+        $import = DataImport::first();
+        $this->assertSame('reading', $import->status);
+        Queue::assertPushed(ReadImportDocument::class, 1);
+        $kept = $import->option('files')[0];
+        $this->assertSame(['application/pdf', 2], [$kept['type'], $kept['pages']]);
+        $this->assertStringNotContainsString('/Type /Page', Storage::disk('s3')->get($kept['key']), 'kept encrypted');
+
+        $import = $this->readAll();
+
+        $this->assertSame('draft', $import->status);
+        $this->assertFalse(Storage::disk('s3')->exists($kept['key']), 'the file goes once read');
+        $this->assertSame(3, DataImportRow::count(), 'the repeated headings are not a row');
+        $this->assertSame(['ready', 'error', 'ready'], DataImportRow::orderBy('id')->pluck('status')->all());
+        $this->assertStringContainsString('could not be read clearly', DataImportRow::orderBy('id')->get()[1]->errors['mobile']);
+        $this->assertSame(['Page 1', 'Page 1', 'Page 2'], DataImportRow::orderBy('id')->pluck('sheet')->all());
+
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'models/flash:generateContent')
+            && $r['contents'][0]['parts'][0]['inline_data']['mime_type'] === 'application/pdf'
+            && str_contains($r['contents'][0]['parts'][1]['text'], 'Read only page 2')
+            && str_contains($r['contents'][0]['parts'][1]['text'], 'Name of Student'));
+        Http::assertSentCount(2);
+
+        $page->call('$refresh')->assertSeeText('Import 2 students')->assertSee('Page 1: 2 rows, Page 2: 1 row')
+            ->call('fix', DataImportRow::orderBy('id')->get()[1]->id, 'mobile', '9876543211')->assertSeeText('Import 3 students');
+    }
+
+    public function test_photos_are_read_in_turn_and_their_columns_put_together(): void
+    {
+        $this->gemini(
+            ['is_list' => true, 'headings' => ['Name', 'Father Name', 'Class', 'DOB', 'Gender', 'Mobile'], 'rows' => [
+                ['Aarav Sharma', 'Rakesh Sharma', '7', '15/08/2014', 'M', '9876543210'],
+            ]],
+            ['is_list' => true, 'headings' => ['Mobile', 'Name', 'Father Name', 'Class', 'DOB', 'Gender', 'Aadhaar'], 'rows' => [
+                ['9876543211', 'Diya Verma', 'Mohan Verma', '7', '20/08/2014', 'F', '123412341234'],
+            ]],
+        );
+
+        $page = Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('photo', UploadedFile::fake()->image('page1.jpg', 40, 40))
+            ->set('photo', UploadedFile::fake()->image('page2.png', 40, 40))
+            ->assertSee('2 photos')->assertSee('page2.png')
+            ->call('read')->assertHasNoErrors()->assertSee('Reading the photos…');
+
+        $import = $this->readAll();
+
+        $this->assertSame(['Name', 'Father Name', 'Class', 'DOB', 'Gender', 'Mobile', 'Aadhaar'], $import->columns);
+        $rows = DataImportRow::orderBy('id')->get();
+        $this->assertSame(['Diya Verma', '9876543211', '123412341234'], [$rows[1]->data['name'], $rows[1]->data['mobile'], $rows[1]->data['aadhar_no']]);
+        $this->assertSame(['ready', 'ready'], $rows->pluck('status')->all());
+        Http::assertSent(fn ($r) => $r['contents'][0]['parts'][0]['inline_data']['mime_type'] === 'image/png' && $r['contents'][0]['parts'][1]['text'] !== '');
+        $page->call('$refresh')->assertSeeText('Import 2 students');
+    }
+
+    public function test_only_photos_go_together_and_nothing_else_is_read_by_the_ai(): void
+    {
+        $this->gemini();
+        Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('photo', UploadedFile::fake()->image('page1.jpg', 40, 40))
+            ->set('photo', UploadedFile::fake()->createWithContent('list.pdf', $this->pdf()))
+            ->call('read')->assertHasErrors(['file' => 'Choose photos only, or one PDF.']);
+
+        Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('photo', UploadedFile::fake()->image('page1.jpg', 40, 40))
+            ->set('photo', UploadedFile::fake()->createWithContent('notes.txt', 'hello'))
+            ->call('read')->assertHasErrors('file');
+
+        $this->assertSame([0, 0], [DataImport::count(), count(Storage::disk('s3')->allFiles('imports'))]);
+        Http::assertNothingSent();
+    }
+
+    public function test_without_the_ai_a_pdf_is_turned_away_and_excel_still_works(): void
+    {
+        config(['gemini.api_key' => null]);
+        Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('file', UploadedFile::fake()->createWithContent('list.pdf', $this->pdf()))
+            ->call('read')->assertHasErrors('file')->assertSee('not set up');
+
+        $this->upload($this->students());
+        $this->assertSame(3, DataImportRow::count());
+    }
+
+    public function test_a_busy_ai_is_waited_for_and_then_left_to_try_again(): void
+    {
+        // Two models asked each time, both busy: six times over.
+        $this->gemini(...array_fill(0, 12, ['status' => 429]), ...[['is_list' => true, 'pages' => 1, 'headings' => self::HEADINGS, 'rows' => [
+            ['1', 'Aarav Sharma', 'Rakesh Sharma', 'VI', 'A', '15/08/2014', 'M', '9876543210'],
+        ]]]);
+        $page = Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('file', UploadedFile::fake()->createWithContent('list.pdf', $this->pdf(1)))->call('read');
+        $import = DataImport::first();
+
+        (new ReadImportDocument($import->id))->handle();
+        Queue::assertPushed(ReadImportDocument::class, fn ($job) => $job->delay !== null);
+        $this->assertNull($import->fresh()->option('read_error'));
+
+        $import = $this->readAll();
+        $this->assertStringContainsString('very busy', $import->option('read_error'));
+        $page->call('$refresh')->assertSee('Reading stopped')->assertSee('Try again');
+
+        $page->call('readAgain');
+        $this->assertNull($import->fresh()->option('read_error'));
+        $this->assertSame('draft', $this->readAll()->status);
+        $this->assertSame(1, DataImportRow::count());
+    }
+
+    public function test_a_photo_with_no_list_says_so_and_can_be_removed(): void
+    {
+        $this->gemini(['is_list' => false, 'headings' => [], 'rows' => []]);
+        $page = Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('file', UploadedFile::fake()->image('selfie.jpg', 40, 40))->call('read');
+
+        $import = $this->readAll();
+        $this->assertSame('No list of students was found in this file.', $import->option('read_error'));
+        $key = $import->option('files')[0]['key'];
+
+        $page->call('$refresh')->assertSee('No list of students was found')->call('discard', $import->id);
+        $this->assertSame([0, false], [DataImport::count(), Storage::disk('s3')->exists($key)]);
+    }
+
+    public function test_what_the_ai_answers_is_taken_carefully(): void
+    {
+        $answer = fn (string $text, string $finish = 'STOP') => ['candidates' => [['finishReason' => $finish, 'content' => ['parts' => [['text' => $text]]]]]];
+
+        $read = DocumentReader::answer($answer("```json\n" . json_encode(['is_list' => true, 'headings' => ['Name', ' Mobile '], 'rows' => [['  A  One ', '9876543210', 'extra'], ['', ''], ['NAME', 'mobile']]]) . "\n```"), 1);
+        $this->assertSame([['A One', '9876543210', 'extra']], $read['rows']);
+        $this->assertSame([['A', '1']], DocumentReader::answer($answer(json_encode(['is_list' => true, 'headings' => [], 'rows' => [['A', '1']]])))['rows'], 'no headings: rows kept');
+        $this->assertSame(['Name', 'Mobile'], $read['headings']);
+
+        foreach ([$answer('{"rows": [', 'MAX_TOKENS'), $answer('not json'), ['promptFeedback' => ['blockReason' => 'SAFETY']]] as $bad) {
+            try {
+                DocumentReader::answer($bad, 2);
+                $this->fail('read');
+            } catch (\App\Support\Import\ImportException $e) {
+                $this->assertStringStartsWith('Page 2', $e->getMessage());
+            }
+        }
+
+        // A later page's columns in another order, one new, one row longer than its headings.
+        $this->assertSame([['Name', 'Mobile', 'Aadhaar', 'Column 4'], [['A', '98', '12', 'x']]],
+            ReadImportDocument::align(['Name', 'Mobile'], ['Mobile', 'Name', 'Aadhaar'], [['98', 'A', '12', 'x']]));
+
+        $this->assertSame(['application/pdf', 'image/jpeg', 'image/png', null], [
+            DocumentReader::typeOf($this->pdf()), DocumentReader::typeOf("\xFF\xD8\xFF\xE0rest"), DocumentReader::typeOf("\x89PNG\r\n\x1a\nrest"), DocumentReader::typeOf('Name,Class'),
+        ]);
+        $this->assertSame([3, null], [DocumentReader::pdfPages($this->pdf(3)), DocumentReader::pdfPages('%PDF-1.7 /ObjStm packed')]);
+    }
+
+    public function test_an_unread_file_s_copy_goes_with_the_old_files(): void
+    {
+        $this->gemini(['status' => 400]);
+        Livewire::test(Screen::class, ['kind' => 'students'])->set('orgId', '4')
+            ->set('file', UploadedFile::fake()->createWithContent('list.pdf', $this->pdf(1)))->call('read');
+        $import = $this->readAll();
+        $this->assertStringContainsString('could not be read by Super LMS AI', $import->option('read_error'));
+
+        $this->travel(8)->days();
+        $this->artisan('imports:purge-old')->assertSuccessful();
+        $this->assertSame([0, []], [DataImport::count(), Storage::disk('s3')->allFiles('imports')]);
     }
 }

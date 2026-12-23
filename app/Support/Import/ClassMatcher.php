@@ -180,8 +180,8 @@ class ClassMatcher
         return self::SAME[$key] ?? $key;
     }
 
-    /** "Section A", "sec-a", "(A)" and, in Class 6, "6-A" → "a". */
-    private static function sectionKey(string $name, string $class): string
+    /** "Section A", "sec-a", "(A)" and, in Class 6, "6-A" → "a". Also Import → Classes' (ClassCreator). */
+    public static function sectionKey(string $name, string $class): string
     {
         $key = ImportFields::plain(str_replace(['(', ')'], ' ', $name));
         $key = trim((string) preg_replace('/(^|\s)(section|sec|div|division|सेक्शन|वर्ग)(?=\s|$)/u', ' ', $key));

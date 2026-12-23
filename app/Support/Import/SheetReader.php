@@ -129,6 +129,34 @@ class SheetReader
         return ['columns' => $columns, 'rows' => $rows, 'sheets' => $read, 'left_out' => $leftOut];
     }
 
+    /**
+     * Every sheet of a file as its rows of cells (text), blank rows left out:
+     * for lists that are not of people (the school's classes, Import → Classes).
+     * Opened and read with the same care as read().
+     *
+     * @return list<array{title: string, grid: array<int, list<string>>}>
+     *
+     * @throws ImportException
+     */
+    public static function sheets(string $path): array
+    {
+        $book = self::open($path);
+
+        try {
+            $sheets = [];
+            foreach ($book->getWorksheetIterator() as $sheet) {
+                $grid = self::grid($sheet);
+                if ($grid !== []) {
+                    $sheets[] = ['title' => (string) $sheet->getTitle(), 'grid' => $grid];
+                }
+            }
+        } finally {
+            $book->disconnectWorksheets();
+        }
+
+        return $sheets;
+    }
+
     // ─────────────────────────────────────────────────────────────────────
 
     /** Opened by what the file is, not by what it is called. */

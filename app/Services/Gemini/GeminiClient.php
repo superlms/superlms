@@ -29,6 +29,29 @@ class GeminiClient
     /** The model that answered the last generateContent call. */
     private ?string $lastModel = null;
 
+    /** Models asked first, ahead of the configured ones (see preferring()). */
+    private array $preferred = [];
+
+    /** How long each model may take, for a caller whose answers are long. */
+    private ?int $attemptTimeout = null;
+
+    /**
+     * A client that asks these models first and gives each up to
+     * $attemptTimeout seconds: for reading a whole page of a document
+     * (App\Support\Import\DocumentReader), which takes longer than a
+     * question. Every other caller is as before.
+     *
+     * @param  array<int,string>  $models
+     */
+    public function preferring(array $models, ?int $attemptTimeout = null): static
+    {
+        $client = clone $this;
+        $client->preferred      = array_values(array_filter(array_map(fn ($m) => trim((string) $m), $models)));
+        $client->attemptTimeout = $attemptTimeout;
+
+        return $client;
+    }
+
     public function configured(): bool
     {
         return filled($this->key());
@@ -58,7 +81,7 @@ class GeminiClient
             $fallbacks = explode(',', $fallbacks);
         }
 
-        $all = array_map(fn ($m) => trim((string) $m), array_merge([$this->model()], (array) $fallbacks));
+        $all = array_map(fn ($m) => trim((string) $m), array_merge($this->preferred, [$this->model()], (array) $fallbacks));
 
         return array_values(array_unique(array_filter($all, fn ($m) => $m !== '')));
     }
@@ -139,9 +162,9 @@ class GeminiClient
         $last   = count($models) - 1;
 
         foreach ($models as $i => $model) {
-            $timeout = $i < $last
+            $timeout = $this->attemptTimeout ?? ($i < $last
                 ? min((int) config('gemini.attempt_timeout', 20), (int) config('gemini.timeout', 45))
-                : (int) config('gemini.timeout', 45);
+                : (int) config('gemini.timeout', 45));
 
             if ($deadline !== null) {
                 $left = (int) floor($deadline - microtime(true));

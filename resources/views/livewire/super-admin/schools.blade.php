@@ -4,15 +4,16 @@
         $detailTabs = [
             'overview'   => 'Overview',
             'modules'    => 'Modules',
-            'custom_fee' => 'Custom Fee',
-            'biometric'  => 'Biometric',
-            'bank'       => 'Bank Details',
-            // The school's own PhonePe merchant, and Fee Autopay on it.
-            'payment'    => 'Online Payment',
+            // Import, Custom Fee, Second Name & Logo, Biometric, Bank Details,
+            // Online Payment, Send Credentials and Delete Fee (App\Support\SchoolTools):
+            // a ticked one has an arrow to its page.
+            'other'      => 'Other',
             'fees'       => 'Fees Analytics',
             'students'   => 'Students',
             'teachers'   => 'Teachers',
         ];
+        // The pages the Other tab's arrows open, each with a way back to it.
+        $otherPages = array_intersect_key(\App\Support\SchoolTools::ITEMS, array_flip(\App\Support\SchoolTools::PAGES));
         // What a tab's skeleton looks like: rows for the lists, else fields.
         $tabTargets = fn (array $tabs) => implode(',', array_map(fn ($t) => "setDetailTab('$t')", $tabs));
         $tableTabs  = ['fees', 'students', 'teachers'];
@@ -297,6 +298,10 @@
 
     {{-- ══════════ DETAIL VIEW ══════════ --}}
     @if ($activeView === 'detail' && $detailSchool)
+        @php
+            // A page of Other whose tool was unticked meanwhile shows Other.
+            $shownTab = $this->shownDetailTab();
+        @endphp
 
         {{-- ── DETAIL HEADER ── --}}
         <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 sticky top-0 z-50">
@@ -360,9 +365,10 @@
                 {{-- Tab Bar --}}
                 <div class="flex border-b border-gray-200 overflow-x-auto">
                     @foreach ($detailTabs as $tab => $label)
+                        @php $isOn = $shownTab === $tab || ($tab === 'other' && isset($otherPages[$shownTab])); @endphp
                         <button wire:click="setDetailTab('{{ $tab }}')"
                             class="px-5 py-3 text-sm font-medium whitespace-nowrap transition-colors border-b-2
-                                {{ $detailTab === $tab
+                                {{ $isOn
                                     ? 'border-blue-600 text-blue-600'
                                     : 'border-transparent text-gray-500 hover:text-gray-700' }}">
                             {{ $label }}
@@ -374,13 +380,26 @@
                 <div class="hidden" wire:loading.delay.longer.class.remove="hidden" wire:target="{{ $tabTargets($tableTabs) }},selectStudent,selectTeacher">
                     @include('livewire.super-admin.partials.screen-skeleton-tab', ['kind' => 'table'])
                 </div>
-                <div class="hidden" wire:loading.delay.longer.class.remove="hidden" wire:target="{{ $tabTargets(array_diff(array_keys($detailTabs), $tableTabs)) }}">
+                <div class="hidden" wire:loading.delay.longer.class.remove="hidden" wire:target="{{ $tabTargets([...array_diff(array_keys($detailTabs), $tableTabs), ...array_keys($otherPages)]) }}">
                     @include('livewire.super-admin.partials.screen-skeleton-tab', ['kind' => 'fields'])
                 </div>
                 <div wire:loading.delay.longer.class="hidden" wire:target="setDetailTab,selectStudent,selectTeacher">
 
+                {{-- A page of Other: the way back to it, and the page's name. --}}
+                @if (isset($otherPages[$shownTab]))
+                    <div class="px-5 pt-4 flex items-center gap-1.5 text-sm" data-other-page="{{ $shownTab }}">
+                        <button type="button" wire:click="setDetailTab('other')" title="Back to Other"
+                            class="inline-flex items-center gap-1 text-gray-500 hover:text-gray-800">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                            Other
+                        </button>
+                        <span class="text-gray-300">/</span>
+                        <span class="font-medium text-gray-800">{{ $otherPages[$shownTab] }}</span>
+                    </div>
+                @endif
+
                 {{-- ════════ OVERVIEW TAB ════════ --}}
-                @if ($detailTab === 'overview')
+                @if ($shownTab === 'overview')
                     <div class="p-5">
                         {{-- Two-section field list --}}
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-2">
@@ -447,7 +466,7 @@
                      The Mark Attendance panel's look: one quiet toolbar (what is on,
                      Enable all / Disable all), then a flat list of small rows with
                      hairlines. Credit has left the school panel and is not offered. --}}
-                @if ($detailTab === 'modules')
+                @if ($shownTab === 'modules')
                     @php
                         $shownModules = $this->shownModules();
                         $modulesOn    = collect($shownModules)->keys()->filter(fn ($k) => !empty($moduleStates[$k]))->count();
@@ -522,6 +541,86 @@
                     </div>
                 @endif
 
+                {{-- ════════ OTHER TAB ════════
+                     The Modules tab's look: a tick turns a tool on — Custom Fee and
+                     Biometric after the code emailed to the super admin — or shows
+                     its page; a ticked one has an arrow to its page (Send Credentials:
+                     Messaging; Delete Fee: the school's own Fee → Payments). An
+                     unticked one is its name alone. Saved at once, no Save button. --}}
+                @if ($shownTab === 'other')
+                    @php
+                        $tools   = $this->otherTools();
+                        $toolsOn = collect($tools)->where('on', true)->count();
+                    @endphp
+                    <div class="p-5 space-y-3" data-other-tab>
+                        <p class="text-xs text-gray-500">
+                            Tick a tool to turn it on for this school, then open it with its arrow. Custom Fee and Biometric
+                            ask for a code emailed to you first. Unticking Bank Details, Online Payment or Second Name &amp; Logo
+                            only hides its page here; what is saved on it stays.
+                        </p>
+
+                        <div class="border border-gray-200 rounded-md">
+                            {{-- Toolbar --}}
+                            <div class="px-4 py-2.5 border-b border-gray-100 flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-medium text-gray-600">Other tools</span>
+                                <span class="ml-auto text-xs text-gray-400 tabular-nums">{{ $toolsOn }} of {{ count($tools) }} on</span>
+                            </div>
+
+                            {{-- Rows --}}
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                                @foreach ($tools as $key => $tool)
+                                    @php
+                                        // Asked first where a tick changes what the school can do.
+                                        $ask = match ($key) {
+                                            'fee_delete'  => $tool['on']
+                                                ? 'Turn off Delete Fee for ' . $detailSchool->name . '? Its admin can no longer delete fee payments.'
+                                                : 'Turn on Delete Fee for ' . $detailSchool->name . '? Its admin can delete fee payments taken at the school (never one paid online in the app).',
+                                            'credentials' => $tool['on']
+                                                ? 'Turn off Send Credentials for ' . $detailSchool->name . '? The button leaves the student and teacher views.'
+                                                : 'Turn on Send Credentials for ' . $detailSchool->name . '? Each message it sends is charged to the school\'s WhatsApp messages.',
+                                            default       => null,
+                                        };
+                                    @endphp
+                                    <div wire:key="other-{{ $key }}-{{ $detailSchool->id }}-{{ $tool['on'] ? 1 : 0 }}" data-other-tool="{{ $key }}"
+                                        class="flex items-center gap-2.5 px-4 py-2 border-b border-gray-100 hover:bg-gray-50">
+                                        <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                                            <input type="checkbox" @checked($tool['on'])
+                                                wire:click.prevent="toggleOther('{{ $key }}')" wire:loading.attr="disabled" wire:target="toggleOther"
+                                                @if ($ask) wire:confirm="{{ $ask }}" @endif
+                                                class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                                            <span class="text-sm text-gray-700 truncate">{{ $tool['label'] }}</span>
+                                        </label>
+                                        @if ($tool['on'] && $tool['goes'])
+                                            @php $arrow = 'p-1 -mr-1 rounded-full text-gray-400 hover:text-teal-700 hover:bg-teal-50 flex-shrink-0'; @endphp
+                                            @if ($tool['goes'] === 'page')
+                                                <button type="button" wire:click="setDetailTab('{{ $key }}')" title="Open {{ $tool['label'] }}" aria-label="Open {{ $tool['label'] }}" class="{{ $arrow }}" data-other-open>
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+                                                </button>
+                                            @elseif ($tool['goes'] === 'messaging')
+                                                <a href="{{ route('super-admin.messaging', ['tab' => 'whatsapp', 'school' => $detailSchool->id]) }}" title="Open {{ $tool['label'] }} in Messaging" aria-label="Open {{ $tool['label'] }} in Messaging" class="{{ $arrow }}" data-other-open>
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+                                                </a>
+                                            @elseif ($tool['goes'] === 'school')
+                                                <button type="button" x-on:click="lmsLoginAsSchool({{ (int) $detailSchool->id }}, 'fee-payments')" title="Open the school's Fee → Payments" aria-label="Open the school's Fee → Payments" class="{{ $arrow }}" data-other-open>
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg>
+                                                </button>
+                                            @endif
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                {{-- ════════ IMPORT (a page of Other) ════════
+                     Classes, students and teachers into this school — from a file,
+                     or from what is written to Super LMS AI — each checked and
+                     corrected on screen before anything is added. --}}
+                @if ($shownTab === 'import')
+                    <livewire:super-admin.school-import :org-id="(int) $detailSchool->id" wire:key="school-import-{{ $detailSchool->id }}" />
+                @endif
+
                 {{-- WhatsApp and SMS moved to Super Admin → Messaging (its WhatsApp and SMS tabs, the school picked there). --}}
 
                 {{-- ════════ CUSTOM FEE TAB ════════
@@ -529,7 +628,7 @@
                      (each student's own particulars) in place of its nine sections,
                      and the accounts desk one Fees page for the same. Off: the
                      ordinary fee screens, as they were. Nothing is deleted either way. --}}
-                @if ($detailTab === 'custom_fee')
+                @if ($shownTab === 'custom_fee')
                     <div class="p-5 space-y-4">
                         @if ($cf = $this->customFeeSummary())
                             <div class="border border-gray-200 rounded-md">
@@ -571,12 +670,17 @@
                         @else
                             <p class="text-center py-12 text-sm text-gray-400">Custom Fee is not set up yet.</p>
                         @endif
+                    </div>
+                @endif
 
-                        {{-- Second name & logo: a school under two names (say a Public School for
-                             Nursery–5 and an Inter College for 6–12). The school sets each class to
-                             one of the two (Admin → Class → Wing); that class's ID cards, admit cards,
-                             report cards, receipts and certificates carry its name and logo
-                             (App\Support\SchoolBrand). The address and the rest stay as they are. --}}
+                {{-- ════════ SECOND NAME & LOGO (a page of Other; it was under Custom Fee) ════════
+                     A school under two names (say a Public School for
+                     Nursery–5 and an Inter College for 6–12). The school sets each class to
+                     one of the two (Admin → Class → Wing); that class's ID cards, admit cards,
+                     report cards, receipts and certificates carry its name and logo
+                     (App\Support\SchoolBrand). The address and the rest stay as they are. --}}
+                @if ($shownTab === 'second_name')
+                    <div class="p-5 space-y-4">
                         @php
                             $snPreview = null;
                             if ($secondLogo) {
@@ -645,7 +749,7 @@
                      its times on the school's Setting page. The machines are
                      added here by serial number; each is then sent every student
                      and teacher (with their card) and keeps calling us. --}}
-                @if ($detailTab === 'biometric')
+                @if ($shownTab === 'biometric')
                     <div class="p-5 space-y-4">
                         @if ($bio = $this->biometricSummary())
                             <div class="border border-gray-200 rounded-md">
@@ -758,7 +862,7 @@
                 @endif
 
                 {{-- ════════ BANK DETAILS TAB ════════ --}}
-                @if ($detailTab === 'bank')
+                @if ($shownTab === 'bank')
                     <div class="p-5">
                         <div class="flex items-center justify-between mb-4">
                             <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">
@@ -803,7 +907,7 @@
                 @endif
 
                 {{-- ════════ ONLINE PAYMENT TAB ════════ --}}
-                @if ($detailTab === 'payment')
+                @if ($shownTab === 'payment')
                     @php $pg = $this->pgSetting; @endphp
                     <div class="p-5">
                         <div class="flex items-center justify-between mb-4">
@@ -870,7 +974,7 @@
                      school's collection at a glance, the year month by month
                      beside the academic / transport split, and the money that
                      came in today and yesterday. Same figures as before. --}}
-                @if ($detailTab === 'fees')
+                @if ($shownTab === 'fees')
                     @php
                         $faInr = fn ($v) => '₹' . number_format((float) $v, 0);
                         $faToCollect = (float) ($feeStats['total_to_collect'] ?? 0);
@@ -1043,7 +1147,7 @@
                 @endif
 
                 {{-- ════════ STUDENTS TAB ════════ --}}
-                @if ($detailTab === 'students')
+                @if ($shownTab === 'students')
                     {{-- Analytics Strip --}}
                     <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 min-h-[44px]">
                         @if ($selectedStudentId && isset($studentStats['selected']) && $studentStats['selected'])
@@ -1187,7 +1291,7 @@
                 @endif
 
                 {{-- ════════ TEACHERS TAB ════════ --}}
-                @if ($detailTab === 'teachers')
+                @if ($shownTab === 'teachers')
                     {{-- Analytics Strip --}}
                     <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 min-h-[44px]">
                         @if ($selectedTeacherId && isset($teacherStats['selected']) && $teacherStats['selected'])
@@ -1896,14 +2000,17 @@
     <form id="lms-school-login" method="POST" target="superlms-school" class="hidden" wire:ignore
           data-action="{{ route('super-admin.school-login', ['organization' => '999999999']) }}">
         @csrf
+        {{-- Where in the school to land: '' its home; 'fee-payments' its Fee → Payments (Other → Delete Fee). --}}
+        <input type="hidden" name="to" value="">
     </form>
 
     @script
     <script>
-        window.lmsLoginAsSchool = function (orgId) {
+        window.lmsLoginAsSchool = function (orgId, to) {
             const form = document.getElementById('lms-school-login');
             if (!form) return;
             form.action = form.dataset.action.replace('999999999', String(parseInt(orgId, 10)));
+            if (form.elements.to) form.elements.to.value = to === 'fee-payments' ? 'fee-payments' : '';
             form.submit();
         };
     </script>

@@ -49,6 +49,11 @@ return [
     // while these still answered in seconds. Comma-separated; empty = none.
     'fallback_models' => env('GEMINI_FALLBACK_MODELS', 'gemini-3.1-flash-lite,gemini-3.6-flash,gemini-flash-latest'),
 
+    // Reading a PDF or photo of a school's list (Super Admin → Students /
+    // Teachers → Import): these are asked first, then the ones above. Full
+    // Flash reads handwriting better than Flash-Lite.
+    'import_models' => env('GEMINI_IMPORT_MODELS', 'gemini-flash-latest'),
+
     'enabled'  => env('GEMINI_ENABLED', true),
 
     'timeout'  => (int) env('GEMINI_TIMEOUT', 45),

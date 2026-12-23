@@ -50,6 +50,9 @@ class ImportChecker
     /** @var array<string, string> lower-case state => as the forms list it */
     private array $states = [];
 
+    /** Read from a PDF or photo: "[?]" marks what the AI could not read. */
+    private bool $unclear = false;
+
     public function __construct(private readonly DataImport $import)
     {
         $this->kind     = $import->kind;
@@ -58,6 +61,7 @@ class ImportChecker
         $this->fields   = ImportFields::for($this->kind);
         $this->classMap = (array) $import->option('class_map', []);
         $this->monthFirst = (array) $import->option('month_first', []);
+        $this->unclear    = $import->option('source') === 'ai';
 
         if ($this->kind === ImportFields::STUDENTS) {
             $this->classes = new ClassMatcher($this->orgId);
@@ -188,7 +192,11 @@ class ImportChecker
                 continue;
             }
 
-            [$value, $error, $note] = $this->clean($field, $row->given($field), array_key_exists($field, $row->edits ?? []));
+            $given = $row->given($field);
+            $typed = array_key_exists($field, $row->edits ?? []);
+            [$value, $error, $note] = $this->unclear && !$typed && str_contains($given, DocumentReader::UNCLEAR)
+                ? [$given, '“' . $given . '” could not be read clearly.', null]
+                : $this->clean($field, $given, $typed);
 
             if ($error === null && $value === '' && $def['required']) {
                 $error = $def['label'] . ' is missing.';
