@@ -313,7 +313,8 @@ class LmsToolbox
 
         $result = (new LmsChanges($this->scope, $this))->propose($args);
 
-        if (isset($result['plan'])) {
+        // (The same change asked for twice is still one card.)
+        if (isset($result['plan']) && ! in_array($result['plan'], $this->proposals)) {
             $this->proposals[] = $result['plan'];
         }
 
@@ -321,6 +322,29 @@ class LmsToolbox
     }
 
     // ── for LmsChanges: the same gate the reads go through ──────────────
+
+    /** The question being answered, in the user's own words. */
+    private string $userWords = '';
+
+    public function userSaid(?string $question = null): string
+    {
+        return $question === null ? $this->userWords : ($this->userWords = $question);
+    }
+
+    /** @var array<int,int>  schools a name in this question fitted, more than one */
+    private array $unsureSchools = [];
+
+    /** @param array<int,int> $ids */
+    public function unsureOfSchools(array $ids): void
+    {
+        $this->unsureSchools = array_values(array_unique(array_merge($this->unsureSchools, $ids)));
+    }
+
+    /** @return array<int,int> */
+    public function unsureSchools(): array
+    {
+        return $this->unsureSchools;
+    }
 
     /** The school a change may touch: the pinned one, or the one named. */
     public function organizationFor(array $args): ?int

@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\RateLimiter;
  */
 class GeminiAssistant
 {
+    /** Of the instruction and tools last sent to the context cache. */
+    private string $contextHash = '';
+
     public function __construct(private readonly GeminiClient $client) {}
 
     public function available(): bool
@@ -105,6 +108,7 @@ class GeminiAssistant
 
         $knowledge = new LmsKnowledge($scope);
         $toolbox   = new LmsToolbox($scope);
+        $toolbox->userSaid($question);
 
         // The open page goes along with this question only: the history keeps
         // the bare question, and the cached context stays the same for all.
@@ -122,6 +126,7 @@ class GeminiAssistant
 
         $used          = [];
         $dropThinking  = false;
+        $reminded      = false;
         $leftCache     = false;
 
         // One question gets so long, every model and tool round included —
@@ -184,6 +189,22 @@ class GeminiAssistant
 
             $parts = data_get($response, 'candidates.0.content.parts', []);
             $calls = $this->functionCalls($parts);
+
+            // It speaks of a card, but made none: the user would wait for a
+            // button that is not there. Once, it is told so.
+            if ($calls === [] && ! $reminded && $scope->writes() && $toolbox->proposals() === []
+                && $round < (int) config('gemini.max_tool_rounds', 8) && $deadline - microtime(true) > 10
+                && str_contains($this->plainText($parts), 'Yes, do it')) {
+                $reminded   = true;
+                $contents[] = ['role' => 'model', 'parts' => $this->echoableParts($parts)];
+                $contents[] = ['role' => 'user', 'parts' => [['text' =>
+                    'No review card was made in this answer: propose_change was not called, or it refused. '
+                    . 'If the user asked for a change, call it now, or tell them in one line what is missing. '
+                    . 'If you only meant a card from before, or were explaining the button, give your answer again.',
+                ]]];
+
+                continue;
+            }
 
             if ($calls === []) {
                 return [
@@ -431,6 +452,20 @@ class GeminiAssistant
             '  one or two lines what will change and ask them to check the card and',
             '  press "Yes, do it". NEVER say a change is done, made or saved: you will',
             '  see "Done —" in the conversation once it has been.',
+            '- Do EXACTLY what was asked: that action, those schools, those people, those',
+            '  words and values. Add nothing, leave nothing out, change nothing else. Text',
+            '  the user gave is used word for word; when they only gave a subject, write it',
+            '  yourself in their language and say that you wrote it.',
+            '- "Sab schools", "all schools": ONE create call with schools ["all"] and the',
+            '  record given once. Several named schools: list them in schools. Never repeat',
+            '  the same record to reach more schools.',
+            '- Part of a name that fits several schools or people never means all of them:',
+            '  list them and ask which one. Pass a school to propose_change as the user',
+            '  said it.',
+            '- If something needed is missing or could mean two things — which school, which',
+            '  person, which date, what text — ask one short question instead of guessing.',
+            '- Only speak of a review card when propose_change accepted the change in this',
+            '  answer. The card shows every value, so do not repeat them all in your text.',
             '- You may change: ' . implode(', ', $areas) . '.',
         ];
 
@@ -489,6 +524,9 @@ class GeminiAssistant
         }
 
         $ttl = (int) config('gemini.cache.ttl_seconds', 3600);
+        // The instruction and the tools live in the cache: when a release changes
+        // them, the old cache must not go on answering for its hour.
+        $this->contextHash = substr(md5($system . json_encode($tools)), 0, 10);
         $key = $this->cacheKey($scope, $knowledge->fingerprint());
 
         $existing = Cache::get($key);
@@ -527,7 +565,7 @@ class GeminiAssistant
 
     private function cacheKey(LmsScope $scope, string $fingerprint): string
     {
-        return 'gemini:ctx:' . $scope->key() . ':' . $fingerprint;
+        return 'gemini:ctx:' . $scope->key() . ':' . $fingerprint . ':' . $this->contextHash;
     }
 
     private function unsupportedKey(): string
@@ -704,10 +742,7 @@ class GeminiAssistant
      */
     private function text(array $parts, array $response): string
     {
-        $text = trim(implode('', array_map(
-            fn ($part) => is_string($part['text'] ?? null) ? $part['text'] : '',
-            $parts
-        )));
+        $text = $this->plainText($parts);
 
         if ($text !== '') {
             return $text;
@@ -723,6 +758,15 @@ class GeminiAssistant
             'SAFETY', 'PROHIBITED_CONTENT' => 'I cannot answer that one. Ask me about this school\'s LMS data instead.',
             default => 'I could not put an answer together for that. Please try rephrasing it.',
         };
+    }
+
+    /** @param  array<int,array<string,mixed>>  $parts */
+    private function plainText(array $parts): string
+    {
+        return trim(implode('', array_map(
+            fn ($part) => is_string($part['text'] ?? null) ? $part['text'] : '',
+            $parts
+        )));
     }
 
     /**

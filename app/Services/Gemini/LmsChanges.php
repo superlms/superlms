@@ -2,6 +2,7 @@
 
 namespace App\Services\Gemini;
 
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -52,8 +53,35 @@ class LmsChanges
 
     private const MAX_CREATE = 50;
 
-    /** Rows a review card lists; the rest are counted. */
-    private const PREVIEW_ROWS = 15;
+    /** New records in one change, all its schools together. */
+    private const MAX_COPIES = 200;
+
+    /** Rows a review card lists: every one a change may touch (2026-12-24). */
+    private const PREVIEW_ROWS = 200;
+
+    /** A value on the card is shown whole; this only stops a runaway one. */
+    private const PREVIEW_CHARS = 5000;
+
+    /** "Every school", as people and the model say it. */
+    private const EVERY_SCHOOL = ['all', 'all schools', 'every school', 'sab', 'sabhi', 'sab schools', 'sabhi schools', 'sabhi school'];
+
+    private const ASK_WHICH_SCHOOL = 'The school the user named fits several. Do not choose, and do not take all of them: list them and ask the user which one, and propose it after they answer. Nothing was proposed.';
+
+    /** Fields that hold one of a few codes no column type tells: code => what it means. */
+    private const CODES = [
+        'announcements.type' => ['all' => 'Everyone (students and teachers)', 'user' => 'Students', 'teacher' => 'Teachers'],
+    ];
+
+    /** The longest text a record's own screen takes. */
+    private const LONGEST = [
+        'announcements.announcement_name' => 1000, 'announcements.announcement_content' => 3000,
+    ];
+
+    /** What a new record cannot do without, though its columns would allow it. */
+    private const NEEDED = [
+        'announcements' => ['announcement_name', 'announcement_content'],
+        'calendar_events' => ['title', 'date'],
+    ];
 
     /** Changed only from their own screens. */
     public const READ_ONLY = [
@@ -128,12 +156,15 @@ class LmsChanges
                 'type'       => 'OBJECT',
                 'properties' => ['fields' => ['type' => 'ARRAY', 'items' => $pair, 'description' => 'This record\'s fields.']],
                 'required'   => ['fields'],
-            ], 'description' => 'For create of SEVERAL records at once: one entry per record.'],
+            ], 'description' => 'For create of SEVERAL DIFFERENT records at once: one entry per record. Not for the same record in several schools — that is `schools`.'],
             'summary'  => ['type' => 'STRING', 'description' => 'One short line in the user\'s own language saying what this change does — it heads the review card.'],
         ];
 
         if ($scope->readsWholePlatform()) {
-            $properties = ['school' => ['type' => 'STRING', 'description' => 'The school, by name or serial number. Needed to add records; for update / delete it limits the rows to that school.']] + $properties;
+            $properties = [
+                'school'  => ['type' => 'STRING', 'description' => 'For update / delete: only rows of this one school, by its full name or serial number. Leave out for rows of every school.'],
+                'schools' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING'], 'description' => 'For create: the schools to add the record(s) in — full names or serial numbers, or ["all"] for every active school. Give the record ONCE: each school named here gets its own copy. Never repeat a record in `rows` to reach more schools.'],
+            ] + $properties;
         }
 
         return [
@@ -141,6 +172,7 @@ class LmsChanges
             'description' => 'Ask to CHANGE data: update fields of existing records, add new records, or delete records. '
                 . 'It changes NOTHING by itself — it puts a review card in front of the user, and the change is made only if they press "Yes, do it" on it. '
                 . 'Look the rows up with the read tools first, and name exactly the rows meant (ids are best). One call per change. '
+                . 'An announcement\'s `type` is who it is for: all (students and teachers), user (students) or teacher; a class (standard_id) only with user. '
                 . 'A student\'s or teacher\'s name and active status are on the record AND its login (user.name, user.is_active): change both. '
                 . 'Areas this login may change: ' . ($areas ?: 'none') . '.',
             'parameters'  => [
@@ -178,19 +210,177 @@ class LmsChanges
             return $this->no('That module is not set up on this installation, so there is nothing to change.');
         }
 
-        $orgId = $this->toolbox->organizationFor($a);
-
-        if (! $this->scope->forcedOrganizationId() && trim((string) ($a['school'] ?? '')) !== '' && ! $orgId) {
-            return $this->no('No school by that name or serial number. Nothing was proposed — check the school\'s name with search_schools.');
-        }
-
         try {
             return $action === 'create'
-                ? $this->proposeCreate($a, $key, $entity, $columns, $orgId)
-                : $this->proposeOnRows($action, $a, $key, $entity, $columns, $orgId);
+                ? $this->proposeCreate($a, $key, $entity, $columns, $this->schoolsToAddIn($a))
+                : $this->proposeOnRows($action, $a, $key, $entity, $columns, $this->schoolOfRows($a));
         } catch (ChangeRefused $e) {
             return $this->no($e->getMessage());
         }
+    }
+
+    /** Every school the model named: `schools` and `school` together. */
+    private function schoolNames(array $a): array
+    {
+        return array_values(array_unique(array_filter(array_map(
+            fn ($name) => is_scalar($name) ? trim((string) $name) : '',
+            array_merge((array) ($a['schools'] ?? []), [$a['school'] ?? '']),
+        ))));
+    }
+
+    /**
+     * The schools new records go to. A pinned login: its own, whatever was
+     * named. Every school = the active ones.
+     *
+     * @return array<int,int>
+     */
+    private function schoolsToAddIn(array $a): array
+    {
+        if ($forced = $this->scope->forcedOrganizationId()) {
+            return [$forced];
+        }
+
+        $names = $this->schoolNames($a);
+
+        if ($names === []) {
+            throw new ChangeRefused('Which school is this for? If the user did not say, ask them; for every school give schools ["all"]. Nothing was proposed.');
+        }
+
+        foreach ($names as $name) {
+            if (in_array(mb_strtolower($name), self::EVERY_SCHOOL, true)) {
+                if ($this->toolbox->unsureSchools() !== []) {
+                    throw new ChangeRefused(self::ASK_WHICH_SCHOOL);
+                }
+
+                $ids = Organization::query()->where('status', 1)->orderBy('name')->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+                return $ids ?: throw new ChangeRefused('There is no active school. Nothing was proposed.');
+            }
+        }
+
+        $ids = array_values(array_unique(array_map(fn (string $name) => $this->schoolNamed($name), $names)));
+        $this->sureOfSchools($ids);
+
+        return $ids;
+    }
+
+    /** The one school an update / delete is held to, or null for every school. */
+    private function schoolOfRows(array $a): ?int
+    {
+        if ($forced = $this->scope->forcedOrganizationId()) {
+            return $forced;
+        }
+
+        $names = $this->schoolNames($a);
+
+        if ($names === [] || array_filter($names, fn ($n) => in_array(mb_strtolower($n), self::EVERY_SCHOOL, true))) {
+            return null;
+        }
+
+        if (count($names) > 1) {
+            throw new ChangeRefused('For an update or delete give one school a call. Nothing was proposed.');
+        }
+
+        $id = $this->schoolNamed($names[0]);
+        $this->sureOfSchools([$id]);
+
+        return $id;
+    }
+
+    /** In many schools' names, so they tell no school from another. */
+    private const COMMON_WORDS = ['the', 'of', 'and', 'school', 'schools', 'college', 'colleges'];
+
+    /** "All of them", said about schools. */
+    private const MANY = '/\b(all|every|each|both|sab|sabhi|sabke|saare|sare|har|dono|teeno|teenon|charo|charon|colleges|schools)\b|सभी|सब|दोनों|तीनों|हर/iu';
+
+    /**
+     * The schools the model chose, held against the user's own words. "Inter
+     * College mein" fits three schools: naming one of them in full is the
+     * model's guess, and taking all three is not what was said. Words that
+     * name no school ("usme bhi", "pehle wale mein") lean on the chat, and pass.
+     *
+     * @param  array<int,int>  $chosen
+     */
+    private function sureOfSchools(array $chosen): void
+    {
+        $said = $this->wordsOf($this->toolbox->userSaid());
+
+        if ($said === []) {
+            return;
+        }
+
+        $fits = [];
+        foreach (Organization::query()->get(['id', 'name', 'serial_number']) as $school) {
+            $words = array_diff($this->wordsOf($school->name . ' ' . $school->serial_number), self::COMMON_WORDS);
+            $fits[(int) $school->id] = array_values(array_filter($words, fn (string $word) => $this->wasSaid($word, $said)));
+        }
+
+        foreach ($chosen as $id) {
+            $mine = $fits[$id] ?? [];
+
+            if ($mine === []) {
+                continue;
+            }
+
+            $alike = array_keys(array_filter($fits, fn (array $theirs) => array_diff($mine, $theirs) === []));
+
+            if (count($alike) > 1 && ! (array_diff($alike, $chosen) === [] && preg_match(self::MANY, $this->toolbox->userSaid()))) {
+                $this->toolbox->unsureOfSchools($alike);
+
+                throw new ChangeRefused(self::ASK_WHICH_SCHOOL . ' They are: ' . Organization::query()->whereKey($alike)->orderBy('name')->pluck('name')->implode(', ') . '.');
+            }
+        }
+    }
+
+    /** @return array<int,string> */
+    private function wordsOf(string $text): array
+    {
+        return array_values(array_unique(preg_split('/[^\p{L}\p{M}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+    }
+
+    /** Said, give or take one letter in a longer word. */
+    private function wasSaid(string $word, array $said): bool
+    {
+        if (in_array($word, $said, true)) {
+            return true;
+        }
+
+        return strlen($word) >= 6 && array_filter($said, fn (string $s) => strlen($s) >= 5 && levenshtein($word, $s) <= 1) !== [];
+    }
+
+    /**
+     * Exactly the school meant. Part of a name is taken only when one school
+     * has it: "Inter College" fits three, and a change must not pick one.
+     */
+    private function schoolNamed(string $name): int
+    {
+        $exact = Organization::query()
+            ->where(fn ($w) => $w->where('name', $name)->orWhere('serial_number', $name))
+            ->limit(2)->pluck('id');
+
+        // The user's words fitted several schools: which one is theirs to say,
+        // not for the next call to pick (or to take them all).
+        if ($exact->count() === 1 && in_array((int) $exact[0], $this->toolbox->unsureSchools(), true)) {
+            throw new ChangeRefused(self::ASK_WHICH_SCHOOL);
+        }
+
+        if ($exact->count() === 1) {
+            return (int) $exact[0];
+        }
+
+        $like = Organization::query()->where('name', 'like', '%' . addcslashes($name, '%_\\') . '%')->orderBy('name')->limit(10)->get(['id', 'name', 'serial_number']);
+
+        if ($like->isEmpty()) {
+            throw new ChangeRefused("No school by the name or serial number \"{$name}\". Nothing was proposed — check the school's name with search_schools.");
+        }
+
+        if ($like->count() > 1) {
+            $this->toolbox->unsureOfSchools($like->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+            throw new ChangeRefused("\"{$name}\" fits several schools: " . $like->map(fn ($o) => $o->name . ' (' . $o->serial_number . ')')->implode(', ') . '. Ask the user which one, then use its full name or serial number. Nothing was proposed.');
+        }
+
+        return (int) $like[0]->id;
     }
 
     /**
@@ -291,6 +481,8 @@ class LmsChanges
         $heads   = array_map(fn ($f) => $this->heading($f), $fields);
         $ids     = [];
         $preview = [];
+        $items   = [];
+        $schools = $orgId ? [] : $this->schoolNamesOf($models, $columns);
 
         foreach ($models as $model) {
             $before = $this->current($model, $entity, array_keys($changes), array_keys($linked));
@@ -321,6 +513,15 @@ class LmsChanges
                     $row[] = $was === $now ? $now : $was . ' → ' . $now;
                 }
                 $preview[] = $row;
+                $items[]   = [
+                    'name'   => $row[0],
+                    'school' => $schools[(int) $model->getAttribute('organization_id')] ?? '',
+                    'fields' => array_map(fn ($field) => [
+                        'label' => $this->heading($field, $key),
+                        'was'   => $this->full($before[$field] ?? null, $field, $key, $entity),
+                        'now'   => $this->full($after[$field] ?? null, $field, $key, $entity),
+                    ], $fields),
+                ];
             }
         }
 
@@ -342,6 +543,7 @@ class LmsChanges
             'school'  => $this->schoolOf($orgId ?? $rowOrg, $models, $columns),
             'head'    => array_merge(['Record'], $heads),
             'rows'    => $preview,
+            'items'   => $items,
             'more'    => max(0, $n - count($preview)),
         ]);
     }
@@ -354,7 +556,8 @@ class LmsChanges
             ['id'],
         ), 0, 3));
 
-        $ids = $preview = [];
+        $ids = $preview = $items = [];
+        $schools = $orgId ? [] : $this->schoolNamesOf($models, $columns);
 
         foreach ($models as $model) {
             $ids[] = (int) $model->getKey();
@@ -365,6 +568,14 @@ class LmsChanges
                     $row[] = $this->show($model->getAttribute($field), $field);
                 }
                 $preview[] = $row;
+                $items[]   = [
+                    'name'   => $row[0],
+                    'school' => $schools[(int) $model->getAttribute('organization_id')] ?? '',
+                    'fields' => array_map(fn ($field) => [
+                        'label' => $this->heading($field, $key),
+                        'now'   => $this->full($model->getAttributes()[$field] ?? null, $field, $key, $entity),
+                    ], $show),
+                ];
             }
         }
 
@@ -379,18 +590,15 @@ class LmsChanges
             'school' => $this->schoolOf($orgId ?? $this->singleOrganization($models, $columns), $models, $columns),
             'head'   => array_merge(['Record'], array_map(fn ($f) => $this->heading($f), $show)),
             'rows'   => $preview,
+            'items'  => $items,
             'more'   => max(0, $n - count($preview)),
         ]);
     }
 
-    private function proposeCreate(array $a, string $key, array $entity, array $columns, ?int $orgId): array
+    private function proposeCreate(array $a, string $key, array $entity, array $columns, array $orgIds): array
     {
         if (! in_array('organization_id', $columns, true)) {
             throw new ChangeRefused('This record type cannot be added here. Nothing was proposed.');
-        }
-
-        if (! $orgId) {
-            throw new ChangeRefused('Which school is this for? Name the school and ask again. Nothing was proposed.');
         }
 
         $given = [];
@@ -409,32 +617,74 @@ class LmsChanges
             throw new ChangeRefused('At most ' . self::MAX_CREATE . ' records can be added at once.');
         }
 
-        $required = $this->requiredColumns($entity['model']);
-        $rows     = [];
-
-        foreach ($given as $pairs) {
-            [$values] = $this->values($pairs, $key, $entity, $columns, $orgId, true);
-
-            $missing = array_values(array_diff($required, array_keys($values), ['organization_id', 'user_id']));
-            if ($missing !== []) {
-                throw new ChangeRefused('A new ' . str_replace('_', ' ', $key) . ' also needs: ' . implode(', ', $missing) . '. Ask the user for them. Nothing was proposed.');
-            }
-
-            $rows[] = $values;
+        if (count($given) * count($orgIds) > self::MAX_COPIES) {
+            throw new ChangeRefused('That is more than ' . self::MAX_COPIES . ' new records in all; ask for fewer records or schools at once.');
         }
 
-        $head = array_values(array_unique(array_merge(...array_map('array_keys', $rows))));
-        $n    = count($rows);
+        $required = array_merge($this->requiredColumns($entity['model']), self::NEEDED[$key] ?? []);
+        $names    = Organization::query()->whereKey($orgIds)->pluck('name', 'id');
+        $copies   = [];
+        $rows     = [];
+
+        // A class, section … by name is a different row in every school, so the
+        // fields are worked out for each; the card shows them once.
+        foreach ($orgIds as $orgId) {
+            $rows = [];
+
+            foreach ($given as $pairs) {
+                try {
+                    [$values] = $this->values($pairs, $key, $entity, $columns, $orgId, true);
+                } catch (ChangeRefused $e) {
+                    throw new ChangeRefused((count($orgIds) > 1 ? ($names[$orgId] ?? 'A school') . ': ' : '') . $e->getMessage());
+                }
+
+                if ($key === 'announcements') {
+                    $values += ['type' => empty($values['standard_id']) ? 'all' : 'user'];
+
+                    if (! empty($values['standard_id']) && $values['type'] !== 'user') {
+                        throw new ChangeRefused('Only an announcement for students (type "user") can be for one class. Nothing was proposed.');
+                    }
+                }
+
+                $values = array_filter($values, fn ($v) => $v !== null);
+
+                $missing = array_values(array_diff($required, array_keys($values), ['organization_id', 'user_id']));
+                if ($missing !== []) {
+                    throw new ChangeRefused('A new ' . str_replace('_', ' ', $key) . ' also needs: ' . implode(', ', $missing) . '. Ask the user for them. Nothing was proposed.');
+                }
+
+                // The same record twice in one school is never what was asked.
+                if (in_array($values, $rows, false)) {
+                    throw new ChangeRefused('The same record was given more than once, and every copy would go to the SAME school. Give it once; to add it in several schools name them in `schools` (["all"] for every school). Nothing was proposed.');
+                }
+
+                $rows[]   = $values;
+                $copies[] = ['org' => $orgId, 'values' => $values];
+            }
+        }
+
+        $head  = array_values(array_unique(array_merge(...array_map('array_keys', $rows))));
+        $n     = count($rows);
+        $many  = count($orgIds);
+        $orgId = $many === 1 ? $orgIds[0] : null;
+        $title = "Add {$n} " . $this->label($key, $n) . ($many > 1 ? ($n > 1 ? " in each of {$many} schools" : " in {$many} schools") : '');
 
         return $this->plan($a, [
             'action' => 'create',
             'entity' => $key,
             'org'    => $orgId,
-            'create' => $rows,
-            'title'  => "Add {$n} " . $this->label($key, $n),
-            'school' => $this->toolbox->schoolLabel($orgId),
+            'copies' => $copies,
+            'title'  => $title,
+            'school' => $orgId ? $this->toolbox->schoolLabel($orgId) : "{$many} schools",
+            'schools' => array_map(fn ($id) => (string) ($names[$id] ?? "school #{$id}"), $orgIds),
             'head'   => array_map(fn ($f) => $this->heading($f), $head),
             'rows'   => array_map(fn (array $row) => array_map(fn ($f) => $this->show($row[$f] ?? null, $f), $head), array_slice($rows, 0, self::PREVIEW_ROWS)),
+            'items'  => array_map(fn (array $row) => [
+                'name'   => '',
+                'school' => '',
+                'fields' => array_map(fn ($f) => ['label' => $this->heading($f, $key), 'now' => $this->full($row[$f], $f, $key, $entity)], array_keys($row)),
+            ], $rows),
+            'note'   => $key === 'announcements' ? 'It shows in the school app at once, and a notification goes to everyone it is for.' : '',
             'more'   => max(0, $n - self::PREVIEW_ROWS),
         ]);
     }
@@ -449,7 +699,8 @@ class LmsChanges
             'plan'  => $plan,
             'reply' => [
                 'status'    => 'waiting for the user\'s approval — NOTHING has changed yet',
-                'card'      => $plan['title'] . ' (' . $plan['school'] . ')',
+                'card'      => $plan['title'] . ' (' . (! empty($plan['schools']) ? implode(', ', $plan['schools']) : $plan['school']) . ')',
+                'check'     => 'Compare the card with what the user asked: the action, the schools, the rows and every value. If anything differs, say so plainly.',
                 'tell_user' => 'Say in one or two lines what will change, and ask them to check the card below and press "Yes, do it". Do not say it is done: it is made only when they press it.',
             ],
         ];
@@ -487,6 +738,12 @@ class LmsChanges
             return ['ok' => false, 'text' => 'Not done: that school is outside this login. Nothing was changed.'];
         }
 
+        foreach ((array) ($plan['copies'] ?? []) as $copy) {
+            if ($forced && (int) $copy['org'] !== $forced) {
+                return ['ok' => false, 'text' => 'Not done: that school is outside this login. Nothing was changed.'];
+            }
+        }
+
         $orgId   = $forced ?: ($orgId ? (int) $orgId : null);
         $entity  = LmsDataMap::entity($scope, $key);
         $changes = new self($scope, new LmsToolbox($scope));
@@ -513,10 +770,19 @@ class LmsChanges
         if ($action === 'create') {
             $columns = LmsDataMap::columns($entity['model']);
 
-            foreach ((array) ($plan['create'] ?? []) as $values) {
+            // (A card made before 2026-12-24 has its rows in `create`, all for one school.)
+            $copies = (array) ($plan['copies'] ?? array_map(fn ($values) => ['org' => $orgId, 'values' => $values], (array) ($plan['create'] ?? [])));
+            $orgs   = array_values(array_unique(array_map(fn ($copy) => (int) $copy['org'], $copies)));
+
+            if (Organization::query()->whereKey($orgs)->count() !== count($orgs)) {
+                throw new ChangeRefused('one of those schools is no longer there — ask again.');
+            }
+
+            foreach ($copies as $copy) {
+                $values = (array) $copy['values'];
                 /** @var Model $model */
                 $model = new $entity['model'];
-                $extra = ['organization_id' => $orgId];
+                $extra = ['organization_id' => (int) $copy['org']];
 
                 if (in_array('user_id', $columns, true) && ! array_key_exists('user_id', $values)) {
                     $extra['user_id'] = $user->id;
@@ -524,7 +790,7 @@ class LmsChanges
 
                 $model->forceFill(array_merge($values, $extra))->save();
                 $ids[]                        = (int) $model->getKey();
-                $after[(int) $model->getKey()] = $values;
+                $after[(int) $model->getKey()] = $values + ['organization_id' => (int) $copy['org']];
             }
         } else {
             $wanted = array_map('intval', (array) ($plan['ids'] ?? []));
@@ -581,7 +847,7 @@ class LmsChanges
         $what = $this->label($key, $n);
 
         return match ($action) {
-            'create' => "Done — {$n} {$what} added.",
+            'create' => "Done — {$n} {$what} added" . (count($orgs ?? []) > 1 ? ' in ' . count($orgs) . ' schools' : '') . '.',
             'delete' => "Done — {$n} {$what} deleted.",
             default  => "Done — {$n} {$what} changed.",
         };
@@ -740,7 +1006,7 @@ class LmsChanges
                 $value = $this->idForName($field, (string) $value, $orgId);
             }
 
-            $own[$field] = $this->cast($table, $field, $value);
+            $own[$field] = $this->allowed($key, $table, $field, $this->cast($table, $field, $value));
         }
 
         if ($creating && $own === []) {
@@ -748,6 +1014,54 @@ class LmsChanges
         }
 
         return [$own, $linked];
+    }
+
+    /**
+     * The value, if the field may hold it: one of its codes, not longer than
+     * its screen takes. A value no screen would save is refused, not saved.
+     */
+    private function allowed(string $key, string $table, string $field, mixed $value): mixed
+    {
+        if ($value === null || ! is_string($value)) {
+            return $value;
+        }
+
+        $codes = array_keys(self::CODES["{$key}.{$field}"] ?? []);
+
+        if ($codes === [] && preg_match("/^enum\((.+)\)$/i", $this->columnTypes($table)[$field] ?? '', $m)) {
+            $codes = str_getcsv($m[1], ',', "'", '');
+        }
+
+        if ($codes !== []) {
+            foreach ($codes as $code) {
+                if (strcasecmp($code, $value) === 0) {
+                    return $code;
+                }
+            }
+
+            throw new ChangeRefused("\"{$field}\" is one of: " . implode(', ', $codes) . " — not \"{$value}\". Nothing was proposed.");
+        }
+
+        $longest = self::LONGEST["{$key}.{$field}"] ?? null;
+
+        if ($longest && mb_strlen($value) > $longest) {
+            throw new ChangeRefused("\"{$field}\" may be at most {$longest} characters; this is " . mb_strlen($value) . '. Nothing was proposed.');
+        }
+
+        return $value;
+    }
+
+    /** @var array<string,array<string,string>> */
+    private array $types = [];
+
+    /** @return array<string,string>  column => its full type, e.g. "tinyint(1)" */
+    private function columnTypes(string $table): array
+    {
+        try {
+            return $this->types[$table] ??= array_column(Schema::getColumns($table), 'type', 'name');
+        } catch (\Throwable) {
+            return $this->types[$table] = [];
+        }
     }
 
     /** A class, section … given by name (or id), as the id of that one row. */
@@ -908,9 +1222,60 @@ class LmsChanges
         return Str::limit(is_scalar($value) ? (string) $value : json_encode($value), 80);
     }
 
-    /** "standard_id" → "Class", "user.is_active" → "Login: is active". */
-    private function heading(string $field): string
+    /** A value on the card as a person reads it, and whole: nothing is cut. */
+    private function full(mixed $value, string $field, string $key, array $entity): string
     {
+        if ($value === null || $value === '') {
+            return '—';
+        }
+
+        if (isset(LmsDataMap::LABELS[$field])) {
+            return $this->show($value, $field);
+        }
+
+        if (isset(self::CODES["{$key}.{$field}"][(string) (is_scalar($value) ? $value : '')])) {
+            return self::CODES["{$key}.{$field}"][(string) $value];
+        }
+
+        $column = str_replace('user.', '', $field);
+        $type   = strtolower($this->columnTypes($field === $column ? (new $entity['model'])->getTable() : 'users')[$column] ?? '');
+
+        if ($type === 'tinyint(1)' || $type === 'boolean') {
+            return $column === 'is_active' ? ($value ? 'Active' : 'Inactive') : ($value ? 'Yes' : 'No');
+        }
+
+        if (is_string($value) && preg_match('/^(\d{4}-\d{2}-\d{2})( 00:00:00)?$/', $value, $m)) {
+            return Carbon::parse($m[1])->format('D, d M Y');
+        }
+
+        return Str::limit(is_scalar($value) ? (string) $value : (string) json_encode($value, JSON_UNESCAPED_UNICODE), self::PREVIEW_CHARS);
+    }
+
+    /**
+     * @param  array<int,Model>  $models
+     * @return array<int,string>  school id => name, for rows of several schools
+     */
+    private function schoolNamesOf(array $models, array $columns): array
+    {
+        if (! in_array('organization_id', $columns, true)) {
+            return [];
+        }
+
+        return Organization::query()
+            ->whereKey(array_values(array_unique(array_map(fn (Model $m) => (int) $m->getAttribute('organization_id'), $models))))
+            ->pluck('name', 'id')->all();
+    }
+
+    /** "standard_id" → "Class", "user.is_active" → "Login: is active". */
+    private function heading(string $field, string $key = ''): string
+    {
+        if ($key === 'announcements') {
+            $own = ['announcement_name' => 'Title', 'announcement_content' => 'Message', 'type' => 'For'][$field] ?? null;
+            if ($own) {
+                return $own;
+            }
+        }
+
         $names = [
             'standard_id' => 'class', 'section_id' => 'section', 'subject_id' => 'subject',
             'student_detail_id' => 'student', 'exam_id' => 'exam', 'transportation_id' => 'route',

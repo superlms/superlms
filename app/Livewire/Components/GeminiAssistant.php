@@ -253,8 +253,10 @@ class GeminiAssistant extends Component
                 'title'   => (string) ($plan['title'] ?? 'Change'),
                 'school'  => (string) ($plan['school'] ?? ''),
                 'summary' => (string) ($plan['summary'] ?? ''),
-                'head'    => array_values((array) ($plan['head'] ?? [])),
-                'rows'    => array_values((array) ($plan['rows'] ?? [])),
+                // Every record with every value, whole (2026-12-24).
+                'items'   => array_values((array) ($plan['items'] ?? [])),
+                'schools' => array_values((array) ($plan['schools'] ?? [])),
+                'note'    => (string) ($plan['note'] ?? ''),
                 'more'    => (int) ($plan['more'] ?? 0),
                 'state'   => 'waiting',
                 'result'  => '',
@@ -320,10 +322,13 @@ class GeminiAssistant extends Component
     /** Model output is markdown; render it with raw HTML stripped out. */
     public function html(string $text): string
     {
-        return Str::markdown($text, [
+        $html = Str::markdown($text, [
             'html_input'         => 'strip',
             'allow_unsafe_links' => false,
         ]);
+
+        // A wide table scrolls by itself, not the whole reply with it.
+        return str_replace(['<table>', '</table>'], ['<div class="gem-table"><table>', '</table></div>'], $html);
     }
 
     public function render()

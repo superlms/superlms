@@ -39,6 +39,7 @@
                 // afterwards, whenever it is free.
                 shown: false,
                 clearing: false,
+                wide: false,   // the larger window, for wide tables
                 corner: false, // opened by the round button: the popup sits above it
                 aside: false,  // a slide-in is open: the button makes way for its Save
 
@@ -410,10 +411,24 @@
                 .gem-chg-title { font-size: 13.5px; font-weight: 600; color: #0c2620; line-height: 1.3; }
                 .gem-chg-sub { font-size: 11.5px; color: #6b7f78; margin-top: 2px; }
                 .gem-chg-sum { font-size: 12.5px; color: #2b433b; margin-top: 8px; line-height: 1.45; }
-                .gem-chg-table { margin-top: 8px; max-height: 220px; overflow: auto; border: 1px solid #edf1f0; border-radius: 10px; }
-                .gem-chg-table table { width: 100%; border-collapse: collapse; font-size: 12px; }
-                .gem-chg-table th { position: sticky; top: 0; background: #f4f6f5; color: #4b625a; font-weight: 600; text-align: left; padding: 6px 8px; white-space: nowrap; }
-                .gem-chg-table td { padding: 6px 8px; border-top: 1px solid #edf1f0; color: #2b433b; vertical-align: top; }
+                .gem-chg-cap { margin-top: 14px; font-size: 12.5px; font-weight: 600; color: #4b625a; }
+                .gem-chg-schools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+                .gem-chg-schools li { padding: 5px 11px; border-radius: 999px; background: #effaf7; color: #115e56; font-size: 12.5px; font-weight: 500; line-height: 1.35; }
+                .gem-chg-items { margin-top: 12px; border-top: 1px solid #e5eae8; }
+                .gem-chg-item { padding: 12px 0; border-bottom: 1px solid #e5eae8; }
+                .gem-chg-name { margin-bottom: 7px; font-size: 14px; font-weight: 600; color: #0c2620; line-height: 1.4; }
+                .gem-chg-name span { color: #6b7c76; font-weight: 500; }
+                .gem-chg-name small { display: block; font-size: 12.5px; font-weight: 400; color: #6b7c76; }
+                .gem-chg-item dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
+                .gem-chg-item dt { font-size: 13px; line-height: 1.55; color: #6b7c76; overflow-wrap: anywhere; }
+                .gem-chg-item dd { font-size: 14px; line-height: 1.55; color: #0c2620; white-space: pre-line; overflow-wrap: anywhere; }
+                .gem-chg-item del { color: #6b7c76; text-decoration-color: #b6c2be; }
+                .gem-chg-item ins { font-weight: 600; text-decoration: none; }
+                .gem-chg-to { color: #0d9488; }
+                .gem-chg-item dd small { font-size: 12.5px; color: #6b7c76; }
+                .gem-chg-all { margin-top: 10px; font-size: 13px; font-weight: 600; color: #0f766e; }
+                .gem-chg-all:hover { text-decoration: underline; }
+                .gem-chg-note { margin-top: 12px; font-size: 13px; line-height: 1.5; color: #7a5312; }
                 .gem-chg-more { font-size: 11.5px; color: #6b7f78; margin-top: 6px; }
                 .gem-chg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
                 .gem-chg-no, .gem-chg-yes { font-size: 12.5px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
@@ -427,6 +442,39 @@
                 .gem-chg-state { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #6b7f78; }
                 .gem-chg-is-done .gem-chg-state { color: #0f766e; }
                 .gem-chg-is-failed .gem-chg-state { color: #b91c1c; }
+                /* ── Replies, tables and cards in the Super Admin's Ask AI (2026-12-24) ──
+                   The answer is plain text on the white window, at a size to
+                   read; a table has room and scrolls by itself. */
+                .gem-sa .gem-box { width: min(580px, calc(100vw - 24px)); height: min(760px, calc(100vh - 96px)); transition: width .25s cubic-bezier(.2,.7,.2,1); }
+                .gem-sa.gem-wide .gem-box { width: min(980px, calc(100vw - 40px)); }
+                .gem-sa .gem-stream { padding: 20px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
+                .gem-sa .gem-stream > * + * { margin-top: 20px; }
+                .gem-sa .gem-user { max-width: 82%; padding: 10px 15px; background: #e6f4f1; font-size: 14.5px; line-height: 1.5; }
+                .gem-sa .gem-bot { width: 100%; max-width: 100%; padding: 0; border-radius: 0; background: none; overflow: visible; font-size: 14.5px; line-height: 1.65; color: #22372f; }
+                .gem-sa .gem-md p, .gem-sa .gem-md ul, .gem-sa .gem-md ol { margin-bottom: 10px; }
+                .gem-sa .gem-md li { margin: 4px 0; }
+                .gem-sa .gem-md li::marker { color: #6b7c76; }
+                .gem-sa .gem-md strong { color: #0c2620; }
+                .gem-sa .gem-md :is(h1, h2, h3, h4) { margin: 18px 0 8px; font-size: 15.5px; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; color: #0c2620; }
+                .gem-sa .gem-md > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+                .gem-sa .gem-table { margin: 12px 0 14px; overflow-x: auto; border: 1px solid #e1e8e5; border-radius: 14px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
+                .gem-sa .gem-table table { margin: 0; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+                .gem-sa .gem-table :is(th, td) { min-width: 76px; max-width: 260px; padding: 10px 13px; border: 0; vertical-align: top; overflow-wrap: break-word; }
+                .gem-sa .gem-table th { background: #f3f7f6; color: #4b625a; font-weight: 600; white-space: nowrap; }
+                .gem-sa .gem-table td { border-top: 1px solid #edf1f0; color: #22372f; }
+                .gem-sa .gem-table :is(th, td):first-child { min-width: 0; }
+                .gem-sa .gem-act { padding: 6px 10px; border: 0; border-radius: 999px; background: #f4f6f5; font-size: 12px; color: #4b625a; }
+                .gem-sa .gem-act:hover { background: #e6f4f1; color: #115e56; }
+                .gem-sa .gem-chg { max-width: 100%; margin-top: 14px; padding: 18px; border-color: #cfe0db; border-radius: 18px; }
+                .gem-sa .gem-chg-badge { padding: 4px 10px; font-size: 12px; }
+                .gem-sa .gem-chg-title { font-size: 15.5px; font-weight: 700; }
+                .gem-sa .gem-chg-sub { font-size: 13px; }
+                .gem-sa .gem-chg-sum { font-size: 14px; }
+                .gem-sa .gem-chg-actions { margin-top: 16px; }
+                .gem-sa :is(.gem-chg-no, .gem-chg-yes) { padding: 10px 18px; font-size: 13.5px; }
+                .gem-sa .gem-chg-state { font-size: 14px; }
+                .gem-sa .gem-input { font-size: 14.5px; }
+
                 /* ── The round button at the bottom right (Super Admin panel) ── */
                 .gem-fab { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0;
                     border: 1px solid #b1e6db; border-radius: 50%; background: #fff; cursor: pointer; box-shadow: 0 14px 30px -12px rgba(12,38,32,.45), 0 3px 8px -3px rgba(12,38,32,.18); transition: transform .2s, border-color .2s, box-shadow .2s; }
@@ -445,6 +493,12 @@
                 .gem-pop.gem-corner .gem-box { top: auto; bottom: 20px; transform-origin: 100% 100%; }
                 @media (prefers-reduced-motion: reduce) { .gem-fab { transition: none; } }
 
+                @media (max-width: 767px) {
+                    .gem-sa .gem-wider { display: none; }
+                    .gem-sa .gem-stream { padding: 16px; }
+                    .gem-sa .gem-chg { padding: 14px; }
+                    .gem-chg-item dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+                }
                 @media (max-width: 767px) { .gem-pop .gem-box { top: 64px; right: 12px; height: calc(100vh - 80px); height: calc(100dvh - 80px); } }
             </style>
 
@@ -463,9 +517,9 @@
                 {{-- Over the whole window, as the lms-cover popups sit: the
                      panel runs the full height at the right, and the top bar
                      and the sidebar are dimmed and blurred with the page. --}}
-                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }}" x-bind:class="corner && 'gem-corner'" x-show="shown" style="display: none">
+                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }} {{ $gemFab ? 'gem-sa' : '' }}" x-bind:class="{ 'gem-corner': corner, 'gem-wide': wide }" x-show="shown" style="display: none">
                     <div class="gem-shade absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" x-on:click="hide()"></div>
-                    <div class="gem-box absolute top-0 right-0 bottom-0 w-full max-w-2xl bg-white shadow-2xl flex flex-col" wire:click.stop>
+                    <div class="gem-box absolute top-0 right-0 bottom-0 w-full max-w-2xl bg-white shadow-2xl flex flex-col" x-on:click.stop>
 
                     {{-- Header --}}
                     <div class="gem-head flex items-center gap-3 px-6 py-4 border-b border-gray-200 flex-shrink-0">
@@ -499,6 +553,12 @@
                             <button type="button" x-on:click="clearChat()" x-show="! clearing" title="Clear chat"
                                 class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M4 7h16M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" /></svg>
+                            </button>
+                        @endif
+                        @if ($gemFab)
+                            <button type="button" x-on:click="wide = ! wide" x-bind:title="wide ? 'Smaller window' : 'Larger window'" title="Larger window"
+                                class="gem-wider w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
+                                <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg>
                             </button>
                         @endif
                         <button type="button" x-on:click="hide()" title="Close"
@@ -577,7 +637,7 @@
                                                 <span class="gem-chg-badge gem-chg-{{ $card['action'] ?? 'update' }}">{{ ['create' => 'Add', 'delete' => 'Delete'][$card['action'] ?? ''] ?? 'Change' }}</span>
                                                 <div class="min-w-0">
                                                     <p class="gem-chg-title">{{ $card['title'] ?? '' }}</p>
-                                                    @if (($card['school'] ?? '') !== '')
+                                                    @if (($card['school'] ?? '') !== '' && count((array) ($card['schools'] ?? [])) < 2)
                                                         <p class="gem-chg-sub">{{ $card['school'] }}</p>
                                                     @endif
                                                 </div>
@@ -585,20 +645,48 @@
                                             @if (($card['summary'] ?? '') !== '')
                                                 <p class="gem-chg-sum">{{ $card['summary'] }}</p>
                                             @endif
-                                            @if (! empty($card['rows']))
-                                                <div class="gem-chg-table">
-                                                    <table>
-                                                        <thead><tr>@foreach ((array) ($card['head'] ?? []) as $h)<th>{{ $h }}</th>@endforeach</tr></thead>
-                                                        <tbody>
-                                                            @foreach ((array) $card['rows'] as $row)
-                                                                <tr>@foreach ((array) $row as $cell)<td>{{ $cell }}</td>@endforeach</tr>
-                                                            @endforeach
-                                                        </tbody>
-                                                    </table>
+                                            {{-- Where it goes: every school by name, never "several". --}}
+                                            @if (count((array) ($card['schools'] ?? [])) > 1)
+                                                <p class="gem-chg-cap">In these {{ count($card['schools']) }} schools</p>
+                                                <ul class="gem-chg-schools">
+                                                    @foreach ($card['schools'] as $name)<li>{{ $name }}</li>@endforeach
+                                                </ul>
+                                            @endif
+                                            {{-- What it does: every record, every value, whole. Long lists open in full. --}}
+                                            @if (! empty($card['items']))
+                                                @php $itemCount = count($card['items']); @endphp
+                                                <div x-data="{ all: false }">
+                                                    <ol class="gem-chg-items">
+                                                        @foreach ($card['items'] as $n => $item)
+                                                            <li class="gem-chg-item" @if ($n >= 20) x-show="all" style="display: none" @endif>
+                                                                @if (($item['name'] ?? '') !== '' || $itemCount > 1)
+                                                                    <p class="gem-chg-name">
+                                                                        @if ($itemCount > 1)<span>{{ $n + 1 }}.</span>@endif
+                                                                        {{ $item['name'] ?? '' }}
+                                                                        @if (($item['school'] ?? '') !== '')<small>{{ $item['school'] }}</small>@endif
+                                                                    </p>
+                                                                @endif
+                                                                <dl>
+                                                                    @foreach ((array) ($item['fields'] ?? []) as $f)
+                                                                        <div>
+                                                                            <dt>{{ $f['label'] ?? '' }}</dt>
+                                                                            <dd>@if (array_key_exists('was', $f) && $f['was'] !== $f['now'])<del>{{ $f['was'] }}</del> <span class="gem-chg-to" aria-label="to">→</span> <ins>{{ $f['now'] }}</ins>@else{{ $f['now'] ?? '' }}@if (array_key_exists('was', $f)) <small>(same as now)</small>@endif @endif</dd>
+                                                                        </div>
+                                                                    @endforeach
+                                                                </dl>
+                                                            </li>
+                                                        @endforeach
+                                                    </ol>
+                                                    @if ($itemCount > 20)
+                                                        <button type="button" class="gem-chg-all" x-on:click="all = ! all" x-text="all ? 'Show fewer' : 'Show all {{ $itemCount }}'">Show all {{ $itemCount }}</button>
+                                                    @endif
                                                 </div>
                                                 @if ((int) ($card['more'] ?? 0) > 0)
                                                     <p class="gem-chg-more">and {{ (int) $card['more'] }} more</p>
                                                 @endif
+                                            @endif
+                                            @if (($card['note'] ?? '') !== '' && $cardState === 'waiting')
+                                                <p class="gem-chg-note">{{ $card['note'] }}</p>
                                             @endif
                                             @if ($cardState === 'waiting')
                                                 <div class="gem-chg-actions">

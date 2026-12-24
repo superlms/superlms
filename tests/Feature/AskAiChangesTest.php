@@ -349,4 +349,159 @@ class AskAiChangesTest extends TestCase
         $page->call('view', 3);
         $this->assertStringContainsString('Read + write: Students', preg_replace('/\s+/', ' ', $page->html()));
     }
+
+    // ── Exactly what was asked (2026-12-24) ─────────────────────────────
+
+    private const XMAS = [['field' => 'announcement_name', 'value' => 'Merry Christmas'], ['field' => 'announcement_content', 'value' => 'Kal chhutti hai']];
+
+    private function announce(array $args): array
+    {
+        $box   = $this->toolbox(1);
+        $reply = $box->run('propose_change', $args + ['action' => 'create', 'entity' => 'announcements', 'summary' => 'x']);
+
+        return [$reply, $box->proposals()];
+    }
+
+    public function test_every_school_gets_its_own_copy(): void
+    {
+        DB::table('organizations')->insert(['id' => 3, 'name' => 'Closed School', 'serial_number' => '003', 'status' => 0]);
+        $long = str_repeat('Lamba sandesh ', 60);
+
+        [, $plans] = $this->announce(['schools' => ['all'], 'changes' => [self::XMAS[0], ['field' => 'announcement_content', 'value' => $long]]]);
+
+        $this->assertCount(1, $plans);
+        $this->assertSame('Add 1 announcement in 2 schools', $plans[0]['title']);
+        $this->assertSame(['Moon School', 'Sunrise School'], $plans[0]['schools']);
+        $this->assertCount(1, $plans[0]['items'], 'shown once, not once a school');
+        $this->assertSame([
+            ['label' => 'Title', 'now' => 'Merry Christmas'],
+            ['label' => 'Message', 'now' => trim($long)],
+            ['label' => 'For', 'now' => 'Everyone (students and teachers)'],
+        ], $plans[0]['items'][0]['fields'], 'the whole message, and who gets it');
+
+        $done = LmsChanges::apply(User::find(1), $plans[0]);
+        $this->assertSame('Done — 2 announcements added in 2 schools.', $done['text']);
+        $this->assertSame([1, 2], DB::table('announcements')->orderBy('organization_id')->pluck('organization_id')->map(fn ($i) => (int) $i)->all());
+        $this->assertSame(['all'], DB::table('announcements')->distinct()->pluck('type')->all());
+    }
+
+    public function test_the_same_record_twice_in_one_school_is_refused(): void
+    {
+        [$reply, $plans] = $this->announce(['school' => 'Sunrise School', 'rows' => [['fields' => self::XMAS], ['fields' => self::XMAS]]]);
+
+        $this->assertStringContainsString('SAME school', $reply['error'] ?? '');
+        $this->assertSame([], $plans);
+    }
+
+    public function test_a_school_that_could_be_several_is_asked_about(): void
+    {
+        [$reply, $plans] = $this->announce(['school' => 'School', 'changes' => self::XMAS]);
+        $this->assertStringContainsString('fits several schools: Moon School (002), Sunrise School (001)', $reply['error'] ?? '');
+        $this->assertSame([], $plans);
+
+        // Told that, it may not pick one itself or take them all: the user says which.
+        $box = $this->toolbox(1);
+        foreach ([['school' => 'School'], ['school' => 'Moon School'], ['schools' => ['Moon School', 'Sunrise School']], ['schools' => ['all']]] as $schools) {
+            $box->run('propose_change', $schools + ['action' => 'create', 'entity' => 'announcements', 'changes' => self::XMAS, 'summary' => 'x']);
+        }
+        $this->assertSame([], $box->proposals());
+
+        [$reply] = $this->announce(['changes' => self::XMAS]);
+        $this->assertStringContainsString('Which school', $reply['error'] ?? '');
+
+        [, $plans] = $this->announce(['school' => 'Moon', 'changes' => self::XMAS]);
+        $this->assertSame('Moon School', $plans[0]['school'], 'part of a name only one school has');
+    }
+
+    public function test_the_schools_chosen_are_held_against_the_users_own_words(): void
+    {
+        DB::table('organizations')->insert([
+            ['id' => 11, 'name' => 'RBS INTER COLLEGE', 'serial_number' => '011', 'status' => 1],
+            ['id' => 12, 'name' => 'ADARSH SATYADEV INTER COLLEGE', 'serial_number' => '012', 'status' => 1],
+        ]);
+        [$rbs, $adarsh] = ['RBS INTER COLLEGE', 'ADARSH SATYADEV INTER COLLEGE'];
+
+        foreach ([
+            ['Inter College mein ek announcement dalo', [$rbs], false],
+            ['Inter College mein ek announcement dalo', [$rbs, $adarsh], false],
+            ['dono inter college mein announcement dalo', [$rbs, $adarsh], true],
+            ['dono inter college mein announcement dalo', [$rbs], false],
+            ['RBS mein announcement dalo', [$rbs], true],
+            ['adarsh satyadev inter college mein dalo', [$adarsh], true],
+            ['Aadarsh inter college mein dalo', [$adarsh], true],
+            ['adarsh satyadev inter college mein dalo', [$rbs], false],
+            ['RBS aur Adarsh mein dalo', [$rbs, $adarsh], true],
+            ['pehle wale mein dalo', [$rbs], true],
+            ['sab schools mein dalo', ['all'], true],
+        ] as [$said, $schools, $ok]) {
+            $box = $this->toolbox(1);
+            $box->userSaid($said);
+            $box->run('propose_change', ['action' => 'create', 'entity' => 'announcements', 'schools' => $schools, 'changes' => self::XMAS, 'summary' => 'x']);
+            $this->assertCount($ok ? 1 : 0, $box->proposals(), $said . ' → ' . implode(' + ', $schools));
+        }
+    }
+
+    public function test_a_value_its_screen_would_not_take_is_refused(): void
+    {
+        foreach ([
+            [[...self::XMAS, ['field' => 'type', 'value' => 'general']], 'is one of: all, user, teacher'],
+            [[self::XMAS[0]], 'announcement_content'],
+            [[self::XMAS[0], ['field' => 'announcement_content', 'value' => str_repeat('a', 3001)]], 'at most 3000'],
+            [[...self::XMAS, ['field' => 'type', 'value' => 'teacher'], ['field' => 'class', 'value' => 'Class 10']], 'for one class'],
+        ] as [$changes, $why]) {
+            [$reply, $plans] = $this->announce(['school' => 'Sunrise School', 'changes' => $changes]);
+            $this->assertStringContainsString($why, $reply['error'] ?? '');
+            $this->assertSame([], $plans);
+        }
+
+        // For one class: then it is for students.
+        [, $plans] = $this->announce(['school' => 'Sunrise School', 'changes' => [...self::XMAS, ['field' => 'class', 'value' => 'Class 10']]]);
+        $this->assertSame('user', $plans[0]['copies'][0]['values']['type']);
+
+        // A class only one of the schools has: says which one lacks it.
+        [$reply] = $this->announce(['schools' => ['all'], 'changes' => [...self::XMAS, ['field' => 'class', 'value' => 'Class 10']]]);
+        $this->assertStringContainsString('Moon School: No standard named "Class 10"', $reply['error'] ?? '');
+    }
+
+    public function test_a_pinned_login_adds_in_its_own_school_only(): void
+    {
+        DB::table('users')->where('id', 3)->update(['ai_write_modules' => json_encode(['announcements'])]);
+        $box = $this->toolbox(3);
+        $box->run('propose_change', ['action' => 'create', 'entity' => 'announcements', 'schools' => ['all'], 'changes' => self::XMAS, 'summary' => 'x']);
+        $plan = $box->proposals()[0];
+        $this->assertSame('Moon School', $plan['school']);
+
+        $plan['copies'][] = ['org' => 1, 'values' => $plan['copies'][0]['values']];
+        $this->assertFalse(LmsChanges::apply(User::find(3), $plan)['ok']);
+        $this->assertSame(0, DB::table('announcements')->count());
+    }
+
+    public function test_an_update_shows_every_row_before_and_after(): void
+    {
+        foreach (range(100, 119) as $id) {
+            DB::table('student_details')->insert(['id' => $id, 'organization_id' => $id % 2 + 1, 'full_name' => "Kid {$id}", 'phone' => '1']);
+        }
+        $box = $this->toolbox(1);
+        $box->run('propose_change', ['action' => 'update', 'entity' => 'students', 'ids' => range(100, 119), 'changes' => [['field' => 'phone', 'value' => '2']], 'summary' => 'x']);
+        $plan = $box->proposals()[0];
+
+        $this->assertCount(20, $plan['items']);
+        $this->assertSame(0, $plan['more']);
+        $this->assertSame(['name' => 'Kid 100', 'school' => 'Sunrise School', 'fields' => [['label' => 'Phone', 'was' => '1', 'now' => '2']]], $plan['items'][0]);
+    }
+
+    public function test_a_card_it_only_talks_about_is_asked_for_once(): void
+    {
+        $this->actingAs(User::find(1));
+        $says = fn (string $text) => ['candidates' => [['content' => ['parts' => [['text' => $text]]]]]];
+        $call = ['candidates' => [['content' => ['role' => 'model', 'parts' => [['functionCall' => ['name' => 'propose_change', 'args' => [
+            'action' => 'create', 'entity' => 'announcements', 'schools' => ['all'], 'changes' => self::XMAS, 'summary' => 'Christmas',
+        ]]]]]]]];
+        $this->gemini($says('Card taiyar hai, "Yes, do it" dabaiye.'), $call, $says('Card dekhiye.'));
+
+        $page = Livewire::test(GeminiAssistant::class)->set('prompt', 'Sab schools mein Christmas announcement dalo')->call('submit')->call('run');
+
+        $this->assertCount(1, $page->get('messages')[1]['changes']);
+        $page->assertSee('In these 2 schools')->assertSee('Kal chhutti hai')->assertSee('Everyone (students and teachers)');
+    }
 }
