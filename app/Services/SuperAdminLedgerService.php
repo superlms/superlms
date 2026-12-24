@@ -8,7 +8,9 @@ use App\Models\Organization;
 use App\Models\SuperAdmin\SuperAdminFeeReceipt;
 use App\Models\SuperAdmin\SuperAdminLedgerTransaction;
 use App\Models\SuperAdmin\SuperAdminSalaryPayment;
+use App\Support\OtpNumbers;
 use App\Support\PdfFonts;
+use App\Support\Platform;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -304,7 +306,45 @@ class SuperAdminLedgerService
         });
     }
 
-    // ─── Statement PDF (the school Ledger's statement, with SuperLMS on top) ──
+    // ─── Statement PDF (a bank statement of the platform's own account) ───────
+
+    /**
+     * Who the statement is of: Profile → Platform Details. A detail never
+     * filled in there reads as the site's own legal pages give it; one saved
+     * as blank is left off.
+     *
+     * @return array{name: string, company: string, address: string, email: string, mobile: string, website: string, gstin: string, cin: string}
+     */
+    public static function platformDetails(): array
+    {
+        $details = Platform::details();
+        $legal   = [
+            'platform_name'   => self::NAME,
+            'company_name'    => 'Super Learnings Private Limited',
+            'company_address' => 'Office No. 02, Braj Vihar Colony, Jattari Khair, Aligarh, Uttar Pradesh, India - 202137',
+            'company_email'   => 'support@superlms.in',
+            'company_mobile'  => '9084748563',
+        ];
+        foreach ($legal as $key => $value) {
+            // The app's name in config is a developer's word for it, not the platform's.
+            if (!Platform::saved($key) && ($key === 'platform_name' || trim($details[$key]) === '')) {
+                $details[$key] = $value;
+            }
+        }
+        $mobile  = trim($details['company_mobile']);
+        $website = trim($details['company_website']);
+
+        return [
+            'name'    => trim($details['platform_name']) ?: self::NAME,
+            'company' => trim($details['company_name']),
+            'address' => trim((string) preg_replace('/\s*\R\s*/', ', ', $details['company_address'])),
+            'email'   => trim($details['company_email']),
+            'mobile'  => preg_match('/^\d{10}$/', $mobile) ? OtpNumbers::format($mobile) : $mobile,
+            'website' => (string) (parse_url($website, PHP_URL_HOST) ?: $website),
+            'gstin'   => trim($details['company_gstin']),
+            'cin'     => trim($details['company_cin']),
+        ];
+    }
 
     /** @return array{0: string, 1: string} the PDF's bytes and its file name */
     public static function statementPdf(?Carbon $start, ?Carbon $end, bool $overall): array
@@ -320,9 +360,8 @@ class SuperAdminLedgerService
 
         $logo = public_path('admin-image/SuperLMS logo.png');
         $data = [
-            'org'          => (object) ['name' => self::NAME],
+            'platform'     => self::platformDetails(),
             'logoSrc'      => is_file($logo) ? $logo : null,
-            'contact'      => ['address' => null, 'email' => config('mail.from.address'), 'mobile' => null, 'website' => parse_url((string) config('app.url'), PHP_URL_HOST)],
             'rows'         => $rows,
             'opening'      => round($opening, 2),
             'closing'      => round($opening + $credit - $expense, 2),
@@ -332,18 +371,17 @@ class SuperAdminLedgerService
             'end'          => $end,
             'overall'      => $overall,
             'generatedAt'  => now(),
-            'netBalance'   => self::netBalance(),
-            'footNote'     => 'Deposits include platform fees received from the schools, messaging wallet recharges and manual credit entries. '
-                . 'Withdrawals include paid staff salaries, fee corrections and manual expense entries.',
+            'footNote'     => 'Credits include platform fees received from the schools, messaging wallet recharges and manual credit entries. '
+                . 'Debits include paid staff salaries, fee corrections and manual expense entries.',
         ];
 
         $fontCache = storage_path('fonts');
         if (!is_dir($fontCache)) {
             @mkdir($fontCache, 0775, true);
         }
-        $load = fn (string $fontCss) => Pdf::loadView('admin.ledger-statement', $data + compact('fontCss'))
+        $load = fn (string $fontCss) => Pdf::loadView('pdf.super-admin.ledger-statement', $data + compact('fontCss'))
             ->setPaper('a4', 'portrait')
-            ->setOption('dpi', 130)
+            ->setOption('dpi', 96)
             ->setOption('isHtml5ParserEnabled', true)
             ->setOption('isRemoteEnabled', true)
             ->setOption('isFontSubsettingEnabled', true)
@@ -351,17 +389,31 @@ class SuperAdminLedgerService
             ->setOption('fontCache', $fontCache)
             ->setOption('defaultFont', 'DejaVu Sans');
 
+        // "Page 1 of 3" at the foot: the total is known only once the pages are laid out.
+        $draw = function (string $fontCss) use ($load): string {
+            $pdf = $load($fontCss);
+            $pdf->render();
+            $dompdf = $pdf->getDomPDF();
+            $canvas = $dompdf->getCanvas();
+            $font   = $dompdf->getFontMetrics()->getFont($fontCss !== '' ? 'Poppins' : 'DejaVu Sans');
+            $width  = $dompdf->getFontMetrics()->getTextWidth('Page 10 of 10', $font, 7);
+            $canvas->page_text($canvas->get_width() - 24 - $width, $canvas->get_height() - 34.5, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0.33, 0.33, 0.33]);
+
+            return $pdf->output();
+        };
+
         try {
-            $pdf = $load(PdfFonts::faceCss());
+            $bytes = $draw(PdfFonts::faceCss());
         } catch (\Throwable $e) {
-            $pdf = $load('');
+            logger()->warning('Super Admin ledger statement fonts failed: ' . $e->getMessage());
+            $bytes = $draw('');
         }
 
         $name = $overall || !$start || !$end
             ? 'superlms_ledger_all_' . now()->format('Ymd') . '.pdf'
             : 'superlms_ledger_' . $start->format('Ymd') . '_' . $end->format('Ymd') . '.pdf';
 
-        return [$pdf->output(), $name];
+        return [$bytes, $name];
     }
 
     // ─── Helpers ────────────────────────────────────────────────────────────

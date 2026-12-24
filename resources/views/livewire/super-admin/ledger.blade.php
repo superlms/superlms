@@ -175,14 +175,34 @@
                  2026-11-26): the date on one line with the time under it, the
                  particulars as their first part with the rest small under it —
                  no source tag and no receipt number (both are on View) — and
-                 SuperLMS with the super admin's name small under it. --}}
-            <table class="w-full table-fixed">
+                 SuperLMS with the super admin's name small under it.
+                 A school's name always stays on one line (user's ask,
+                 2026-12-24): From and To share their room by the longest name
+                 on each side, a name longer than its cell sets smaller, and one
+                 too long even for that widens the table, which then scrolls. --}}
+            @php
+                $longest = fn (string $side) => $entries->getCollection()->max(fn ($r) => \App\Support\OneLine::em($r[$side])) ?: 1;
+                $fromEm  = $longest('from');
+                $toEm    = $longest('to');
+                $fromW   = (int) round(min(26, max(10, 36 * $fromEm / ($fromEm + $toEm))));
+                $toW     = 36 - $fromW;
+                // The narrowest table that still shows every name whole at 9px; a smaller
+                // screen scrolls it. Up to 940px the panels' own phone and tablet rules already do this.
+                $minW    = (int) ceil(max(($fromEm * 9.3 + 24) * 100 / $fromW, ($toEm * 9.3 + 24) * 100 / $toW));
+            @endphp
+            <style>
+                .lg-cell { container-type: inline-size; }
+                .lg-line { display: block; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
+                           line-height: 1.25rem; font-size: clamp(9px, calc(97cqi / var(--em)), 14px); }
+            </style>
+            <div style="overflow-x: auto;">
+            <table class="w-full table-fixed" @if ($minW > 940) style="min-width: {{ $minW }}px" @endif>
                 <thead class="bg-gray-50 border-b border-gray-200">
                     <tr>
                         <th class="w-[11%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
-                        <th class="w-[19%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
-                        <th class="w-[20%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
-                        <th class="w-[13%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
+                        <th class="w-[16%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
+                        <th style="width: {{ $fromW }}%" class="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
+                        <th style="width: {{ $toW }}%" class="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
                         <th class="w-[8%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mode</th>
                         <th class="w-[11%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Amount</th>
                         <th class="w-[10%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Balance</th>
@@ -212,13 +232,13 @@
                                 @endif
                             </td>
                             <td class="px-3 py-3 text-sm text-gray-600 break-words">
-                                {{ $row['from'] }}
+                                <div class="lg-cell"><span class="lg-line" style="--em: {{ \App\Support\OneLine::em($row['from']) }}" title="{{ $row['from'] }}">{{ $row['from'] }}</span></div>
                                 @if ($fromSub)
                                     <span class="block text-xs text-gray-400">{{ $fromSub }}</span>
                                 @endif
                             </td>
                             <td class="px-3 py-3 text-sm text-gray-600 break-words">
-                                {{ $row['to'] }}
+                                <div class="lg-cell"><span class="lg-line" style="--em: {{ \App\Support\OneLine::em($row['to']) }}" title="{{ $row['to'] }}">{{ $row['to'] }}</span></div>
                                 @if ($toSub)
                                     <span class="block text-xs text-gray-400">{{ $toSub }}</span>
                                 @endif
@@ -279,6 +299,7 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
 
             @if ($entries->hasPages())
                 <div class="px-4 py-3 border-t border-gray-100">{{ $entries->links('livewire::tailwind') }}</div>

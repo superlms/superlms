@@ -518,4 +518,31 @@ class SuperAdminLedgerMessagingTest extends TestCase
         $this->assertStringStartsWith('%PDF', $bytes);
         $this->assertStringStartsWith('superlms_ledger_all_', $name);
     }
+
+    /** The Super Admin's Export is a bank statement: the platform's details, then debit, credit and balance per line. */
+    public function test_the_statement_reads_as_a_bank_statement_and_a_school_name_stays_on_one_line(): void
+    {
+        $long = 'SWATANTRATA SENANI THAKUR MALKHAN SINGH INTER COLLEGE JATTARI';
+        DB::table('organizations')->where('id', 1)->update(['name' => $long]);
+        DB::table('super_admin_fee_receipts')->insert([
+            ['organization_id' => 1, 'amount' => 15000, 'academic_year' => '2026-2027', 'payment_mode' => 'cash', 'payment_date' => '2026-10-20', 'label' => '214 students', 'items' => 214, 'receipt_number' => 'SARC-1-2026-00001', 'created_at' => '2026-10-20 10:00:00', 'updated_at' => now()],
+            ['organization_id' => 2, 'amount' => -16000, 'academic_year' => '2026-2027', 'payment_mode' => 'cash', 'payment_date' => '2026-10-22', 'label' => 'Aarav', 'items' => 1, 'receipt_number' => null, 'created_at' => '2026-10-22 10:00:00', 'updated_at' => now()],
+        ]);
+
+        $seen = null;
+        \Illuminate\Support\Facades\View::composer('pdf.super-admin.ledger-statement', function ($view) use (&$seen) { $seen = $view->getData(); });
+        [$bytes] = SuperAdminLedgerService::statementPdf(null, null, true);
+        $this->assertStringStartsWith('%PDF', $bytes);
+
+        $html = view('pdf.super-admin.ledger-statement', ['fontCss' => ''] + $seen)->render();
+        $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace('/<style.*?<\/style>/s', '', $html))));
+        foreach (['STATEMENT OF ACCOUNT', 'Super Learnings Private Limited', 'support@superlms.in', '+91 90847 48563', $long,
+                  'Cash / Platform fee / 214 students / 2026-2027', 'SARC-1-2026-00001', '15,000.00 Cr', '1,000.00 Dr', 'End of Statement'] as $want) {
+            $this->assertStringContainsString($want, $text);
+        }
+        $this->assertStringNotContainsString('hello@example.com', $text);
+
+        $this->actingAs($this->super());
+        $this->assertMatchesRegularExpression('/class="lg-line" style="--em: [\d.]+" title="' . $long . '"/', Livewire::test(Ledger::class)->html());
+    }
 }
