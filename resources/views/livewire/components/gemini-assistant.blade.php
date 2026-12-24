@@ -12,10 +12,17 @@
     header's Ask AI pill sends a `gemini-ask` event with the question, which
     opens the popup and asks it at once. The school admin's panel has the
     same Ask AI since 2026-11-19 (its Quick Links has the same header).
+
+    Super Admin panel only (user's ask of 2026-12-24): a round button with the
+    SuperLMS logo at the bottom right of every page opens it too (.gem-fab).
+    For the main Super Admin, and a sub super admin with write access, the
+    question takes the open page along (partials.ask-ai-page), so Ask AI can
+    give that page's analytics; a read-only sub super admin has the plain one.
 --}}
 @php
     $gemPop   = auth()->check() && in_array(auth()->user()->role, ['super-admin', 'sub-super-admin', 'admin', 'sub-admin'], true);
     $gemTitle = $gemPop ? 'Ask AI' : 'Super Assist';
+    $gemFab   = auth()->check() && in_array(auth()->user()->role, ['super-admin', 'sub-super-admin'], true);
 @endphp
 <div>
     @if ($enabled)
@@ -32,6 +39,28 @@
                 // afterwards, whenever it is free.
                 shown: false,
                 clearing: false,
+                corner: false, // opened by the round button: the popup sits above it
+                aside: false,  // a slide-in is open: the button makes way for its Save
+
+                // Watches the page for the round button: room under a long
+                // page, and a slide-in opening or closing.
+                watchPage() {
+                    const main = document.getElementById('main-scroll');
+                    const slot = main?.querySelector('.lms-slot');
+                    if (! slot) return;
+
+                    const look = () => {
+                        const own = slot.offsetHeight - (slot.classList.contains('gem-room') ? 80 : 0);
+                        slot.classList.toggle('gem-room', own > main.clientHeight + 4);
+                        this.aside = [...slot.querySelectorAll('.fixed > div.absolute.top-0.right-0.bottom-0')]
+                            .some((panel) => panel.getClientRects().length > 0);
+                    };
+                    const soon = () => { clearTimeout(this._look); this._look = setTimeout(look, 60); };
+
+                    look();
+                    new ResizeObserver(soon).observe(slot);
+                    new MutationObserver(soon).observe(slot, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+                },
 
                 show() {
                     this.shown = true;
@@ -41,6 +70,7 @@
 
                 hide() {
                     this.shown = false;
+                    this.corner = false;
                     this.stopVoice();
                     $wire.close();
                 },
@@ -302,7 +332,7 @@
                     try { this.recog && this.recog.stop(); } catch (e) {}
                 },
             }"
-            x-on:gemini-run.window="$wire.run()"
+            x-on:gemini-run.window="{{ $readsPage ? '$wire.run(window.lmsReadPage ? window.lmsReadPage() : null)' : '$wire.run()' }}"
             x-on:gemini-scroll.window="scrollDown()"
             x-on:gemini-toggle.window="shown ? hide() : show()"
             x-on:gemini-ask.window="show(); $wire.prompt = $event.detail.q; $wire.submit();"
@@ -397,8 +427,34 @@
                 .gem-chg-state { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #6b7f78; }
                 .gem-chg-is-done .gem-chg-state { color: #0f766e; }
                 .gem-chg-is-failed .gem-chg-state { color: #b91c1c; }
+                /* ── The round button at the bottom right (Super Admin panel) ── */
+                .gem-fab { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0;
+                    border: 1px solid #b1e6db; border-radius: 50%; background: #fff; cursor: pointer; box-shadow: 0 14px 30px -12px rgba(12,38,32,.45), 0 3px 8px -3px rgba(12,38,32,.18); transition: transform .2s, border-color .2s, box-shadow .2s; }
+                .gem-fab:hover { transform: translateY(-2px); border-color: #0d9488; }
+                .gem-fab:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(13,148,136,.22); }
+                .gem-fab img { width: 28px; height: 28px; object-fit: contain; }
+                /* Room under a long page, so its last row (Next, Delete) scrolls clear of the button. */
+                #main-scroll > div > .lms-slot.gem-room { padding-bottom: 80px; }
+                /* A chat's own Send sits in that corner: above it. */
+                body:has(#main-scroll [data-ask-ai-lift]) .gem-fab { bottom: 88px; }
+                /* A slide-in has its Save there: the button waits on the page's left,
+                   and on a narrow window it steps aside. (A pop-up over the whole
+                   window already covers it.) */
+                .gem-fab.is-aside { right: auto; left: calc(var(--lms-sb, 226px) + 20px); }
+                @media (max-width: 1199px) { .gem-fab.is-aside { visibility: hidden; } }
+                .gem-pop.gem-corner .gem-box { top: auto; bottom: 20px; transform-origin: 100% 100%; }
+                @media (prefers-reduced-motion: reduce) { .gem-fab { transition: none; } }
+
                 @media (max-width: 767px) { .gem-pop .gem-box { top: 64px; right: 12px; height: calc(100vh - 80px); height: calc(100dvh - 80px); } }
             </style>
+
+            @if ($gemFab)
+                <button type="button" class="gem-fab" x-show="! shown"
+                    x-init="watchPage()" x-bind:class="aside && 'is-aside'" x-on:click="corner = true; show()"
+                    title="Ask AI" aria-label="Ask AI">
+                    <img src="{{ \App\Support\Platform::logoUrl() }}" alt="" width="28" height="28">
+                </button>
+            @endif
 
             {{-- ───────────── Chat panel ─────────────
                  Always in the page and shown / hidden by `shown` above, so the
@@ -407,7 +463,7 @@
                 {{-- Over the whole window, as the lms-cover popups sit: the
                      panel runs the full height at the right, and the top bar
                      and the sidebar are dimmed and blurred with the page. --}}
-                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }}" x-show="shown" style="display: none">
+                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }}" x-bind:class="corner && 'gem-corner'" x-show="shown" style="display: none">
                     <div class="gem-shade absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" x-on:click="hide()"></div>
                     <div class="gem-box absolute top-0 right-0 bottom-0 w-full max-w-2xl bg-white shadow-2xl flex flex-col" wire:click.stop>
 
@@ -456,7 +512,7 @@
                         @if (empty($messages))
                             <div class="gem-intro text-center pt-8 pb-4">
                                 <p class="text-base font-semibold text-gray-700">{{ $gemPop ? 'Hi! Ask me anything' : 'Ask about your LMS data' }}</p>
-                                <p class="text-xs text-gray-400 mt-1 px-6">Students, fees, attendance, staff, certificates — type or speak, in English or Hindi.</p>
+                                <p class="text-xs text-gray-400 mt-1 px-6">Students, fees, attendance, staff, certificates — type or speak, in English or Hindi.{{ $readsPage ? ' I can also read the page you have open and give its analytics.' : '' }}</p>
                             </div>
                             {{-- Two-up: a single column of short prompts looked
                                  stranded once the panel got this wide. --}}
@@ -599,7 +655,7 @@
                             <textarea x-ref="input" wire:model="prompt" rows="1"
                                 x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); $wire.submit(); }"
                                 x-bind:disabled="$wire.pending"
-                                placeholder="{{ 'Ask about students, fees, attendance…' }}"
+                                placeholder="{{ $readsPage ? 'Ask about this page…' : 'Ask about students, fees, attendance…' }}"
                                 class="gem-input flex-1 resize-none max-h-28 px-3 py-2 border border-gray-300 rounded-xl text-[13px] focus:ring-1 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50"></textarea>
 
                             {{-- Copy the question you typed, before or after sending. --}}

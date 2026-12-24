@@ -79,7 +79,10 @@ class GeminiAssistant extends Component
         $this->scopeLabel = $scope->isSchool() ? 'This school' : 'All schools';
         $this->roleLabel  = str_replace('-', ' ', $scope->role);
         $this->refreshQuota($scope);
-        $this->suggestions = Assistant::suggestionsFor($scope);
+        $this->suggestions = array_merge(
+            $scope->readsPage() ? Assistant::pageSuggestions() : [],
+            Assistant::suggestionsFor($scope),
+        );
     }
 
     public function toggle(): void
@@ -167,7 +170,12 @@ class GeminiAssistant extends Component
         $this->dispatch('gemini-run');
     }
 
-    public function run(Assistant $assistant): void
+    /**
+     * @param  mixed  $page  what the open page shows (partials.ask-ai-page), sent
+     *                       by the browser only for a login whose Ask AI reads
+     *                       pages; ask() checks that again
+     */
+    public function run(Assistant $assistant, $page = null): void
     {
         if (! $this->pending) {
             return;
@@ -196,7 +204,7 @@ class GeminiAssistant extends Component
         try {
             // withChanges: this panel shows review cards, so Ask AI may propose
             // changes for a login that may make them (LmsChanges).
-            $answer  = $assistant->ask($user, $last['text'], $history, true);
+            $answer  = $assistant->ask($user, $last['text'], $history, true, is_array($page) ? $page : null);
             $message = ['role' => 'model', 'text' => $answer['text']];
 
             if ($cards = $this->cardsFor($user->id, (array) ($answer['changes'] ?? []))) {
@@ -324,6 +332,10 @@ class GeminiAssistant extends Component
             && in_array(Auth::user()->role, (array) config('gemini.roles', []), true)
             && app(Assistant::class)->available();
 
-        return view('livewire.components.gemini-assistant', ['enabled' => $enabled]);
+        return view('livewire.components.gemini-assistant', [
+            'enabled'   => $enabled,
+            // Reads the open page along with the question (2026-12-24).
+            'readsPage' => $enabled && (bool) LmsScope::for(Auth::user())?->readsPage(),
+        ]);
     }
 }

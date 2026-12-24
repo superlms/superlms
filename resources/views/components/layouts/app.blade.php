@@ -356,6 +356,10 @@
          key is set, so a deployment without one has no button. --}}
     @if (Auth::user() && in_array(Auth::user()->role, (array) config('gemini.roles', [])))
         @livewire('components.gemini-assistant')
+        {{-- … and, where Ask AI reads the open page, what reads it (2026-12-24) --}}
+        @if (\App\Services\Gemini\LmsScope::for(Auth::user())?->readsPage())
+            @include('partials.ask-ai-page')
+        @endif
     @endif
 
     @livewireScripts

@@ -58,7 +58,7 @@
     @if (!empty($trend) || $flat)
         <div class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             @if (!empty($trend))
-                <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-semibold tabular-nums {{ $trend['up'] ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' }}">
+                <span data-ai-say="{{ $trend['up'] ? 'up' : 'down' }}" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-semibold tabular-nums {{ $trend['up'] ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600' }}">
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="{{ $trend['up'] ? 'M12 19V5m-6 6l6-6 6 6' : 'M12 5v14m6-6l-6 6-6-6' }}" />
                     </svg>

@@ -118,6 +118,16 @@ class LmsScope
         return $this->writeModules !== [];
     }
 
+    /**
+     * Whether Ask AI is handed the page open on the screen (user's ask,
+     * 2026-12-24): the main Super Admin, and a sub super admin given write
+     * access to any area. Every other login keeps the plain Ask AI.
+     */
+    public function readsPage(): bool
+    {
+        return $this->isPlatform() && $this->writes();
+    }
+
     /** Whether Ask AI may change records of this module (it must read it too). */
     public function canWrite(string $module): bool
     {
