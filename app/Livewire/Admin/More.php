@@ -42,6 +42,9 @@ class More extends Component
         ['title' => 'Terms & Conditions',   'route' => 'admin.terms-and-condition',  'icon' => 'document-text',          'row' => 3],
         ['title' => 'Privacy Policy',       'route' => 'admin.privacy-policy',       'icon' => 'lock-closed',            'row' => 3],
         ['title' => 'Terms Of Use',         'route' => 'admin.terms-of-use',         'icon' => 'document-text',          'row' => 3],
+
+        // Row 4 — only for a school the Super Admin turned ITI on for (2026-12-25).
+        ['title' => 'ITI',                  'route' => 'admin.iti',                  'icon' => 'wrench-screwdriver',     'row' => 4],
     ];
 
     public $organization = null;

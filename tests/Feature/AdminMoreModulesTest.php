@@ -71,6 +71,11 @@ class AdminMoreModulesTest extends TestCase
 
         foreach ((new More())->items as $item) {
             $key = ModuleAccess::moduleForLink($item['route']);
+            // ITI is ticked in the school's Other tab, and off until then (AdminItiTest).
+            if ($key === 'iti') {
+                $this->assertFalse((bool) config('modules.iti.default'));
+                continue;
+            }
             $this->assertNotNull($key, "{$item['title']} has no module");
             $this->assertArrayHasKey($key, $shown, "{$item['title']} is not offered to the Super Admin");
             $this->assertTrue((bool) config("modules.{$key}.default"), "{$item['title']} is off by default");

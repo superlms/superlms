@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Schema;
  *   payment       Online Payment — its page here (the school's own PhonePe)
  *   credentials   Send Credentials — the WhatsApp switch (App\Services\SchoolWhatsApp)
  *   fee_delete    Delete Fee — the module of that name (config/modules.php), off by default
+ *   iti           ITI — the module of that name, off by default: More → ITI in the school
  *
  * The pages' ticks (and Import's) are rows of module_organization under keys
  * of their own — not of config('modules'), so they never hide a school's page
@@ -40,7 +41,11 @@ class SchoolTools
         'payment'     => 'Online Payment',
         'credentials' => 'Send Credentials',
         'fee_delete'  => 'Delete Fee',
+        'iti'         => 'ITI',
     ];
+
+    /** The ones that are modules of the same key (config/modules.php). */
+    private const MODULES = ['fee_delete', 'iti'];
 
     /** The ones whose arrow opens a page inside the school's view (its detailTab). */
     public const PAGES = ['import', 'custom_fee', 'second_name', 'biometric', 'bank', 'payment'];
@@ -68,6 +73,7 @@ class SchoolTools
             'payment'     => (bool) ($saved[self::FLAGS['payment']] ?? rescue(fn () => (bool) OrganizationPaymentSetting::forOrg($id), false, false)),
             'credentials' => SchoolWhatsApp::credentialsOn($id),
             'fee_delete'  => (bool) ($saved['fee_delete'] ?? (config('modules.fee_delete.default') ?? false)),
+            'iti'         => (bool) ($saved['iti'] ?? (config('modules.iti.default') ?? false)),
         ];
     }
 
@@ -93,10 +99,10 @@ class SchoolTools
         };
     }
 
-    /** Tick or untick one kept in module_organization (Import, the pages, Delete Fee). */
+    /** Tick or untick one kept in module_organization (Import, the pages, Delete Fee, ITI). */
     public static function setFlag(int $orgId, string $item, bool $on): void
     {
-        $key = $item === 'fee_delete' ? 'fee_delete' : (self::FLAGS[$item] ?? null);
+        $key = in_array($item, self::MODULES, true) ? $item : (self::FLAGS[$item] ?? null);
         if ($key === null) {
             return;
         }
@@ -118,7 +124,7 @@ class SchoolTools
         }
 
         return OrganizationModule::where('organization_id', $orgId)
-            ->whereIn('module_key', [...array_values(self::FLAGS), 'fee_delete'])
+            ->whereIn('module_key', [...array_values(self::FLAGS), ...self::MODULES])
             ->pluck('enabled', 'module_key')
             ->map(fn ($v) => (bool) $v)
             ->all();

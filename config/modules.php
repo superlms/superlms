@@ -235,6 +235,13 @@ return [
         'default' => true,
         'links'   => ['admin.terms-of-use'],
     ],
+    // More → ITI: its own students, fees and receipts. OFF until the Super Admin
+    // ticks it in the school's Other tab (App\Support\SchoolTools).
+    'iti' => [
+        'label'   => 'ITI',
+        'default' => false,
+        'links'   => ['admin.iti', 'admin.iti.receipt'],
+    ],
     // App push notifications. Off = no push of any kind reaches the phones of
     // this school's students, teachers or staff (App\Services\FirebaseNotificationService),
     // and the admin's More → Push Notification is not there.

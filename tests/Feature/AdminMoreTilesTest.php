@@ -26,6 +26,7 @@ class AdminMoreTilesTest extends TestCase
             1 => ['Messaging', 'Push Notification', 'Reception', 'Gatepass', 'Users', 'Boards'],
             2 => ['Admissions', 'Website Data', 'Exam Copy', 'Complaints', 'Contact Admin', 'Setting'],
             3 => ['Rules & Regulation', 'About App', 'Rate LMS', 'Terms & Conditions', 'Privacy Policy', 'Terms Of Use'],
+            4 => ['ITI'],   // only for a school ITI is on for (AdminItiTest)
         ], $rows);
         $this->assertNotContains('admin.profile', array_column($more->items, 'route'));
 

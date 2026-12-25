@@ -109,7 +109,7 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         }
         // Nothing ticked yet: names alone, no arrows.
         $this->assertSame(0, substr_count($html, 'data-other-open'));
-        $this->assertStringContainsString('0 of 8 on', $html);
+        $this->assertStringContainsString('0 of 9 on', $html);
     }
 
     public function test_a_page_opens_only_while_its_tool_is_ticked(): void
@@ -121,7 +121,7 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         $this->assertTrue(SchoolTools::on(Organization::find(1), 'bank'));
         $html = $this->html($page);
         $this->assertStringContainsString("wire:click=\"setDetailTab('bank')\" title=\"Open Bank Details\"", $html);
-        $this->assertStringContainsString('1 of 8 on', $html);
+        $this->assertStringContainsString('1 of 9 on', $html);
 
         $page->call('setDetailTab', 'bank')->assertSet('detailTab', 'bank')
             ->assertSee('Bank Account Details')->assertSee('Back to Other', false);
@@ -229,6 +229,20 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         $this->assertFalse(Organization::find(1)->hasModule('fee_delete'));
         $this->assertTrue(Organization::find(1)->hasModule('fees'));
         $this->assertStringNotContainsString('moduleStates.fee_delete', $page->html());
+    }
+
+    public function test_iti_is_ticked_here_and_its_arrow_opens_the_schools_iti(): void
+    {
+        $page = $this->page()->call('setDetailTab', 'other');
+        $this->assertArrayNotHasKey('iti', $page->instance()->shownModules());
+        $this->assertFalse(Organization::find(1)->hasModule('iti'));
+
+        $page->call('toggleOther', 'iti');
+        $this->assertTrue(Organization::find(1)->hasModule('iti'));
+        $this->assertStringContainsString("lmsLoginAsSchool(1, 'iti')", $this->html($page));
+
+        $page->call('toggleOther', 'iti');
+        $this->assertFalse(Organization::find(1)->hasModule('iti'));
     }
 
     public function test_import_is_off_until_ticked_and_its_page_is_the_schools_import(): void

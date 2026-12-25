@@ -553,7 +553,7 @@
                      The Modules tab's look: a tick turns a tool on — Custom Fee and
                      Biometric after the code emailed to the super admin — or shows
                      its page; a ticked one has an arrow to its page (Send Credentials:
-                     Messaging; Delete Fee: the school's own Fee → Payments). An
+                     Messaging; Delete Fee and ITI: the school's own Fee → Payments, and ITI). An
                      unticked one is its name alone. Saved at once, no Save button. --}}
                 @if ($shownTab === 'other')
                     @php
@@ -564,7 +564,8 @@
                         <p class="text-xs text-gray-500">
                             Tick a tool to turn it on for this school, then open it with its arrow. Custom Fee and Biometric
                             ask for a code emailed to you first. Unticking Bank Details, Online Payment or Second Name &amp; Logo
-                            only hides its page here; what is saved on it stays.
+                            only hides its page here; what is saved on it stays. ITI adds an ITI screen to the school's More;
+                            unticking it hides that screen and keeps its students and fees.
                         </p>
 
                         <div class="border border-gray-200 rounded-md">
@@ -609,7 +610,8 @@
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg>
                                                 </a>
                                             @elseif ($tool['goes'] === 'school')
-                                                <button type="button" x-on:click="lmsLoginAsSchool({{ (int) $detailSchool->id }}, 'fee-payments')" title="Open the school's Fee → Payments" aria-label="Open the school's Fee → Payments" class="{{ $arrow }}" data-other-open>
+                                                @php [$to, $toName] = $key === 'iti' ? ['iti', 'ITI'] : ['fee-payments', 'Fee → Payments']; @endphp
+                                                <button type="button" x-on:click="lmsLoginAsSchool({{ (int) $detailSchool->id }}, '{{ $to }}')" title="Open the school's {{ $toName }}" aria-label="Open the school's {{ $toName }}" class="{{ $arrow }}" data-other-open>
                                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6" /></svg>
                                                 </button>
                                             @endif
@@ -2008,7 +2010,7 @@
     <form id="lms-school-login" method="POST" target="superlms-school" class="hidden" wire:ignore
           data-action="{{ route('super-admin.school-login', ['organization' => '999999999']) }}">
         @csrf
-        {{-- Where in the school to land: '' its home; 'fee-payments' its Fee → Payments (Other → Delete Fee). --}}
+        {{-- Where in the school to land: '' its home; 'fee-payments' its Fee → Payments (Other → Delete Fee); 'iti' its More → ITI (Other → ITI). --}}
         <input type="hidden" name="to" value="">
     </form>
 
@@ -2018,7 +2020,7 @@
             const form = document.getElementById('lms-school-login');
             if (!form) return;
             form.action = form.dataset.action.replace('999999999', String(parseInt(orgId, 10)));
-            if (form.elements.to) form.elements.to.value = to === 'fee-payments' ? 'fee-payments' : '';
+            if (form.elements.to) form.elements.to.value = ['fee-payments', 'iti'].includes(to) ? to : '';
             form.submit();
         };
     </script>

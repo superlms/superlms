@@ -135,6 +135,11 @@ Route::middleware(['auth:admin', 'admin', 'module'])->group(function () {
         Route::get('/push-notification', \App\Livewire\Admin\PushNotification::class)->name('admin.push-notification');
         // More → Reception (the visitor book), Gatepass (a student let out, and its slip) and Complaints.
         Route::get('/reception', \App\Livewire\Admin\Reception::class)->name('admin.reception');
+        // More → ITI (a school the Super Admin turned it on for), and its fee receipt.
+        Route::get('/iti', \App\Livewire\Admin\Iti::class)->name('admin.iti');
+        Route::get('/iti/receipt/{id}', [\App\Http\Controllers\Admin\ItiReceiptController::class, 'show'])
+            ->whereNumber('id')
+            ->name('admin.iti.receipt');
         Route::get('/gatepass', \App\Livewire\Admin\Gatepass::class)->name('admin.gatepass');
         Route::get('/gatepass/{id}/pdf', [\App\Http\Controllers\Admin\GatePassController::class, 'pdf'])
             ->whereNumber('id')

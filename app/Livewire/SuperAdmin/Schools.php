@@ -704,11 +704,11 @@ class Schools extends Component
             $tools[$key] = [
                 'label' => $label,
                 'on'    => (bool) ($this->otherStates()[$key] ?? false),
-                // Where the arrow goes: a page here, Messaging, or the school's own Fee → Payments.
+                // Where the arrow goes: a page here, Messaging, or the school's own Fee → Payments or ITI.
                 'goes'  => match (true) {
                     in_array($key, \App\Support\SchoolTools::PAGES, true) => 'page',
                     $key === 'credentials' => $messaging ? 'messaging' : null,
-                    $key === 'fee_delete'  => 'school',
+                    in_array($key, ['fee_delete', 'iti'], true) => 'school',
                     default                => null,
                 },
             ];
@@ -1130,7 +1130,7 @@ class Schools extends Component
      * not listed in Modules or Add School, and never set by their Enable all,
      * Disable all or Save — a new school has them at their default (off).
      */
-    public const OTHER_TAB_MODULES = ['fee_delete'];
+    public const OTHER_TAB_MODULES = ['fee_delete', 'iti'];
 
     /** The modules listed in the Modules tab and the Add School step. */
     public function shownModules(): array
