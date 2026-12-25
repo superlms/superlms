@@ -37,23 +37,29 @@
         </div>
     </div>
 
-    {{-- ─── Landing: quick-start type cards ─────────────────── --}}
+    {{-- ─── Landing: the list types as cards, as Transport's (2026-12-25): four to a row ─── --}}
+    @include('livewire.admin._partials.class-card-styles')
+    @php
+        // Each type's drawing (tile-art) and the tint behind it.
+        $looks = [
+            'student'     => ['students', '#dcf5f0'],   'teacher'     => ['teachers', '#ece9fb'],
+            'fee'         => ['receipt', '#e2f6e8'],    'fee_due'     => ['due', '#ffe6e4'],
+            'transport'   => ['bus', '#fff4d1'],        'exam'        => ['exam', '#ece9fb'],
+            'performance' => ['performance', '#ffe7ec'], 'attendance' => ['attendance', '#dcf5f0'],
+            'id_card'     => ['id_card', '#dcf3f9'],    'admit_card'  => ['admit_card', '#ffeeda'],
+            'report_card' => ['report_card', '#fde7f2'],
+        ];
+    @endphp
     <div class="p-4 sm:p-6">
         <p class="text-sm text-gray-500 mb-4">Choose what you want to list:</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div class="sc-grid">
             @foreach ($definitions as $key => $def)
-                @php $c = $colorMap[$def['color']] ?? $colorMap['blue']; @endphp
-                <button wire:click="startWith('{{ $key }}')"
-                    class="group text-left bg-white rounded-xl border border-gray-200 {{ $c['border'] }} hover:shadow-md transition-all p-4 flex items-start gap-3">
-                    <div class="w-11 h-11 rounded-lg {{ $c['bg'] }} flex items-center justify-center flex-shrink-0">
-                        <svg class="w-6 h-6 {{ $c['text'] }}" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="{{ $def['icon'] }}" />
-                        </svg>
-                    </div>
-                    <div class="min-w-0">
-                        <h3 class="text-sm font-semibold text-gray-900">{{ $def['label'] }}</h3>
-                        <p class="text-xs text-gray-500 mt-0.5 leading-snug">{{ $def['desc'] }}</p>
-                    </div>
+                @php [$art, $tint] = $looks[$key] ?? ['sheet', '#eef4f2']; @endphp
+                <button type="button" wire:key="list-{{ $key }}" wire:click="startWith('{{ $key }}')" class="sc-card go">
+                    @include('livewire.admin._partials.tile-card', [
+                        'title' => $def['label'], 'art' => $art, 'tint' => $tint, 'text' => $def['desc'],
+                        'note' => count($def['columns']) . ' columns to choose from',
+                    ])
                 </button>
             @endforeach
         </div>

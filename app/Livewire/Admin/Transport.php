@@ -175,6 +175,23 @@ class Transport extends Component
     public function updatedActiveTab(): void    { $this->resetPage(); $this->search = ''; }
 
     /**
+     * A route card's "18 students", clicked (2026-12-25): the Transport Students
+     * tab with that route picked, so it lists the students who ride it.
+     */
+    public function showRouteStudents(int $id): void
+    {
+        if (!Transportation::where('organization_id', $this->organizationId)->whereKey($id)->exists()) {
+            $this->notification()->error('Error!', 'Route not found');
+            return;
+        }
+
+        $this->activeTab   = 'students';
+        $this->filterRoute = (string) $id;
+        $this->search      = '';
+        $this->resetPage();
+    }
+
+    /**
      * The filter bar's Clear, on every tab. It used to be a string of $set
      * calls on the button itself, of which only the first ran — so only the
      * search box was ever cleared.

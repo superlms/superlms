@@ -2,7 +2,8 @@
      for every vehicle of a route — the same route run by a Bus and a Van is
      two, each with its own driver, students and status. The vehicle's drawing
      beside the route's name; the driver; pickup, drop and the monthly fare; the
-     riders against the seats with the year's fare; the actions. The dot in the actions still turns the route on or off. --}}
+     riders against the seats with the year's fare — the riders open the Transport
+     Students tab on this route; the actions. The dot in the actions still turns the route on or off. --}}
 @include('livewire.admin._partials.class-card-styles')
 @if ($transportations->count())
     <div class="sc-grid">
@@ -39,7 +40,7 @@
                 </div>
                 <div class="sc-info">
                     <div class="sc-meta">
-                        <p><b>{{ number_format($t->students) }}</b> {{ $t->students === 1 ? 'student' : 'students' }}@if ($t->capacity > 0) of <b>{{ number_format($t->capacity) }}</b> seats @endif</p>
+                        <p><button type="button" wire:click.stop="showRouteStudents({{ $t->key }})" class="sc-link" title="See the students of this route"><b>{{ number_format($t->students) }}</b> {{ $t->students === 1 ? 'student' : 'students' }}</button>@if ($t->capacity > 0) of <b>{{ number_format($t->capacity) }}</b> seats @endif</p>
                         <p title="{{ $billableMonths }} months">₹{{ number_format($this->annualFee($t->monthly_fee), 0) }} · {{ $billableMonths }} mo</p>
                     </div>
                     @if ($t->capacity > 0)

@@ -25,16 +25,32 @@ class AdminMoreTilesTest extends TestCase
         ], array_column($more->items, 'title'));
         $this->assertNotContains('admin.profile', array_column($more->items, 'route'));
 
-        // Nineteen tiles: 5, 5, 5, 4 — each carries how many share its row.
+        // Nineteen tiles, four to a row as Transport's cards: 4, 4, 4, 4, 3 — each carries how many share its row.
         $html = view('livewire.admin.more', ['items' => $more->items, 'organization' => 9])->render();
         $this->assertStringNotContainsString('--row', $html);
-        $this->assertSame(15, substr_count($html, '--cols: 5;'));
-        $this->assertSame(4, substr_count($html, '--cols: 4;'));
+        $this->assertSame(16, substr_count($html, '--cols: 4"'));
+        $this->assertSame(3, substr_count($html, '--cols: 3"'));
         $this->assertStringNotContainsString('>Profile<', $html);
     }
 
-    public function test_rows_are_even_and_never_over_six(): void
+    public function test_each_is_a_transport_style_card_with_its_own_drawing(): void
     {
-        $this->assertSame([[], [1], [6], [4, 3], [6, 6, 5], [6, 6, 6]], array_map(More::perRow(...), [0, 1, 6, 7, 17, 18]));
+        $more = new More();
+        $more->mount();
+        $html = view('livewire.admin.more', ['items' => $more->items, 'organization' => 9])->render();
+
+        $this->assertSame(19, substr_count($html, 'class="sc-card go more-card"'));
+        $this->assertStringNotContainsString('sk-tile-ic"', $html);
+        $this->assertCount(19, array_unique(array_column($more->items, 'art')));
+        $blank = view('livewire.admin._partials.tile-art', ['art' => 'no such drawing'])->render();
+        foreach ($more->items as $item) {
+            $this->assertNotSame('', $item['desc']);
+            $this->assertNotSame($blank, view('livewire.admin._partials.tile-art', ['art' => $item['art']])->render(), $item['title']);
+        }
+    }
+
+    public function test_rows_are_even_and_never_over_four(): void
+    {
+        $this->assertSame([[], [1], [3, 3], [4, 3], [4, 4, 3, 3, 3], [4, 4, 4, 3, 3]], array_map(More::perRow(...), [0, 1, 6, 7, 17, 18]));
     }
 }

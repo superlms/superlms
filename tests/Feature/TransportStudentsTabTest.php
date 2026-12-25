@@ -197,6 +197,30 @@ class TransportStudentsTabTest extends TestCase
         $this->assertStringContainsString('₹5,600', $table);
     }
 
+    /** Routes → a card's "2 students" opens this tab on that route (2026-12-25). */
+    #[DataProvider('pages')]
+    public function test_a_route_cards_student_count_opens_its_students(string $pageClass): void
+    {
+        $this->rider('Asha');
+        $this->rider('Bina');
+        $other = DB::table('transportations')->insertGetId(['organization_id' => $this->org, 'route_name' => 'Rampur', 'route_group' => 'g2', 'monthly_fee' => 500, 'is_active' => 1]);
+        $away = DB::table('transportations')->insertGetId(['organization_id' => 99, 'route_name' => 'Elsewhere', 'route_group' => 'g3', 'monthly_fee' => 500, 'is_active' => 1]);
+        $cid = DB::table('student_details')->insertGetId(['organization_id' => $this->org, 'full_name' => 'Chetan', 'admission_no' => 'A-CHE', 'standard_id' => 1, 'section_id' => 1]);
+        DB::table('transportation_students')->insert(['organization_id' => $this->org, 'transportation_id' => $other, 'student_detail_id' => $cid]);
+
+        $page = Livewire::test($pageClass)->set('search', 'Sector');
+        // Its own click, so the card's View panel stays shut.
+        $page->assertSeeHtml('wire:click.stop="showRouteStudents(' . $this->route . ')"')
+            ->call('showRouteStudents', $this->route)
+            ->assertSet('activeTab', 'students')->assertSet('filterRoute', (string) $this->route)
+            ->assertSet('search', '')->assertSet('showRouteView', false)
+            ->assertSee('Asha')->assertSee('Bina')->assertDontSee('Chetan');
+
+        // Another school's route opens nothing.
+        Livewire::test($pageClass)->call('showRouteStudents', $away)
+            ->assertSet('activeTab', 'transportation')->assertSet('filterRoute', '');
+    }
+
     #[DataProvider('pages')]
     public function test_view_is_a_plain_list_with_the_months_under_it(string $pageClass): void
     {

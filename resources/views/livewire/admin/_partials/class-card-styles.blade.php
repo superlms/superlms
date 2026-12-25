@@ -1,5 +1,5 @@
 {{-- The small cards of Classes, Sections, Subjects, Transport's Routes and
-     Drivers, and Exams (2026-12-25): four to a row, and low enough that a
+     Drivers, Exams, Lists and More (2026-12-25): four to a row, and low enough that a
      1366 × 768 laptop shows three rows of classes, or two of the others,
      without a scroll. A tinted top with the name on the left and a drawing on
      the right (.sc-top, --tc its tint), the details, then the actions. --}}
@@ -58,6 +58,15 @@
     .sc-btn:focus-visible { outline: 2px solid #b1e6db; outline-offset: 2px; }
     .sc-go { margin-left: auto; } .sc-go:hover { transform: translateX(2px); }
     .sc-status { margin-left: auto; font-size: 12px; font-weight: 600; } .sc-status:hover { text-decoration: underline; }
+    /* The riders on a route's card: a link in the text's own look. */
+    .sc-link { font: inherit; color: #0f766e; cursor: pointer; } .sc-link b { color: inherit; } .sc-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+    .sc-link:focus-visible { outline: 2px solid #b1e6db; outline-offset: 2px; border-radius: 4px; }
+    /* A card that is itself one link or button (tile-card: Lists and More). */
+    a.sc-card, button.sc-card { width: 100%; text-align: left; text-decoration: none; padding: 0; cursor: pointer; }
+    a.sc-card:focus-visible, button.sc-card:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+    .sc-two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; box-sizing: content-box; padding-bottom: 0; margin-bottom: 8px; }
+    .sc-open { cursor: inherit; } .sc-note { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 17px; color: #6b7c76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sc-card:hover .sc-open .sc-go { background: #0d9488; color: #fff; transform: translateX(2px); }
     @media (pointer: coarse) { .sc-btn { width: 34px; height: 34px; } .sc-dotbtn { width: 32px; height: 32px; } }
     @media (prefers-reduced-motion: reduce) { .sc-top > svg { transition: none; } .sc-card:hover .sc-top > svg { transform: none; } }
 </style>
