@@ -1,7 +1,9 @@
 <div class="min-h-screen bg-gray-50">
 
-    {{-- ══════════ TABS ══════════ --}}
-    <div class="bg-white border-b border-gray-200 px-3 sm:px-6 sticky top-0 z-40 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    {{-- ══════════ TABS ══════════
+         While reading they scroll away and the title row stays on top
+         instead; back at the top they are there again (2026-12-25). --}}
+    <div class="bg-white border-b border-gray-200 px-3 sm:px-6 {{ $activeTab === 'view' && $termOfUse ? '' : 'sticky top-0 z-40' }} overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <nav class="flex gap-1 min-w-max">
             <button wire:click="switchTab('view')"
                 class="py-3 sm:py-3.5 px-3 sm:px-5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap
@@ -49,7 +51,7 @@
             @endphp
 
             {{-- COMPACT HEADER (fees style) --}}
-            <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
+            <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 sticky top-0 z-30">
                 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:min-h-9">
                     <div class="flex items-center gap-3 min-w-0">
                         <div class="min-w-0">

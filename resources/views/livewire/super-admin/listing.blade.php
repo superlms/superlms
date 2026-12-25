@@ -84,6 +84,7 @@
                 <table class="min-w-full text-sm">
                     <thead>
                         <tr class="bg-gray-50 border-b border-gray-200 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                            <th class="px-4 py-3 w-14">S.No</th>
                             <th class="px-4 py-3">School</th>
                             <th class="px-4 py-3">Location</th>
                             <th class="px-4 py-3">Contact</th>
@@ -97,14 +98,15 @@
                     <tbody class="divide-y divide-gray-100">
                         @forelse ($schools as $school)
                             <tr class="hover:bg-gray-50/70" wire:key="school-{{ $school->id }}">
+                                <td class="px-4 py-3 text-xs text-gray-500 tabular-nums">{{ $schools->firstItem() + $loop->index }}</td>
                                 {{-- School (logo + name + address) --}}
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-3 min-w-0">
-                                        <div class="w-10 h-10 rounded-lg border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center flex-shrink-0">
+                                        <div class="w-7 h-7 rounded-full border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center flex-shrink-0">
                                             @if ($school->logo)
                                                 <img src="{{ $school->logo }}" alt="{{ $school->name }}" class="w-full h-full object-cover">
                                             @else
-                                                <span class="text-base">🏫</span>
+                                                <span class="text-xs leading-none">🏫</span>
                                             @endif
                                         </div>
                                         <div class="min-w-0">
@@ -172,7 +174,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-16 text-center">
+                                <td colspan="9" class="px-4 py-16 text-center">
                                     <div class="text-4xl mb-3">🏫</div>
                                     <h3 class="text-base font-semibold text-gray-800">No schools listed yet</h3>
                                     <p class="text-sm text-gray-500 mt-1">Click <span class="font-semibold text-indigo-600">Add School</span> to list your first prospective school.</p>

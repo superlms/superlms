@@ -215,7 +215,13 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         $this->assertStringContainsString("lmsLoginAsSchool(1, 'fee-payments')", $page->html());
 
         // The Modules tab's Disable all and Save leave it as the Other tab set it…
-        $page->call('setDetailTab', 'modules')->call('disableAllModules')->call('saveModules');
+        // Save Module Access is dull until a tick differs from what is saved (2026-12-25).
+        $page->call('setDetailTab', 'modules');
+        $this->assertFalse($page->instance()->modulesChanged());
+        $page->call('disableAllModules');
+        $this->assertTrue($page->instance()->modulesChanged());
+        $page->call('saveModules');
+        $this->assertFalse($page->instance()->modulesChanged());
         $this->assertTrue(Organization::find(1)->hasModule('fee_delete'));
         $this->assertFalse(Organization::find(1)->hasModule('fees'));
         // …and Enable all too, the other way round.

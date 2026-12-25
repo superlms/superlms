@@ -3,6 +3,7 @@
 namespace App\Livewire\SuperAdmin;
 
 use App\Jobs\SchoolDataMailSend;
+use App\Models\AcademicSession;
 use App\Models\Admin\AdminEmployee;
 use App\Models\Admin\Fee\FeePayment;
 use App\Models\Organization;
@@ -34,6 +35,10 @@ use WireUi\Traits\WireUiActions;
  * those PDFs to the school's registered email; the header's Excel menu
  * downloads the students, teachers, staff, classes or fees as a sheet.
  *
+ * No school is picked at first (user's ask, 2026-12-25): the page opens on
+ * every school of the current session together — the same figures added up,
+ * and a row per school that opens it.
+ *
  * No lists of records on the page itself (the user had them taken off).
  *
  * A sub super-admin limited to one school sees only that school.
@@ -62,19 +67,21 @@ class SchoolData extends Component
 
     public function mount(): void
     {
-        if ($locked = $this->lockedSchool()) {
-            $this->school = $locked;
-        } elseif (!$this->school || !Organization::whereKey($this->school)->exists()) {
-            $this->school = Organization::orderBy('name')->value('id');
-        }
+        $this->keepToSchool();
     }
 
     public function updatedSchool(): void
     {
+        $this->keepToSchool();
+    }
+
+    /** Their own school for a login limited to one; else the picked one, or none = every school. */
+    private function keepToSchool(): void
+    {
         if ($locked = $this->lockedSchool()) {
             $this->school = $locked;
         } elseif (!$this->school || !Organization::whereKey($this->school)->exists()) {
-            $this->school = Organization::orderBy('name')->value('id');
+            $this->school = null;
         }
     }
 
@@ -182,6 +189,12 @@ class SchoolData extends Component
      */
     private function analytics(int $org, array $pdfCounts): array
     {
+        return $this->figures($org) + ['usage' => $this->usage($pdfCounts)];
+    }
+
+    /** One school's figures, all but the functionalities' use. */
+    private function figures(int $org): array
+    {
         $monthly = SchoolMonthly::forSchool($org, self::MONTHS);
 
         return [
@@ -196,8 +209,109 @@ class SchoolData extends Component
                 'thisMonth' => (float) (end($monthly['fee']) ?: 0),
                 'modes'     => $this->feeModes($org),
             ],
-            'usage'      => $this->usage($pdfCounts),
         ];
+    }
+
+    /** The schools of the current session: on SuperLMS by its last day, as Session lists them. */
+    private function sessionSchools(?AcademicSession $session)
+    {
+        return Organization::query()
+            ->when($session, fn ($q) => $q->where(fn ($q) => $q->whereNull('created_at')
+                ->orWhere('created_at', '<=', $session->ends_on->copy()->endOfDay())))
+            ->orderBy('name')
+            ->get(['id', 'name', 'logo', 'status']);
+    }
+
+    /**
+     * Every school of the current session together: each one's own figures
+     * (so they are the ones its page shows) added up, and a row per school.
+     * Kept for two minutes — the page is read again and again while open.
+     */
+    private function allSchools(?AcademicSession $session): ?array
+    {
+        return cache()->remember('sa_school_data_all:' . ($session?->id ?? 0) . ':' . now()->toDateString(), 120, function () use ($session) {
+            $schools = $this->sessionSchools($session);
+            $each    = $schools->map(fn ($s) => $this->figures((int) $s->id));
+            if ($each->isEmpty()) {
+                return null;
+            }
+
+            $sum    = fn (string $key) => $each->sum(fn ($a) => data_get($a, $key));
+            $series = fn (string $key) => array_map(fn (...$v) => array_sum($v), ...[...$each->map(fn ($a) => data_get($a, $key))->all(), array_fill(0, self::MONTHS, 0)]);
+            $added  = fn (string $kind, array $keys) => array_combine($keys, array_map(fn ($k) => $sum("$kind.$k"), $keys)) + ['added' => $series("$kind.added")];
+            $pct    = fn ($part, $whole) => $whole > 0 ? round($part / $whole * 100, 1) : null;
+
+            $students = $added('students', ['total', 'active', 'inactive', 'thisMonth', 'boys', 'girls', 'otherGender', 'noClass']);
+            $teachers = $added('teachers', ['total', 'active', 'inactive', 'thisMonth', 'marked', 'present']);
+            $teachers['presentPct'] = $pct($teachers['present'], $teachers['marked']);
+
+            $week = [];
+            foreach ($each->first()['attendance']['week'] as $i => $day) {
+                $marked = $sum("attendance.week.$i.marked");
+                $week[] = ['marked' => $marked, 'present' => $sum("attendance.week.$i.present"),
+                    'pct' => $pct($sum("attendance.week.$i.present"), $marked)] + $day;
+            }
+
+            $types = [];
+            $modes = [];
+            foreach ($each as $a) {
+                foreach ($a['staff']['byType'] as $t) {
+                    $types[$t['label']] = ($types[$t['label']] ?? 0) + $t['count'];
+                }
+                foreach ($a['fee']['modes'] as $m) {
+                    $modes[$m['label']] = ($modes[$m['label']] ?? 0) + $m['value'];
+                }
+            }
+            arsort($types);
+
+            $rows = $schools->map(fn ($s, $i) => [
+                'id'        => (int) $s->id,
+                'name'      => $s->name,
+                'logo'      => $s->logo,
+                'active'    => (bool) $s->status,
+                'students'  => $each[$i]['students']['total'],
+                'teachers'  => $each[$i]['teachers']['total'],
+                'present'   => $each[$i]['attendance']['pct'],
+                'totalFee'  => $each[$i]['fee']['totalFee'],
+                'collected' => $each[$i]['fee']['collected'],
+                'remaining' => $each[$i]['fee']['remaining'],
+            ]);
+            $ranked = $rows->sortByDesc('students')->filter(fn ($r) => $r['students'] > 0)->values();
+
+            return [
+                'schools'    => $rows->all(),
+                'months'     => $each->first()['months'],
+                'students'   => $students,
+                'teachers'   => $teachers,
+                'staff'      => [
+                    'total'  => $sum('staff.total'),
+                    'active' => $sum('staff.active'),
+                    'bill'   => $sum('staff.bill'),
+                    'byType' => array_map(fn ($l, $c) => ['label' => $l, 'count' => $c], array_keys($types), $types),
+                ],
+                'classes'    => [
+                    'classes'  => $sum('classes.classes'),
+                    'sections' => $sum('classes.sections'),
+                    'average'  => $ranked->isEmpty() ? 0 : (int) round($ranked->sum('students') / $ranked->count()),
+                    'rows'     => $ranked->take(8)->map(fn ($r) => ['label' => $r['name'], 'count' => $r['students']])->all(),
+                    'more'     => max(0, $ranked->count() - 8),
+                ],
+                'attendance' => [
+                    'marked'    => $sum('attendance.marked'),
+                    'present'   => $sum('attendance.present'),
+                    'absent'    => $sum('attendance.absent'),
+                    'pct'       => $pct($sum('attendance.present'), $sum('attendance.marked')),
+                    'week'      => $week,
+                    'monthPct'  => $pct($sum('attendance.monthPresent'), $sum('attendance.monthMarked')),
+                    'monthDays' => $each->max(fn ($a) => $a['attendance']['monthDays']),
+                ],
+                'fee'        => [
+                    'byMonth' => $series('fee.byMonth'),
+                    'modes'   => $this->modeParts($modes),
+                ] + collect(['totalFee', 'collected', 'remaining', 'transportFee', 'academicFee', 'lastYearDues', 'thisMonth'])
+                    ->mapWithKeys(fn ($k) => [$k => (float) $sum("fee.$k")])->all(),
+            ];
+        });
     }
 
     /** A figure that needs a table or column some schools' databases may lack. */
@@ -314,6 +428,7 @@ class SchoolData extends Component
                 'label'  => $day->format('D'),
                 'date'   => $day->format('d M'),
                 'marked' => (int) ($row->total ?? 0),
+                'present' => (int) ($row->present ?? 0),
                 'pct'    => $row && $row->total > 0 ? round($row->present / $row->total * 100, 1) : null,
             ];
         }
@@ -334,6 +449,8 @@ class SchoolData extends Component
             'week'      => $week,
             'monthPct'  => $monthMarked > 0 ? round($monthPresent / $monthMarked * 100, 1) : null,
             'monthDays' => $month->count(),
+            'monthMarked'  => $monthMarked,
+            'monthPresent' => $monthPresent,
         ];
     }
 
@@ -363,15 +480,28 @@ class SchoolData extends Component
             $add('transport_fee_payments');
         }
 
-        arsort($modes);
+        $named = [];
+        foreach ($modes as $mode => $amount) {
+            $label = in_array($mode, ['upi', 'neft', 'rtgs', 'imps'], true) ? strtoupper($mode) : Str::headline($mode);
+            $named[$label] = ($named[$label] ?? 0) + $amount;
+        }
+
+        return $this->modeParts($named);
+    }
+
+    /** [name => amount] as a donut's parts: the five biggest, then the rest as "Others". */
+    private function modeParts(array $modes): array
+    {
+        $rest = $modes['Others'] ?? 0;
+        unset($modes['Others']);
         $modes = array_filter($modes, fn ($v) => $v > 0);
+        arsort($modes);
 
         $parts = [];
-        foreach (array_slice($modes, 0, 5, true) as $mode => $amount) {
-            $label   = in_array($mode, ['upi', 'neft', 'rtgs', 'imps'], true) ? strtoupper($mode) : Str::headline($mode);
+        foreach (array_slice($modes, 0, 5, true) as $label => $amount) {
             $parts[] = ['label' => $label, 'value' => $amount, 'color' => self::SHADES[count($parts)]];
         }
-        $rest = array_sum(array_slice($modes, 5));
+        $rest += array_sum(array_slice($modes, 5));
         if ($rest > 0) {
             $parts[] = ['label' => 'Others', 'value' => $rest, 'color' => '#e5e7eb'];
         }
@@ -490,12 +620,14 @@ class SchoolData extends Component
     {
         $org       = $this->org();
         $pdfCounts = $org ? Exporter::counts($org->id) : [];
+        $session   = AcademicSession::current();
 
         return view('livewire.super-admin.school-data', [
             'schools'    => $this->lockedSchool() ? collect() : Organization::orderBy('name')->get(['id', 'name']),
             'locked'     => (bool) $this->lockedSchool(),
             'org'        => $org,
-            'an'         => $org ? $this->analytics($org->id, $pdfCounts) : null,
+            'an'         => $org ? $this->analytics($org->id, $pdfCounts) : $this->allSchools($session),
+            'session'    => $session?->name ?? AcademicYear::label(),
             'pdfCounts'  => $pdfCounts,
             'mailStatus' => $org ? SchoolDataMailSend::status($org->id) : null,
         ]);

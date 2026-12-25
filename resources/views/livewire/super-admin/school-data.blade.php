@@ -44,12 +44,13 @@
     <div class="sk-head">
         <div class="sk-title">
             <h1>School Data</h1>
-            <p class="hidden sm:block">Analytics and functionalities of one school</p>
+            <p class="hidden sm:block">{{ $org ? 'Analytics and functionalities of one school' : 'Every school together · Session ' . $session }}</p>
         </div>
 
         <div class="sk-right">
             @unless ($locked)
                 <select wire:model.live="school" aria-label="School" class="sk-select" style="height: 36px; max-width: 18rem; font-size: 13.5px">
+                    <option value="">All schools</option>
                     @foreach ($schools as $s)
                         <option value="{{ $s->id }}">{{ $s->name }}</option>
                     @endforeach
@@ -103,7 +104,7 @@
     @endif
 
     <div class="p-4 sm:p-6 pt-4 sm:pt-5">
-        @if (!$org)
+        @if (!$an)
             <div class="sa-card px-6 py-16 text-center">
                 <div class="w-12 h-12 mx-auto mb-3 rounded-full bg-violet-50 text-violet-600 flex items-center justify-center">
                     <x-icon name="circle-stack" class="w-5 h-5" />
@@ -119,13 +120,56 @@
                 $cl  = $an['classes'];
                 $at  = $an['attendance'];
                 $fee = $an['fee'];
-                $use = $an['usage'];
+                $use = $an['usage'] ?? null;   // one school's only
                 $feePct = $pctOf($fee['collected'], $fee['totalFee']);
             @endphp
 
             {{-- ══════════════════ TAB 1 — ANALYTICS ══════════════════ --}}
-            <section class="space-y-5" data-sd="analytics" x-show="tab === 'analytics'" style="display: none">
+            <section class="space-y-5" data-sd="analytics" wire:key="sd-analytics-{{ $org ? 'one' : 'all' }}" @if ($org) x-show="tab === 'analytics'" style="display: none" @endif>
 
+            @if (!$org)
+            {{-- ══════════ Every school of the session, a row each; its name opens it ══════════ --}}
+            <div class="sa-card overflow-hidden" data-all-schools>
+                <div class="px-5 py-4 flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h3 class="sa-card-title">Schools</h3>
+                        <p class="sa-card-sub">Pick one to see its own data</p>
+                    </div>
+                    <span class="sa-chip">{{ $num(count($an['schools'])) }} in {{ $session }}</span>
+                </div>
+                <div class="overflow-x-auto border-t border-gray-100">
+                    <table class="sk-table">
+                        <thead>
+                            <tr>
+                                <th>S.No</th><th>School</th><th class="num">Students</th><th class="num">Teachers</th><th class="num">Present today</th>
+                                <th class="num">Total fee</th><th class="num">Collected</th><th class="num">Pending</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($an['schools'] as $row)
+                                <tr wire:key="sd-school-{{ $row['id'] }}">
+                                    <td class="text-gray-500 tabular-nums">{{ $loop->iteration }}</td>
+                                    <td>
+                                        <button type="button" wire:click="$set('school', {{ $row['id'] }})" class="flex items-center gap-2.5 text-left font-semibold hover:text-teal-700" title="Open {{ $row['name'] }}">
+                                            <span class="w-7 h-7 rounded-full border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center flex-shrink-0 text-[11px] text-gray-500">
+                                                @if ($row['logo'])<img src="{{ $row['logo'] }}" alt="" class="w-full h-full object-cover">@else{{ mb_strtoupper(mb_substr($row['name'], 0, 1)) }}@endif
+                                            </span>
+                                            <span>{{ $row['name'] }}@unless ($row['active']) <span class="an-tag rose">Inactive</span>@endunless</span>
+                                        </button>
+                                    </td>
+                                    <td class="num">{{ $num($row['students']) }}</td>
+                                    <td class="num">{{ $num($row['teachers']) }}</td>
+                                    <td class="num">{{ $row['present'] !== null ? $row['present'] . '%' : '—' }}</td>
+                                    <td class="num">{{ $inr($row['totalFee']) }}</td>
+                                    <td class="num">{{ $inr($row['collected']) }}</td>
+                                    <td class="num">{{ $inr($row['remaining']) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            @else
             {{-- ══════════ School Detail ══════════ --}}
             <div class="sa-card p-5 sm:p-6" data-school-detail>
                 <div class="flex items-start justify-between gap-3">
@@ -171,6 +215,8 @@
                     @endforeach
                 </dl>
             </div>
+
+            @endif
 
             {{-- ══════════ Analytics — KPIs ══════════ --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
@@ -281,15 +327,15 @@
                 <div class="sa-card p-5 min-w-0 flex flex-col" data-an-classes>
                     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-4">
                         <div class="min-w-0">
-                            <h3 class="sa-card-title">Students by Class</h3>
-                            <p class="sa-card-sub">The classes with the most students</p>
+                            <h3 class="sa-card-title">{{ $org ? 'Students by Class' : 'Students by School' }}</h3>
+                            <p class="sa-card-sub">{{ $org ? 'The classes with the most students' : 'The schools with the most students' }}</p>
                         </div>
                         <span class="sa-chip">{{ $num($cl['classes']) }} {{ $cl['classes'] === 1 ? 'class' : 'classes' }} · {{ $num($cl['sections']) }} {{ $cl['sections'] === 1 ? 'section' : 'sections' }}</span>
                     </div>
-                    @include('livewire.super-admin.partials.an-bars', ['rows' => $cl['rows'], 'empty' => 'No students in a class yet'])
+                    @include('livewire.super-admin.partials.an-bars', ['rows' => $cl['rows'], 'empty' => $org ? 'No students in a class yet' : 'No students yet'])
                     <p class="sd-foot mt-auto">
-                        About <b>{{ $num($cl['average']) }}</b> students a class
-                        @if ($cl['more'] > 0) · <b>{{ $num($cl['more']) }}</b> more {{ $cl['more'] === 1 ? 'class' : 'classes' }} not shown @endif
+                        About <b>{{ $num($cl['average']) }}</b> students a {{ $org ? 'class' : 'school' }}
+                        @if ($cl['more'] > 0) · <b>{{ $num($cl['more']) }}</b> more {{ $org ? ($cl['more'] === 1 ? 'class' : 'classes') : ($cl['more'] === 1 ? 'school' : 'schools') }} not shown @endif
                     </p>
                 </div>
 
@@ -335,7 +381,7 @@
                 </div>
 
                 {{-- How fees were paid --}}
-                <div class="sa-card p-5 min-w-0 flex flex-col" data-an-modes>
+                <div class="sa-card p-5 min-w-0 flex flex-col {{ $org ? '' : 'lg:col-span-2' }}" data-an-modes>
                     <div class="mb-4">
                         <h3 class="sa-card-title">Fee by Payment Mode</h3>
                         <p class="sa-card-sub">This session's payments, by how they were made</p>
@@ -353,7 +399,8 @@
                     @endif
                 </div>
 
-                {{-- How much each functionality is used --}}
+                {{-- How much each functionality is used — one school's --}}
+                @if ($use)
                 <div class="sa-card p-5 min-w-0 flex flex-col" data-an-usage>
                     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                         <div class="min-w-0">
@@ -370,10 +417,12 @@
                         <p class="sd-foot mt-auto">Not used yet: {{ implode(', ', array_slice($use['unused'], 0, 8)) }}{{ count($use['unused']) > 8 ? ' and ' . (count($use['unused']) - 8) . ' more' : '' }}</p>
                     @endif
                 </div>
+                @endif
             </div>
 
             </section>
 
+            @if ($org)
             {{-- ══════════════════ TAB 2 — FUNCTIONALITIES ══════════════════
                  Each with its PDF, two to a row: all the school's records
                  there, plainly laid out (App\Support\SchoolPdf). Send to Mail,
@@ -434,6 +483,7 @@
                 </ul>
             </div>
             </section>
+            @endif
         @endif
     </div>
 </div>

@@ -197,6 +197,31 @@ class SuperAdminSchoolDataTest extends TestCase
         $page->set('school', self::OTHER)->assertSee('Sunrise Academy')->assertDontSee('Class 8')->assertSee('Class 9');
     }
 
+    /** No school is picked at first: every school of the session, added up (2026-12-25). */
+    public function test_it_opens_on_every_school_together(): void
+    {
+        $this->signIn();
+
+        $page = Livewire::test(SchoolData::class)->assertSet('school', null)
+            ->assertSee('All schools')->assertSee('Adarsh Public School')->assertSee('Sunrise Academy')
+            ->assertSee('Students by School')
+            ->assertDontSee('School Detail')->assertDontSee('Functionality Usage')->assertDontSee('Send to Mail')->assertDontSee('Export Excel');
+
+        $an = $page->viewData('an');
+        $this->assertSame([3, 2, 1], [$an['students']['total'], $an['students']['active'], $an['students']['inactive']]);
+        $this->assertEquals(24000, $an['staff']['bill']);
+        $this->assertEquals([2000, 1499], [$an['fee']['totalFee'], $an['fee']['collected']]);
+        $this->assertEquals(1499, array_sum($an['fee']['byMonth']));
+        $this->assertEqualsCanonicalizing(['Cash', 'UPI'], array_column($an['fee']['modes'], 'label'));
+        $this->assertSame(50.0, $an['attendance']['pct']);
+        $this->assertSame([2, 1], array_column($an['schools'], 'students'));
+
+        // Its row opens a school; "All schools" goes back; an unknown one is none.
+        $page->set('school', self::OTHER)->assertSee('School Detail')->assertSee('Functionality Usage')
+            ->set('school', '')->assertSet('school', null)->assertSee('Students by School')
+            ->set('school', 999)->assertSet('school', null);
+    }
+
     public function test_a_sub_super_admin_limited_to_one_school_sees_only_it(): void
     {
         $this->signIn('sub-super-admin', self::SCHOOL);

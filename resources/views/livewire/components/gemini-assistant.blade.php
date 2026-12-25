@@ -95,8 +95,11 @@
                     if (! slot) return;
 
                     const look = () => {
-                        const own = slot.offsetHeight - (slot.classList.contains('gem-room') ? 80 : 0);
-                        slot.classList.toggle('gem-room', own > main.clientHeight + 4);
+                        const own = slot.offsetHeight - (slot.classList.contains('gem-room') ? 52 : 0);
+                        const room = slot.classList.toggle('gem-room', own > main.clientHeight + 4);
+                        // The room in the page's own colour, so it is not seen as an empty band.
+                        const tint = room && slot.firstElementChild ? getComputedStyle(slot.firstElementChild).backgroundColor : '';
+                        if (slot.dataset.gemTint !== tint) { slot.dataset.gemTint = tint; slot.style.backgroundColor = tint; }
                         this.aside = [...slot.querySelectorAll('.fixed > div.absolute.top-0.right-0.bottom-0')]
                             .some((panel) => panel.getClientRects().length > 0);
                     };
@@ -595,7 +598,7 @@
                 .gem-fab-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #0d9488; }
                 .gem-fab-dot.is-busy { animation: gem-blink 1.3s infinite; }
                 /* Room under a long page, so its last row (Next, Delete) scrolls clear of the button. */
-                #main-scroll > div > .lms-slot.gem-room { padding-bottom: 80px; }
+                #main-scroll > div > .lms-slot.gem-room { padding-bottom: 52px; }
                 /* A chat's own Send sits in that corner: above it. */
                 body:has(#main-scroll [data-ask-ai-lift]) .gem-fab { bottom: 88px; }
                 /* A slide-in has its Save there: the button waits on the page's left,

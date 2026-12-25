@@ -68,6 +68,10 @@ class Schools extends Component
     // ── Per-school module toggles (module_key => bool) ─────────────────────────
     public array $moduleStates = [];
 
+    /** The ticks as last saved: Save Module Access is dull until one differs (2026-12-25). */
+    #[\Livewire\Attributes\Locked]
+    public array $savedModules = [];
+
     // Fees → "Fee submitted date = fee date" (App\Support\FeeSubmittedDate).
     public bool $feeSubmittedAsPaymentDate = false;
 
@@ -858,6 +862,7 @@ class Schools extends Component
     {
         if (!$this->detailSchool) {
             $this->moduleStates              = [];
+            $this->savedModules              = [];
             $this->feeSubmittedAsPaymentDate = false;
             return;
         }
@@ -876,6 +881,25 @@ class Schools extends Component
         }
 
         $this->moduleStates = $states;
+        $this->savedModules = $this->moduleTicks();
+    }
+
+    /** What Save Module Access would save now: this tab's ticks, and the fee date option. */
+    private function moduleTicks(): array
+    {
+        $ticks = [];
+        foreach (config('modules', []) as $key => $def) {
+            if (!in_array($key, self::OTHER_TAB_MODULES, true)) {
+                $ticks[$key] = (bool) ($this->moduleStates[$key] ?? ($def['default'] ?? true));
+            }
+        }
+
+        return $ticks + [\App\Support\FeeSubmittedDate::KEY => $this->feeSubmittedAsPaymentDate];
+    }
+
+    public function modulesChanged(): bool
+    {
+        return $this->moduleTicks() != $this->savedModules;
     }
 
     public function enableAllModules(): void
@@ -916,6 +940,7 @@ class Schools extends Component
         }
 
         \App\Support\FeeSubmittedDate::setEnabled((int) $this->detailSchool->id, $this->feeSubmittedAsPaymentDate);
+        $this->savedModules = $this->moduleTicks();
 
         $this->notification()->success('Module access updated successfully!');
     }

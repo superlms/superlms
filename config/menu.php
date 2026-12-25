@@ -357,16 +357,16 @@ return [
             'prefix' => 'super-admin.privacy-policy',
         ],
         [
-            'title' => 'Rating',
-            'link' => 'super-admin.rating',
-            'icon' => 'star',
-            'prefix' => 'super-admin.rating',
-        ],
-        [
             'title' => 'About App',
             'link' => 'super-admin.about-app',
             'icon' => 'archive-box',
             'prefix' => 'super-admin.about-app',
+        ],
+        [
+            'title' => 'Rating',
+            'link' => 'super-admin.rating',
+            'icon' => 'star',
+            'prefix' => 'super-admin.rating',
         ],
         [
             'title' => 'School Website',

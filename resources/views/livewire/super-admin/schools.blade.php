@@ -531,8 +531,16 @@
 
                             {{-- Footer --}}
                             <div class="px-4 py-2.5 flex justify-end">
-                                <button type="button" wire:click="saveModules" wire:loading.attr="disabled" wire:target="saveModules"
-                                    class="px-4 py-1.5 text-sm font-medium rounded-md bg-gray-900 hover:bg-gray-800 text-white disabled:opacity-60">
+                                {{-- Dull until a tick differs from what is saved. --}}
+                                <button type="button" wire:click="saveModules" wire:loading.class="pointer-events-none" wire:target="saveModules"
+                                    x-data="{
+                                        changed() {
+                                            const was = $wire.savedModules, now = $wire.moduleStates;
+                                            return Object.keys(was).some((k) => was[k] !== !! (k === @js(\App\Support\FeeSubmittedDate::KEY) ? $wire.feeSubmittedAsPaymentDate : now[k]));
+                                        },
+                                    }"
+                                    x-bind:disabled="! changed()" @disabled(! $this->modulesChanged())
+                                    class="px-4 py-1.5 text-sm font-medium rounded-md bg-gray-900 hover:bg-gray-800 text-white disabled:opacity-40 disabled:cursor-not-allowed">
                                     <span wire:loading.remove wire:target="saveModules">Save Module Access</span>
                                     <span wire:loading wire:target="saveModules">Saving…</span>
                                 </button>
@@ -1013,9 +1021,9 @@
                             <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Overview</h2>
                             <div class="bg-white rounded-xl border border-gray-200 overflow-hidden grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
                                 @foreach ($faTiles as [$label, $value, $sub])
-                                    <div class="px-5 py-4 -mr-px -mb-px border-r border-b border-gray-100 min-w-0">
+                                    <div class="px-5 py-3.5 -mr-px -mb-px border-r border-b border-gray-100 min-w-0">
                                         <p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide truncate">{{ $label }}</p>
-                                        <p class="text-[26px] leading-none font-semibold text-gray-900 mt-2 tabular-nums truncate">{{ $value }}</p>
+                                        <p class="text-lg leading-none font-semibold text-gray-900 mt-2 tabular-nums truncate">{{ $value }}</p>
                                         <p class="text-xs text-gray-400 mt-1.5 truncate">{{ $sub }}</p>
                                     </div>
                                 @endforeach
@@ -1026,7 +1034,7 @@
                                     <div class="bg-white rounded-xl border border-gray-200 px-5 py-4">
                                         <div class="flex items-baseline justify-between gap-2">
                                             <p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide truncate">{{ $label }}</p>
-                                            <p class="text-lg font-semibold text-gray-900 tabular-nums whitespace-nowrap">{{ $pct }}%</p>
+                                            <p class="text-sm font-semibold text-gray-900 tabular-nums whitespace-nowrap">{{ $pct }}%</p>
                                         </div>
                                         <div class="w-full bg-gray-100 rounded-full h-1 mt-3">
                                             <div class="bg-gray-800 h-1 rounded-full" style="width: {{ $pct }}%"></div>
@@ -1044,7 +1052,7 @@
                                 <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200 p-5">
                                     <div class="mb-4">
                                         <p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide">Monthly · {{ $faLabels[0] }} – {{ end($faLabels) }}</p>
-                                        <p class="text-2xl font-semibold text-gray-900 mt-1 tabular-nums">{{ $faInr(array_sum($faData)) }}</p>
+                                        <p class="text-lg font-semibold text-gray-900 mt-1 tabular-nums">{{ $faInr(array_sum($faData)) }}</p>
                                     </div>
                                     {{-- Keyed on its figures: a new payment redraws it. --}}
                                     <div class="h-56" wire:key="sa-school-fee-chart-{{ $detailSchool->id }}-{{ md5(json_encode($faData)) }}">
