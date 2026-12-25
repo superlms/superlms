@@ -188,6 +188,7 @@ class LedgerService
                     'reason'  => trim($label . ' collection'
                         . ($penalty > 0 ? ' (incl. penalty Rs. ' . number_format($penalty, 2) . ')' : '')
                         . ($p->receipt_number ? ' · ' . $p->receipt_number : '')),
+                    'receipt' => $p->receipt_number,
                     'by'      => self::recordedBy($orgId, $p->submitted_by),
                 ] + self::payer($p->studentDetail, ucfirst((string) ($p->fee_type ?: 'academic'))));
             });
@@ -213,6 +214,7 @@ class LedgerService
                         'party'   => $student,
                         'reason'  => 'Transport fee collection'
                             . ($p->receipt_number ? ' · ' . $p->receipt_number : ''),
+                        'receipt' => $p->receipt_number,
                         'by'      => self::recordedBy($orgId, $p->submitted_by),
                     ] + self::payer($p->studentDetail, 'Transport'));
                 });
@@ -238,6 +240,7 @@ class LedgerService
                         'mode'    => $p->payment_mode,
                         'party'   => $student,
                         'reason'  => 'Fee collection' . ($p->receipt_number ? ' · ' . $p->receipt_number : ''),
+                        'receipt' => $p->receipt_number,
                         'by'      => self::recordedBy($orgId, $p->submitted_by),
                     ] + self::payer($p->studentDetail, 'Fee'));
                 });

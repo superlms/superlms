@@ -884,10 +884,10 @@ class AuthController extends Controller
                 ->get();
 
             // Get all chapters with their topics
-            $chapters = Chapter::where('organization_id', $organizationId)
+            $chapters = Chapter::labelled(Chapter::where('organization_id', $organizationId)
                 ->with('topics')
-                ->orderBy('order')
-                ->get();
+                ->inOutline()
+                ->get());
 
             // Get standard-subject relationships
             $standardSubjects = DB::table('standard_subjects')

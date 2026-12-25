@@ -269,9 +269,9 @@ class AdminExamController extends ApiController
                 ->where('subject_id', $request->subject_id)
                 ->pluck('chapter_id')->toArray();
 
-            $chapters = Chapter::with('topics:id,chapter_id,topic_name')
-                ->whereIn('id', $chapterIds)->orderBy('order')
-                ->get(['id', 'name', 'description', 'order'])
+            $chapters = Chapter::labelled(Chapter::with('topics:id,chapter_id,topic_name')
+                ->whereIn('id', $chapterIds)->inOutline()
+                ->get(Chapter::cols(['id', 'name', 'description', 'order'])))
                 ->map(fn ($c) => [
                     'id'          => $c->id,
                     'name'        => $c->name,
@@ -360,9 +360,10 @@ class AdminExamController extends ApiController
                 ->where('standard_id', $request->standard_id)
                 ->where('subject_id', $request->subject_id);
             if ($request->filled('section_id')) {
-                $chapterQuery->where(fn ($q) => $q->where('section_id', $request->section_id)->orWhereNull('section_id'));
+                $chapterQuery->where(fn ($q) => $q->where('section_id', $request->section_id)
+                    ->orWhere('section_id', 0)->orWhereNull('section_id'));   // the whole class's too
             }
-            $chapters = $chapterQuery->orderBy('order')->get(['id', 'name', 'description', 'order']);
+            $chapters = Chapter::labelled($chapterQuery->inOutline()->get(Chapter::cols(['id', 'name', 'description', 'order'])));
 
             $ownership = ExamSyllabusChapter::with('exam:id,exam_name')
                 ->where('organization_id', $orgId)

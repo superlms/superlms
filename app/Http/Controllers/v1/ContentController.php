@@ -291,7 +291,8 @@ class ContentController extends Controller
 
             // Pagination
             $perPage = $request->per_page ?? 10;
-            $chapters = $query->orderBy('order')->orderBy('id')->paginate($perPage);
+            $chapters = $query->inOutline()->orderBy('id')->paginate($perPage);
+            Chapter::labelled($chapters->getCollection());
 
             // Format response with pagination metadata
             $response = [

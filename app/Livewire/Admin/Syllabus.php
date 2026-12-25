@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Student\Chapter;
+use App\Models\Student\CoSubject;
 use App\Models\Student\Topic;
 use App\Models\Student\Subject;
 use App\Models\Student\Standard;
@@ -243,8 +244,11 @@ class Syllabus extends Component
         if (!$this->chapterSubjectId) return;
 
         $org = Auth::user()->organization_id;
+        [$subjectId, $coId] = CoSubject::parse($this->chapterSubjectId);
         Chapter::where('organization_id', $org)
-            ->where('subject_id', $this->chapterSubjectId)
+            ->where('subject_id', $subjectId)
+            // The main subject's own, or the co-subject's.
+            ->when(CoSubject::ready(), fn ($q) => $q->where('co_subject_id', $coId))
             ->orderBy('order')
             ->get()
             ->each(function ($ch) {
@@ -309,9 +313,15 @@ class Syllabus extends Component
         }
 
         $org = Auth::user()->organization_id;
+        // "12" is a subject, "12-5" its co-subject 5 (its own syllabus).
+        [$subjectId, $coId] = CoSubject::parse($this->chapterSubjectId);
+        if ($coId && !CoSubject::of([$subjectId])->where('organization_id', $org)->contains('id', $coId)) {
+            $this->notification()->error('Co-subject not found!', 'It may have been removed. Please pick the subject again.');
+            return;
+        }
         // The subject's chapters as they were, so its teachers hear what changed.
         $push = app(\App\Services\TeacherPushNotifier::class);
-        $before = $push->outlineSnapshot((int) $org, (int) $this->chapterSubjectId);
+        $before = $push->outlineSnapshot((int) $org, $subjectId);
 
         try {
             DB::beginTransaction();
@@ -338,12 +348,12 @@ class Syllabus extends Component
                         'standard_id'     => $this->chapterStandardId,
                         // No section = the whole class: 0, the column's default (it takes no NULL).
                         'section_id'      => $this->chapterSectionId ?: 0,
-                        'subject_id'      => $this->chapterSubjectId,
+                        'subject_id'      => $subjectId,
                         'user_id'         => Auth::id(),
                         'name'            => trim($row['name']),
                         'order'           => (int) ($row['order'] ?? 1),
                         'is_published'    => true,
-                    ]);
+                    ] + ($coId ? ['co_subject_id' => $coId] : []));
                     $created++;
                 }
             }
@@ -665,13 +675,14 @@ class Syllabus extends Component
                 collect(), 0, $this->perPage, 1,
                 ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath()]
             );
-            return view('livewire.admin.syllabus', ['subjects' => $empty]);
+            return view('livewire.admin.syllabus', ['subjects' => $empty, 'coSubjects' => $this->coSubjectsListed(), 'pickedCo' => null]);
         }
 
         $org = Auth::user()->organization_id;
+        [$subjectId, $pickedCo] = CoSubject::parse($this->filterSubject);
 
         $subjects = Subject::with([
-            'chapters' => fn($q) => $q->where('organization_id', $org)->orderBy('order')->with([
+            'chapters' => fn($q) => $q->where('organization_id', $org)->inOutline()->with([
                 'topics' => fn($tq) => $tq->orderBy('id')
             ]),
             'standards:id,name',
@@ -691,10 +702,16 @@ class Syllabus extends Component
             })
             // Only this class's (or section's) own subjects — see Subject::taughtIn.
             ->taughtIn($this->filterStandard, $this->filterSection ?: null)
-            ->where('id', $this->filterSubject)
+            ->where('id', $subjectId)
             ->orderBy('id')
             ->paginate($this->perPage);
 
-        return view('livewire.admin.syllabus', compact('subjects'));
+        return view('livewire.admin.syllabus', compact('subjects', 'pickedCo') + ['coSubjects' => $this->coSubjectsListed()]);
+    }
+
+    /** The co-subjects of the subjects in the filter's and the form's lists, by subject. */
+    private function coSubjectsListed()
+    {
+        return CoSubject::of(collect($this->filterSubjectsList)->merge($this->chapterSubjects)->pluck('id'))->groupBy('subject_id');
     }
 }

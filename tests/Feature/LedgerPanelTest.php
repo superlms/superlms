@@ -255,6 +255,24 @@ class LedgerPanelTest extends TestCase
             ->assertDontSeeHtml('wire:click="clearFilters"');
     }
 
+    /** The paper is the Super Admin's (2026-12-25), with the school's own details and a receipt column. */
+    public function test_the_statement_is_the_super_admins_paper(): void
+    {
+        DB::table('fee_payments')->insert(['organization_id' => $this->org, 'amount' => 500, 'receipt_number' => 'RCP-77',
+            'payment_date' => '2026-08-05', 'fee_type' => 'academic', 'payment_mode' => 'cash']);
+        $seen = null;
+        \Illuminate\Support\Facades\View::composer('pdf.super-admin.ledger-statement', function ($v) use (&$seen) { $seen = $v->getData(); });
+        [$bytes] = app(\App\Http\Controllers\Admin\LedgerStatementController::class)->file($this->org, null, null, true);
+        $this->assertStringStartsWith('%PDF', $bytes);
+
+        $text = preg_replace('/\s+/', ' ', strip_tags(view('pdf.super-admin.ledger-statement', ['fontCss' => ''] + $seen)->render()));
+        foreach (['STATEMENT OF ACCOUNT', 'Ref. No.', 'RCP-77', '500.00 Cr', '*** End of Statement ***', 'transport and admission fee'] as $want) {
+            $this->assertStringContainsString($want, $text);
+        }
+        $this->assertStringNotContainsString('/ RCP-77', $text);
+        $this->assertStringNotContainsString('platform fees', $text);
+    }
+
     public function test_export_hands_the_statement_over_as_a_download(): void
     {
         DB::table('fee_payments')->insert(['organization_id' => $this->org, 'amount' => 500,

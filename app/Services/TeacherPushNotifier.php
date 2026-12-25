@@ -853,9 +853,9 @@ class TeacherPushNotifier
     /** @return array<int, array{name:string, standard:int, section:int, topics:array<int,string>}> */
     private function outline(int $orgId, int $subjectId): array
     {
-        return Chapter::with(['topics:id,chapter_id,topic_name'])
+        return Chapter::labelled(Chapter::with(['topics:id,chapter_id,topic_name'])
             ->where('organization_id', $orgId)->where('subject_id', $subjectId)
-            ->get(['id', 'name', 'standard_id', 'section_id'])
+            ->get(Chapter::cols(['id', 'name', 'standard_id', 'section_id'])))
             ->mapWithKeys(fn ($c) => [$c->id => [
                 'name'     => (string) $c->name,
                 'standard' => (int) $c->standard_id,

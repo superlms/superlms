@@ -1,4 +1,11 @@
 <div class="min-h-screen bg-gray-50">
+    <style>
+        .std-back { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 36px; margin-left: -6px; color: #2b433b; transition: color .2s, transform .2s; }
+        .std-back svg { width: 24px; height: 24px; }
+        .std-back:hover { color: #0f766e; transform: translateX(-3px); }
+        .std-back:focus-visible { outline: 2px solid #b1e6db; outline-offset: 2px; border-radius: 8px; }
+        .sc-co { font-weight: 600; font-size: 12px; letter-spacing: 0; color: #6b7c76; }
+    </style>
 
     {{-- ══════════════════════════════════════════════════
          STICKY HEADER — header + tabs + filters stay pinned
@@ -11,21 +18,27 @@
          the page opens on the classes; a class's arrow opens its sections
          (or, with a single section, its subjects), a section its subjects.
          The back arrow leads back up. Since 2026-11-27 (user's ask) the page
-         is "Classes" (it was Standard / Academic Structure) and the header
-         holds only that name — no trail.
+         is "Classes" (it was Standard / Academic Structure) — no trail. Since
+         2026-12-25 the back arrow is a plain ← and the classes', sections' and
+         average sections' figures stand beside Add.
     ══════════════════════════════════════════════════ --}}
     <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 @if ($activeTab !== 'standard')
                     <button wire:click="goBack" title="Back"
-                        class="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 hover:text-gray-700 flex-shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                        aria-label="Back" class="std-back">
+                        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4m0 0l7-7m-7 7l7 7" /></svg>
                     </button>
                 @endif
                 <h1 class="text-lg sm:text-xl font-bold text-gray-900 whitespace-nowrap">Classes</h1>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="flex items-center text-xs sm:text-sm text-gray-500 divide-x divide-gray-200">
+                    <span class="pr-3 sm:pr-4">Classes: <strong class="text-gray-800">{{ number_format($classTotals['classes']) }}</strong></span>
+                    <span class="px-3 sm:px-4">Sections: <strong class="text-blue-600">{{ number_format($classTotals['sections']) }}</strong></span>
+                    <span class="pl-3 sm:pl-4"><span class="hidden sm:inline">Avg sections / class:</span><span class="sm:hidden">Avg / class:</span> <strong class="text-emerald-600">{{ $classTotals['average'] }}</strong></span>
+                </div>
                 <button wire:click="openAddForm"
                     class="inline-flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-700
                            text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
@@ -193,7 +206,8 @@
                             <div class="sc-card" wire:key="subject-card-{{ $subject->id }}">
                                 <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
                                     <div class="sc-name">
-                                        <h3 title="{{ $subject->name }}">{{ $subject->name }}</h3>
+                                        @php $co = $coSubjectNames[$subject->id] ?? ''; @endphp
+                                        <h3 title="{{ $subject->name }}{{ $co !== '' ? " ({$co})" : '' }}">{{ $subject->name }}@if ($co !== '') <span class="sc-co">({{ $co }})</span>@endif</h3>
                                         <p>{{ $subjectClassName ?: '—' }}</p>
                                     </div>
                                     @include('livewire.admin._partials.class-art', ['kind' => 'subject', 'text' => $subject->name])
@@ -397,6 +411,23 @@
                                 @error('selectedSectionsForSubject')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
                             </div>
                         </div>
+                        {{-- Co-subjects: parts of this subject, each with its own syllabus. --}}
+                        @if (\App\Models\Student\CoSubject::ready())
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Co-subjects</label>
+                                @foreach ($coSubjects as $i => $row)
+                                    <div wire:key="co-subject-{{ $i }}-{{ $row['id'] ?? 'new' }}" class="flex items-center gap-2 mb-2">
+                                        <input wire:model="coSubjects.{{ $i }}.name" type="text" maxlength="120" placeholder="e.g. Hindi Vyakaran" aria-label="Co-subject {{ $i + 1 }}"
+                                            class="flex-1 min-w-0 px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500">
+                                        <button type="button" wire:click="removeCoSubject({{ $i }})" title="Remove" aria-label="Remove co-subject"
+                                            class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 flex-shrink-0">&times;</button>
+                                    </div>
+                                @endforeach
+                                <button type="button" wire:click="addCoSubject" class="text-sm font-medium text-emerald-600 hover:text-emerald-800">+ Add co-subject</button>
+                                <p class="mt-1 text-xs text-gray-500">Part of this subject: one exam and one date for both, but its own syllabus.</p>
+                                @error('coSubjects')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
+                            </div>
+                        @endif
                         {{-- No image upload: the icon comes from the subject name itself. --}}
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Icon</label>

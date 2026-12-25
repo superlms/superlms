@@ -124,12 +124,12 @@ class FeeMergedTabsTest extends TestCase
         $this->assertStringContainsString('View &amp; Submit Fee', $html);
         $this->assertStringNotContainsString('Fee Submission', strip_tags($html));
         $this->assertStringNotContainsString('Payment QR', strip_tags($html));
-        // The sections are Analytics' chips in the user's order (2026-11-25), and
+        // The sections are About App's tabs in the user's order (2026-12-25), and
         // Fee opens on Analytics — no card menu, no way back to one.
         $this->assertSame('analytics', $page->get('activeTab'));
         preg_match_all('/wire:key="fee-chip-([a-z_]+)"/', $html, $chips);
         $this->assertSame(['analytics', 'view_fee', 'fee_structure', 'payments', 'cycle', 'concession', 'penalties', 'qr_payments', 'account_users'], $chips[1]);
-        $this->assertMatchesRegularExpression('#wire:click="showTab\(\'analytics\'\)"\s*class="an-chip on"#', $html);
+        $this->assertMatchesRegularExpression('#wire:click="showTab\(\'analytics\'\)" aria-pressed="true"\s*class="[^"]*border-blue-500#', $html);
         $this->assertStringContainsString('QR Code', $html);
         $this->assertStringContainsString('Accounts User', $html);
         $this->assertStringNotContainsString('fee-tile-', $html);

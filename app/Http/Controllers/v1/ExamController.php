@@ -640,11 +640,11 @@ class ExamController extends ApiController
             ->pluck('name', 'id');
 
         // In the syllabus's own order; topics too.
-        $chapters = Chapter::with(['topics' => fn($q) => $q->orderBy('order')->orderBy('id')->select('id', 'chapter_id', 'topic_name', 'order')])
+        $chapters = Chapter::labelled(Chapter::with(['topics' => fn($q) => $q->orderBy('order')->orderBy('id')->select('id', 'chapter_id', 'topic_name', 'order')])
             ->whereIn('id', $rows->pluck('chapter_id')->unique()->values())
-            ->orderBy('order')
+            ->inOutline()
             ->orderBy('id')
-            ->get(['id', 'name', 'description', 'order', 'subject_id', 'standard_id']);
+            ->get(Chapter::cols(['id', 'name', 'description', 'order', 'subject_id', 'standard_id'])));
 
         return collect($blocks)
             ->sortBy([

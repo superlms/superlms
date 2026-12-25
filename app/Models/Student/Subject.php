@@ -87,6 +87,12 @@ class Subject extends Model
         return $this->hasMany(Chapter::class);
     }
 
+    /** Its parts with a syllabus of their own — Hindi Vyakaran in Hindi. */
+    public function coSubjects()
+    {
+        return $this->hasMany(CoSubject::class)->orderBy('id');
+    }
+
     public function sections()
     {
         return $this->belongsToMany(Section::class, 'section_subjects')

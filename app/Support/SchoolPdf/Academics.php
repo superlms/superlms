@@ -2,6 +2,7 @@
 
 namespace App\Support\SchoolPdf;
 
+use App\Models\Student\CoSubject;
 use App\Support\AcademicYear;
 use Illuminate\Support\Facades\DB;
 
@@ -175,12 +176,15 @@ class Academics
     public static function syllabus(Ctx $c): array
     {
         $chapters = DB::table('chapters')->where('organization_id', $c->org)->orderBy('order')->orderBy('id')->get();
+        // A co-subject's chapter under its own name: "Hindi (Hindi Vyakaran)".
+        $cos      = CoSubject::of($chapters->pluck('subject_id'))->keyBy('id');
+        $subject  = fn ($ch) => ($co = $cos[$ch->co_subject_id ?? 0] ?? null) ? CoSubject::title($c->subject($ch->subject_id), $co->name) : $c->subject($ch->subject_id);
         $topics   = DB::table('topics')->whereIn('chapter_id', $chapters->pluck('id'))->orderBy('order')->get()->groupBy('chapter_id');
         $plans    = DB::table('student_syllabi')->where('organization_id', $c->org)->get();
 
         $rows = $chapters->map(fn ($ch) => [
             'std' => $ch->standard_id, 'sec' => $ch->section_id,
-            'cells' => [$c->classLabel($ch->standard_id, $ch->section_id), $c->subject($ch->subject_id), Ctx::dash($ch->name),
+            'cells' => [$c->classLabel($ch->standard_id, $ch->section_id), $subject($ch), Ctx::dash($ch->name),
                 Ctx::headline($ch->content_type ?? null),
                 ($topics[$ch->id] ?? collect())->pluck('topic_name')->filter()->implode(', ') ?: '—',
                 ($ch->is_published ?? 1) ? 'Yes' : 'No'],

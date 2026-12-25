@@ -1,8 +1,7 @@
-{{-- Super Admin → Ledger → Export: the platform's money as a bank prints an
-     account statement — the platform's details beside the statement's, then a
+{{-- Ledger → Export, the Super Admin's and a school's (App\Support\AccountStatement):
+     the money as a bank prints an account statement — the platform's or the school's details beside the statement's, then a
      ruled line per transaction (narration, reference, debit, credit, running
-     balance with Cr / Dr) and a summary. The school's own statement is another
-     view, admin/ledger-statement. --}}
+     balance with Cr / Dr) and a summary. --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -81,7 +80,7 @@
             <td>
                 <table>
                     @foreach (['Account Name' => $platform['company'] ?: $platform['name'], 'Address' => $platform['address'], 'Email' => $platform['email'],
-                               'Mobile' => $platform['mobile'], 'Website' => $platform['website'], 'GSTIN' => $platform['gstin'], 'CIN' => $platform['cin']] as $label => $value)
+                               'Mobile' => $platform['mobile'], 'Website' => $platform['website'], 'GSTIN' => $platform['gstin'], 'CIN' => $platform['cin']] + ($platform['bank'] ?? []) as $label => $value)
                         @if ($value !== '')
                             <tr><td class="k">{{ $label }}</td><td class="{{ $loop->first ? 'semi' : '' }}">{{ $value }}</td></tr>
                         @endif

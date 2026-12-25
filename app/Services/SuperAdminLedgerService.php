@@ -8,10 +8,9 @@ use App\Models\Organization;
 use App\Models\SuperAdmin\SuperAdminFeeReceipt;
 use App\Models\SuperAdmin\SuperAdminLedgerTransaction;
 use App\Models\SuperAdmin\SuperAdminSalaryPayment;
+use App\Support\AccountStatement;
 use App\Support\OtpNumbers;
-use App\Support\PdfFonts;
 use App\Support\Platform;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -375,39 +374,7 @@ class SuperAdminLedgerService
                 . 'Debits include paid staff salaries, fee corrections and manual expense entries.',
         ];
 
-        $fontCache = storage_path('fonts');
-        if (!is_dir($fontCache)) {
-            @mkdir($fontCache, 0775, true);
-        }
-        $load = fn (string $fontCss) => Pdf::loadView('pdf.super-admin.ledger-statement', $data + compact('fontCss'))
-            ->setPaper('a4', 'portrait')
-            ->setOption('dpi', 96)
-            ->setOption('isHtml5ParserEnabled', true)
-            ->setOption('isRemoteEnabled', true)
-            ->setOption('isFontSubsettingEnabled', true)
-            ->setOption('fontDir', $fontCache)
-            ->setOption('fontCache', $fontCache)
-            ->setOption('defaultFont', 'DejaVu Sans');
-
-        // "Page 1 of 3" at the foot: the total is known only once the pages are laid out.
-        $draw = function (string $fontCss) use ($load): string {
-            $pdf = $load($fontCss);
-            $pdf->render();
-            $dompdf = $pdf->getDomPDF();
-            $canvas = $dompdf->getCanvas();
-            $font   = $dompdf->getFontMetrics()->getFont($fontCss !== '' ? 'Poppins' : 'DejaVu Sans');
-            $width  = $dompdf->getFontMetrics()->getTextWidth('Page 10 of 10', $font, 7);
-            $canvas->page_text($canvas->get_width() - 24 - $width, $canvas->get_height() - 34.5, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0.33, 0.33, 0.33]);
-
-            return $pdf->output();
-        };
-
-        try {
-            $bytes = $draw(PdfFonts::faceCss());
-        } catch (\Throwable $e) {
-            logger()->warning('Super Admin ledger statement fonts failed: ' . $e->getMessage());
-            $bytes = $draw('');
-        }
+        $bytes = AccountStatement::pdf($data);
 
         $name = $overall || !$start || !$end
             ? 'superlms_ledger_all_' . now()->format('Ymd') . '.pdf'

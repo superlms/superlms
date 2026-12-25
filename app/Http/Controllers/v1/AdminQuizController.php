@@ -57,13 +57,13 @@ class AdminQuizController extends ApiController
             return $this->success(['chapters' => []], 'Select class and subject.');
         }
 
-        $chapters = Chapter::with(['topics' => fn ($q) => $q->orderBy('id')])
+        $chapters = Chapter::labelled(Chapter::with(['topics' => fn ($q) => $q->orderBy('id')])
             ->where('organization_id', $orgId)
             ->where('standard_id', $request->standard_id)
             ->when($request->filled('section_id'), fn ($q) => $q->where('section_id', $request->section_id))
             ->where('subject_id', $request->subject_id)
-            ->orderBy('order')
-            ->get();
+            ->inOutline()
+            ->get());
 
         $chapterIds = $chapters->pluck('id')->all();
         $topicIds   = $chapters->flatMap(fn ($ch) => $ch->topics->pluck('id'))->all();

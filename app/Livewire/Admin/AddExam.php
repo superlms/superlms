@@ -691,13 +691,14 @@ class AddExam extends Component
         if ($this->sylModalSectionId) {
             $chapterQuery->where(function ($q) {
                 $q->where('section_id', $this->sylModalSectionId)
-                  ->orWhereNull('section_id'); // class-wide chapter
+                  ->orWhere('section_id', 0)   // class-wide chapter: saved as 0 …
+                  ->orWhereNull('section_id'); // … or, older ones, with none
             });
         }
 
-        $chapters = $chapterQuery
-            ->orderBy('order')
-            ->get(['id', 'name', 'order'])
+        $chapters = Chapter::labelled($chapterQuery
+            ->inOutline()
+            ->get(Chapter::cols(['id', 'name', 'order'])))
             ->toArray();
 
         // Find which chapters are already owned by ANOTHER exam's syllabus.
@@ -1345,16 +1346,17 @@ class AddExam extends Component
 
         $subjects = $this->subjectsForClass($this->syllabusFilterStandard, $this->syllabusFilterSection ?: null);
 
-        $saved = ExamSyllabusChapter::with(['chapter:id,name,order', 'subject:id,name'])
+        $saved = ExamSyllabusChapter::with(['chapter:' . implode(',', Chapter::cols(['id', 'name', 'order'])), 'subject:id,name'])
             ->where('organization_id', Auth::user()->organization_id)
             ->where('exam_id', $this->syllabusFilterExam)
             ->where('standard_id', $this->syllabusFilterStandard)
-            ->get()
-            ->groupBy(fn ($r) => (string) $r->subject_id);
+            ->get();
+        Chapter::labelled($saved->pluck('chapter')->filter());
+        $saved = $saved->groupBy(fn ($r) => (string) $r->subject_id);
 
         $row = function (string $key, string $name) use ($saved): array {
             $list = ($saved->get($key) ?? collect())->filter(fn ($r) => $r->chapter)
-                ->sortBy(fn ($r) => [(int) $r->chapter->order, (int) $r->chapter->id])->values();
+                ->sortBy(fn ($r) => [(int) $r->chapter->co_subject_id, (int) $r->chapter->order, (int) $r->chapter->id])->values();
 
             return [
                 'subject_id' => (int) $key,
@@ -1516,10 +1518,10 @@ class AddExam extends Component
                 ->where('subject_id', $this->syllabusFilterSubject)
                 ->pluck('chapter_id')->toArray();
 
-            $chapters = Chapter::with('topics:id,chapter_id,topic_name')
+            $chapters = Chapter::labelled(Chapter::with('topics:id,chapter_id,topic_name')
                 ->whereIn('id', $chapterIds)
-                ->orderBy('order')
-                ->get(['id', 'name', 'description', 'order'])
+                ->inOutline()
+                ->get(Chapter::cols(['id', 'name', 'description', 'order'])))
                 ->toArray();
 
             // Pull additional context (names + the section row, if any) so the

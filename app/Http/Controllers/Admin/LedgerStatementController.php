@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\SchoolInfo;
 use App\Models\Organization;
 use App\Services\LedgerService;
-use App\Support\PdfFonts;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\AccountStatement;
+use App\Support\OtpNumbers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Auth;
 class LedgerStatementController extends Controller
 {
     /**
-     * Professional bank-statement style ledger PDF for a date range.
+     * The ledger as a bank statement — the Super Admin's paper (2026-12-25,
+     * App\Support\AccountStatement) with the school's details — for a date range.
      *
      * GET .../ledger/statement?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
      * Optional ?month=YYYY-MM overrides the range with that whole month.
@@ -56,7 +57,10 @@ class LedgerStatementController extends Controller
 
         [$data, $fileName] = $this->statement($orgId, $start, $end, $overall);
 
-        return $this->render($data)->stream($fileName);
+        return response(AccountStatement::pdf($data), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        ]);
     }
 
     /**
@@ -73,7 +77,7 @@ class LedgerStatementController extends Controller
 
         [$data, $fileName] = $this->statement($orgId, $start, $end, $overall);
 
-        return [$this->render($data)->output(), $fileName];
+        return [AccountStatement::pdf($data), $fileName];
     }
 
     /**
@@ -100,6 +104,13 @@ class LedgerStatementController extends Controller
                 $totalExpense += $row['amount'];
             }
             $row['balance'] = round($balance, 2);
+            // The receipt has a column of its own.
+            $row['receipt'] ??= null;
+            // "cash", "bank_transfer" as the Super Admin's prints them.
+            $row['mode'] = ($row['mode'] ?? null) ? str_replace(['Upi', 'Qr'], ['UPI', 'QR'], ucwords(str_replace('_', ' ', $row['mode']))) : null;
+            if ($row['receipt']) {
+                $row['reason'] = str_replace(' · ' . $row['receipt'], '', $row['reason']);
+            }
             return $row;
         });
 
@@ -114,9 +125,8 @@ class LedgerStatementController extends Controller
         }
 
         $data = [
-            'org'          => $org,
+            'platform'     => $this->schoolDetails($orgId, $org),
             'logoSrc'      => $logoSrc,
-            'contact'      => $this->contactLine($orgId, $org),
             'rows'         => $rows,
             'opening'      => round($opening, 2),
             'closing'      => round($balance, 2),
@@ -126,7 +136,8 @@ class LedgerStatementController extends Controller
             'end'          => $end,
             'overall'      => $overall,
             'generatedAt'  => now(),
-            'netBalance'   => LedgerService::netBalance($orgId),
+            'footNote'     => 'Credits include academic, transport and admission fee collections and manual credit entries. '
+                . 'Debits include paid staff salaries and manual expense entries.',
         ];
 
         $fileName = $overall
@@ -137,54 +148,38 @@ class LedgerStatementController extends Controller
     }
 
     /**
-     * Load the statement with our bundled Poppins faces. dompdf needs a
-     * writable font cache; if that fails we still render, just with the
-     * default face rather than no PDF at all.
+     * Whose account it is, as the statement's head and details print it. The
+     * school record is the authority; the website builder's SchoolInfo fills
+     * the gaps and is the only place a website address is kept. What is not
+     * filled in is left off.
      */
-    protected function render(array $data)
-    {
-        $fontCache = storage_path('fonts');
-        if (!is_dir($fontCache)) {
-            @mkdir($fontCache, 0775, true);
-        }
-
-        $load = fn (string $fontCss) => Pdf::loadView('admin.ledger-statement', $data + compact('fontCss'))
-            ->setPaper('a4', 'portrait')
-            ->setOption('dpi', 130)
-            ->setOption('isHtml5ParserEnabled', true)
-            ->setOption('isRemoteEnabled', true)
-            ->setOption('isFontSubsettingEnabled', true)
-            ->setOption('fontDir', $fontCache)
-            ->setOption('fontCache', $fontCache)
-            ->setOption('defaultFont', 'DejaVu Sans');
-
-        try {
-            return $load(PdfFonts::faceCss());
-        } catch (\Throwable $e) {
-            logger()->warning('Ledger statement font embedding failed: ' . $e->getMessage());
-            return $load('');
-        }
-    }
-
-    /**
-     * Address / email / website / phone for the masthead. The school record is
-     * the authority; the website builder's SchoolInfo fills the gaps and is the
-     * only place a website address is kept.
-     */
-    protected function contactLine(int $orgId, ?Organization $org): array
+    protected function schoolDetails(int $orgId, ?Organization $org): array
     {
         $info = null;
         try {
             $info = SchoolInfo::where('organization_id', $orgId)->first();
         } catch (\Throwable $e) {
-            // school_infos may not exist on an older schema — masthead still renders.
+            // school_infos may not exist on an older schema — the head still renders.
         }
 
+        $mobile  = trim((string) ($org?->mobile_number ?: ($info->school_mobile ?? '')));
+        $website = trim((string) ($info->website_url ?? ''));
+        $bank    = trim((string) ($org?->bank_name ?? ''));
+
         return [
-            'address' => $org?->address ?: ($info->school_address ?? null),
-            'email'   => $org?->email ?: ($info->school_email ?? null),
-            'mobile'  => $org?->mobile_number ?: ($info->school_mobile ?? null),
-            'website' => $info->website_url ?? null,
+            'name'    => trim((string) ($org?->name ?? '')) ?: 'School',
+            'company' => '',
+            'address' => trim((string) preg_replace('/\s*\R\s*/', ', ', (string) ($org?->address ?: ($info->school_address ?? '')))),
+            'email'   => trim((string) ($org?->email ?: ($info->school_email ?? ''))),
+            'mobile'  => preg_match('/^\d{10}$/', $mobile) ? OtpNumbers::format($mobile) : $mobile,
+            'website' => (string) (parse_url($website, PHP_URL_HOST) ?: $website),
+            'gstin'   => '',
+            'cin'     => '',
+            'bank'    => array_filter([
+                'Account No.' => trim((string) ($org?->bank_account_no ?? '')),
+                'Bank'        => $bank . ($bank !== '' && !empty($org?->bank_branch) ? ', ' . $org->bank_branch : ''),
+                'IFSC'        => trim((string) ($org?->bank_ifsc ?? '')),
+            ]),
         ];
     }
 }

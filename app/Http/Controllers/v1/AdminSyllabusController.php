@@ -65,11 +65,11 @@ class AdminSyllabusController extends ApiController
             return $this->success(['chapters' => []], 'Chapters fetched.');
         }
 
-        $chapters = Chapter::with('topics:id,chapter_id,topic_name')
+        $chapters = Chapter::labelled(Chapter::with('topics:id,chapter_id,topic_name')
             ->where('organization_id', $user->organization_id)
             ->where('subject_id', $request->subject_id)
-            ->orderBy('order')
-            ->get(['id', 'name', 'order'])
+            ->inOutline()
+            ->get(Chapter::cols(['id', 'name', 'order'])))
             ->map(fn ($c) => [
                 'id'     => $c->id,
                 'name'   => $c->name,
@@ -121,9 +121,9 @@ class AdminSyllabusController extends ApiController
                 $q->where(fn ($q) => $q->where('name', 'like', $term)
                     ->orWhereHas('topics', fn ($tq) => $tq->where('topic_name', 'like', $term)));
             })
-            ->orderBy('order');
+            ->inOutline();
 
-        $chapters = $query->get(['id', 'name', 'description', 'order'])->map(fn ($c) => [
+        $chapters = Chapter::labelled($query->get(Chapter::cols(['id', 'name', 'description', 'order'])))->map(fn ($c) => [
             'id'          => $c->id,
             'name'        => $c->name,
             'description' => $c->description,
@@ -165,7 +165,7 @@ class AdminSyllabusController extends ApiController
         }
 
         $subject = Subject::with([
-            'chapters' => fn ($q) => $q->where('organization_id', $orgId)->orderBy('order')->with([
+            'chapters' => fn ($q) => $q->where('organization_id', $orgId)->inOutline()->with([
                 'topics' => fn ($tq) => $tq->orderBy('id'),
             ]),
         ])
@@ -177,7 +177,7 @@ class AdminSyllabusController extends ApiController
 
         return $this->success([
             'subject'  => $subject ? ['id' => $subject->id, 'name' => $subject->name, 'image' => $subject->iconUrl()] : null,
-            'chapters' => $subject ? $subject->chapters->map(fn ($c) => [
+            'chapters' => $subject ? Chapter::labelled($subject->chapters)->map(fn ($c) => [
                 'id'          => $c->id,
                 'name'        => $c->name,
                 'description' => $c->description,
@@ -250,8 +250,10 @@ class AdminSyllabusController extends ApiController
 
             foreach ($rows as $row) {
                 if (!empty($row['id'])) {
+                    // A co-subject's chapter came labelled ("Sandhi (Hindi Vyakaran)"): saved without it.
+                    $chapter = Chapter::where('organization_id', $org)->find($row['id'], Chapter::cols(['id', 'name']));
                     Chapter::where('id', $row['id'])->where('organization_id', $org)->update([
-                        'name'  => trim($row['name']),
+                        'name'  => $chapter ? $chapter->plainName((string) $row['name']) : trim($row['name']),
                         'order' => (int) ($row['order'] ?? 1),
                     ]);
                     $updated++;
@@ -418,7 +420,7 @@ class AdminSyllabusController extends ApiController
         ])) return $err;
 
         $chapter->update([
-            'name'        => $request->name,
+            'name'        => $chapter->plainName((string) $request->name),
             'description' => $request->description ?: null,
             'order'       => $request->filled('order') ? (int) $request->order : $chapter->order,
         ]);

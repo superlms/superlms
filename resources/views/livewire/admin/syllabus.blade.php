@@ -51,7 +51,10 @@
             <select wire:model.live="filterSubject" @disabled(!$filterStandard)
                 class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[140px]">
                 <option value="">Select Subject</option>
-                @foreach ($filterSubjectsList as $sub)<option value="{{ $sub->id }}">{{ $sub->name }}</option>@endforeach
+                @foreach ($filterSubjectsList as $sub)
+                    <option value="{{ $sub->id }}">{{ $sub->name }}</option>
+                    @foreach ($coSubjects[$sub->id] ?? [] as $co)<option value="{{ $co::key($sub->id, $co->id) }}">{{ $co::title($sub->name, $co->name) }}</option>@endforeach
+                @endforeach
             </select>
 
             @if ($search || $filterStandard || $filterSection || $filterSubject)
@@ -83,19 +86,32 @@
         $secName = $filterSection ? optional(collect($filterSections)->firstWhere('id', (int) $filterSection))->name : null;
     @endphp
     @foreach ($subjects as $subject)
+    @php
+        // The subject's own chapters, then each co-subject's as a card of its own:
+        // "Hindi", "Hindi (Hindi Vyakaran)". A co-subject picked shows it alone.
+        $cos   = $coSubjects[$subject->id] ?? collect();
+        $parts = $pickedCo ? [] : [[(string) $subject->id, $subject->name, $subject->chapters->whereNull('co_subject_id')]];
+        foreach ($cos as $co) {
+            if (!$pickedCo || $co->id === $pickedCo) {
+                $parts[] = [$co::key($subject->id, $co->id), $co::title($subject->name, $co->name), $subject->chapters->where('co_subject_id', $co->id)];
+            }
+        }
+    @endphp
+    @foreach ($parts as [$partKey, $partName, $partChapters])
         {{-- The Attendance day list's look: a plain card, the subject and its class in
              the header strip with its actions, and the chapters in two columns filled
              across (1 left, 2 right, 3 left …) — number and name. --}}
         @php
-            $chapters = $subject->chapters->values();
+            $chapters = $partChapters->values();
+            $manage   = "onManageChapters('{$partKey}')";
             $two      = $chapters->count() > 1;
             $cols     = 'grid grid-cols-[4rem_minmax(0,1fr)] items-center';
         @endphp
-        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden" wire:key="syl-subject-{{ $subject->id }}">
+        <div class="bg-white rounded-xl border border-gray-200 overflow-hidden" wire:key="syl-subject-{{ $partKey }}">
             <div class="px-4 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
                 <div class="min-w-0">
                     <h3 class="text-sm font-semibold text-gray-700 truncate">
-                        {{ $subject->name }}
+                        {{ $partName }}
                         @if ($clsName)
                             <span class="font-normal text-gray-400"> · {{ $clsName }}{{ $secName ? ' / ' . $secName : '' }}</span>
                         @endif
@@ -103,12 +119,12 @@
                     <p class="text-[11px] text-gray-400">{{ $chapters->count() }} {{ $chapters->count() === 1 ? 'chapter' : 'chapters' }}</p>
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <button wire:click="onManageChapters({{ $subject->id }})" title="Edit chapters"
+                    <button wire:click="{{ $manage }}" title="Edit chapters"
                         class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-md hover:bg-gray-50">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                         Edit
                     </button>
-                    <button wire:click="onManageChapters({{ $subject->id }})" title="Delete chapters"
+                    <button wire:click="{{ $manage }}" title="Delete chapters"
                         class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         Delete
@@ -130,7 +146,7 @@
                     @if ($chapters->isEmpty())
                         <div class="px-4 py-10 text-center text-gray-400">
                             No chapters yet for this subject.
-                            <button wire:click="onManageChapters({{ $subject->id }})" class="block mx-auto mt-2 text-sm text-blue-600 hover:text-blue-800 font-medium">Add a chapter →</button>
+                            <button wire:click="{{ $manage }}" class="block mx-auto mt-2 text-sm text-blue-600 hover:text-blue-800 font-medium">Add a chapter →</button>
                         </div>
                     @else
                         <div class="grid {{ $two ? 'lg:grid-cols-2' : '' }}">
@@ -150,6 +166,7 @@
                 </div>
             </div>
         </div>
+    @endforeach
     @endforeach
 
     @if ($subjects->hasPages())
@@ -197,7 +214,10 @@
             <select wire:model.live="chapterSubjectId" @disabled(!$chapterStandardId)
                 class="text-sm border border-gray-300 rounded-md px-3 py-1.5 bg-white disabled:opacity-50 focus:ring-1 focus:ring-gray-400 focus:border-gray-400">
                 <option value="">Select subject…</option>
-                @foreach ($chapterSubjects as $sub)<option value="{{ $sub->id }}">{{ $sub->name }}</option>@endforeach
+                @foreach ($chapterSubjects as $sub)
+                    <option value="{{ $sub->id }}">{{ $sub->name }}</option>
+                    @foreach ($coSubjects[$sub->id] ?? [] as $co)<option value="{{ $co::key($sub->id, $co->id) }}">{{ $co::title($sub->name, $co->name) }}</option>@endforeach
+                @endforeach
             </select>
             @if ($chapterStandardId && $chapterSubjectId)
                 <span class="ml-auto text-xs text-gray-400 tabular-nums">{{ count($chapterRows) }} {{ count($chapterRows) === 1 ? 'chapter' : 'chapters' }}</span>

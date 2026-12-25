@@ -5,21 +5,12 @@
     @include('livewire.super-admin.partials.home-skin')
     @include('livewire.super-admin.partials.dash-styles')
     <style>
-        /* The sticky header is the page's own colour; its title row and the open
-           section's rows are white, the chips sit on the page between them. */
-        .fee-head { background-color: inherit; }
-        .fee-head > :is(.border-t, .border-b):not(.bg-gray-50) { background-color: #fff; }
-        /* A line under the last row showing (a closed filter band is hidden):
-           each row's own, covered by the next row's top line. */
-        .fee-head > .fee-chips ~ * { box-shadow: 0 1px 0 #e5e7eb; }
-        /* Analytics' chips, all on one row: a little narrower so the nine fit
-           beside the sidebar; a narrow screen swipes them, as on Analytics. */
-        .fee-head > .fee-chips.sa-skin { background: transparent; }
-        .fee-chips { flex-wrap: nowrap; gap: 5px; padding: 14px 20px; }
-        .fee-chips .an-chip { gap: 5px; padding: 0 9px; font-size: 13px; cursor: pointer; }
-        .fee-chips .an-chip svg { width: 15px; height: 15px; }
-        .fee-chips .an-chip.on .n { background: rgba(255,255,255,.22); color: #fff; }
-        @media (max-width: 639px) { .fee-chips { padding: 12px 14px; } }
+        /* The sections as About App's tabs under the header (2026-12-25): words
+           only, all in sight — a narrow screen puts them on a second row. */
+        .fee-tabs { display: flex; flex-wrap: wrap; padding: 0 12px; border-top: 1px solid #e5e7eb; }
+        .fee-tabs button { display: inline-flex; align-items: center; gap: 5px; padding: 13px clamp(8px, 1vw, 16px); white-space: nowrap; }
+        .fee-tabs .n { font-size: 11px; font-weight: 600; line-height: 17px; padding: 0 6px; border-radius: 999px; background: #fef3c7; color: #b45309; }
+        @media (max-width: 639px) { .fee-tabs { padding: 0 6px; } .fee-tabs button { padding: 9px 9px; font-size: 13px; } }
     </style>
 
     {{-- Tab catalog (label, icon, description, color) — defined up top so the
@@ -56,12 +47,11 @@
     {{-- ══════════════════════════════════════════════════
          HEADER (sticky: dynamic per-tab title + stats + Add + filter bar)
     ══════════════════════════════════════════════════ --}}
-    {{-- On Analytics: the title row with its line, then the chips on the page
-         (Analytics' look, not in the header's box), then its filter band. Any
-         other section: the old white header box — back button, the section's
-         name, its buttons — then its own tabs and filter band. --}}
-    <div class="{{ $feeHome ? 'fee-head' : 'bg-white border-b border-gray-200' }} sticky top-0 z-30">
-        <div class="{{ $feeHome ? 'bg-white border-b border-gray-200 ' : '' }}px-4 sm:px-6 py-3">
+    {{-- On Analytics: the title row, the sections' tabs, its filter band. Any other
+         section: back button, the section's name, its buttons — then its own tabs
+         and filter band. --}}
+    <div class="bg-white border-b border-gray-200 sticky top-0 z-30">
+        <div class="px-4 sm:px-6 py-3">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div class="flex items-center gap-3">
                     @unless ($feeHome)
@@ -195,13 +185,12 @@
             </div>
         </div>
 
-        {{-- ══════════ THE SECTIONS — Analytics' chips, on Analytics only ══════════ --}}
+        {{-- ══════════ THE SECTIONS — About App's tabs, on Analytics only ══════════ --}}
         @if ($feeHome)
-        <nav class="sa-skin an-chips fee-chips" aria-label="Fee sections">
-            @foreach ($feeTabs as $tab => [$label, $icon])
-                <button type="button" wire:key="fee-chip-{{ $tab }}" wire:click="showTab('{{ $tab }}')"
-                    class="an-chip {{ $activeTab === $tab ? 'on' : '' }}" aria-pressed="{{ $activeTab === $tab ? 'true' : 'false' }}">
-                    <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}" /></svg>
+        <nav class="fee-tabs" aria-label="Fee sections">
+            @foreach ($feeTabs as $tab => [$label])
+                <button type="button" wire:key="fee-chip-{{ $tab }}" wire:click="showTab('{{ $tab }}')" aria-pressed="{{ $activeTab === $tab ? 'true' : 'false' }}"
+                    class="text-sm font-semibold border-b-2 transition-colors {{ $activeTab === $tab ? 'border-blue-500 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
                     {{ $label }}
                     @if ($tab === 'qr_payments' && ($qrPending ?? 0) > 0)
                         <span class="n" title="{{ $qrPending }} to check">{{ $qrPending > 99 ? '99+' : $qrPending }}</span>

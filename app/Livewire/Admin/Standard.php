@@ -8,6 +8,7 @@ use App\Models\Student\SectionSubject;
 use App\Models\Student\Standard as StudentStandard;
 use App\Models\Student\StandardSubject;
 use App\Models\Student\StudentDetail;
+use App\Models\Student\CoSubject;
 use App\Models\Student\Subject;
 use App\Models\Teacher\TeacherAssignment;
 use App\Models\User;
@@ -69,9 +70,13 @@ class Standard extends Component
     public $showViewModal  = false;
     public $viewModalTitle = '';
     public $viewData       = [];
-    // A tab switch is one step for the header's Back.
-    #[Url(history: true, except: 'standard')]
     public $activeTab      = 'standard';
+    // What is open, in the address: '' the classes, 'class-5' its sections,
+    // 'section-9' its subjects. One step each for the browser's Back, which
+    // lands on that very list (2026-12-25; the tab alone was in the address
+    // before, so Back came to a list with no class picked).
+    #[Url(history: true, except: '')]
+    public $open           = '';
 
     // Search / filter
     public $search                = '';
@@ -94,6 +99,8 @@ class Standard extends Component
     public $selectedStandardForSubject   = null;
     public $selectedSectionsForSubject   = [];
     public $isMandatory                  = true;
+    // Its co-subjects (App\Models\Student\CoSubject), a row each: ['id' => ?int, 'name' => string].
+    public array $coSubjects             = [];
     // The class a subject being edited was opened in — picking another class
     // moves the subject out of this one.
     #[Locked]
@@ -124,8 +131,45 @@ class Standard extends Component
 
     public function mount(): void
     {
+        $this->freshForms();
+        if ($this->open !== '' && $this->activeTab === 'standard') {
+            $this->applyOpen();
+        }
+    }
+
+    /** After a save or a delete: the forms start clean, the list stays. */
+    private function freshForms(): void
+    {
         $this->standardBoard = $this->resolveOrgBoard();
         $this->selectedSectionsForSubject = [];
+    }
+
+    /** The browser's Back or Forward: the list that address stands for. */
+    public function updatedOpen(): void
+    {
+        $this->applyOpen();
+    }
+
+    /** Open what `open` names; a class or section that is gone opens the classes. */
+    private function applyOpen(): void
+    {
+        [$what, $id] = array_pad(explode('-', (string) $this->open, 2), 2, 0);
+        $this->showTab('standard');
+        if ($what === 'class') {
+            $this->drillIntoClass((int) $id);
+        } elseif ($what === 'section') {
+            $this->drillIntoSection((int) $id);
+        }
+    }
+
+    /** `open` for the list on screen. */
+    private function openNow(): string
+    {
+        return match (true) {
+            $this->activeTab === 'section' && $this->filterStandard => 'class-' . (int) $this->filterStandard,
+            $this->activeTab === 'subject' && $this->filterSection  => 'section-' . (int) $this->filterSection,
+            default => '',
+        };
     }
 
     private function orgId(): int
@@ -563,6 +607,20 @@ class Standard extends Component
         return $counts;
     }
 
+    /** @return array{classes: int, sections: int, average: string} */
+    private function classTotals(): array
+    {
+        $classes  = StudentStandard::where('organization_id', $this->orgId())->count();
+        $sections = Section::whereIn('standard_id', StudentStandard::where('organization_id', $this->orgId())->select('id'))->count();
+
+        return [
+            'classes'  => $classes,
+            'sections' => $sections,
+            // "2", "1.5"
+            'average'  => $classes ? (string) round($sections / $classes, 1) : '0',
+        ];
+    }
+
     public function resetFilters(): void
     {
         $this->reset(['search', 'filterStandard', 'filterStatus',
@@ -581,7 +639,7 @@ class Standard extends Component
             'subjectName', 'subjectCode', 'subjectActive',
             'selectedStandardForSubject', 'selectedSectionsForSubject', 'isMandatory',
             'subjectDetailImage', 'subjectDetailImageUrl',
-            'subjectDetailImagePreview', 'subjectFromStandard',
+            'subjectDetailImagePreview', 'subjectFromStandard', 'coSubjects',
         ]);
         $this->standardActive = true;
         $this->sectionActive = true;
@@ -611,7 +669,7 @@ class Standard extends Component
             'subjectName', 'subjectCode',
             'selectedStandardForSubject', 'selectedSectionsForSubject', 'isMandatory',
             'subjectDetailImage', 'subjectDetailImageUrl',
-            'subjectDetailImagePreview', 'subjectFromStandard',
+            'subjectDetailImagePreview', 'subjectFromStandard', 'coSubjects',
         ]);
         $this->subjectActive = true;
     }
@@ -761,7 +819,7 @@ class Standard extends Component
         $this->notification()->success($this->editId ? 'Class updated successfully!' : 'Class created successfully!');
 
         $this->closeModal();
-        $this->mount();
+        $this->freshForms();
     }
 
     // ─── Save Section ─────────────────────────────────────────────────────────
@@ -833,10 +891,81 @@ class Standard extends Component
             $this->search       = '';
             $this->filterStatus = '';
         }
-        $this->mount();
+        $this->freshForms();
     }
 
     // ─── Save Subject ─────────────────────────────────────────────────────────
+
+    // ─── Co-subjects ──────────────────────────────────────────────────────────
+
+    public function addCoSubject(): void
+    {
+        $this->coSubjects[] = ['id' => null, 'name' => ''];
+    }
+
+    public function removeCoSubject(int $i): void
+    {
+        unset($this->coSubjects[$i]);
+        $this->coSubjects = array_values($this->coSubjects);
+        $this->resetErrorBag('coSubjects');
+    }
+
+    /** The form's co-subjects, blank rows left out; null (with the error shown) when one cannot be saved. */
+    private function coSubjectRows(): ?array
+    {
+        $rows = [];
+        $seen = [mb_strtolower(trim((string) $this->subjectName)) => true];
+        foreach ($this->coSubjects as $row) {
+            $name = trim(preg_replace('/\s+/u', ' ', (string) ($row['name'] ?? '')));
+            if ($name === '') {
+                continue;
+            }
+            if (mb_strlen($name) > 120) {
+                $this->addError('coSubjects', 'A co-subject\'s name can have at most 120 letters.');
+                return null;
+            }
+            if (isset($seen[mb_strtolower($name)])) {
+                $this->addError('coSubjects', "\"{$name}\" is already there — give each co-subject its own name.");
+                return null;
+            }
+            $seen[mb_strtolower($name)] = true;
+            $rows[] = ['id' => (int) ($row['id'] ?? 0) ?: null, 'name' => $name];
+        }
+
+        // One taken off (or left blank) goes only when it has no syllabus.
+        if ($this->editId && CoSubject::ready()) {
+            $gone = CoSubject::withCount('chapters')->where('subject_id', $this->editId)
+                ->whereNotIn('id', array_filter(array_column($rows, 'id')))->get()->firstWhere('chapters_count', '>', 0);
+            if ($gone) {
+                $this->addError('coSubjects', "\"{$gone->name}\" has {$gone->chapters_count} " . ($gone->chapters_count === 1 ? 'chapter' : 'chapters')
+                    . ' in the Syllabus. Delete them there first, then remove it.');
+                return null;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** Save the rows as the subject's co-subjects; $keep leaves the others it has (a same-name subject reused). */
+    private function saveCoSubjects(Subject $subject, array $rows, bool $keep): void
+    {
+        if (!CoSubject::ready()) {
+            return;
+        }
+        $have = CoSubject::where('subject_id', $subject->id)->get();
+        $kept = [];
+        foreach ($rows as $row) {
+            $co = $have->firstWhere('id', $row['id'])
+                ?? $have->first(fn ($c) => mb_strtolower($c->name) === mb_strtolower($row['name']) && !in_array($c->id, array_column($rows, 'id'), true))
+                ?? new CoSubject(['organization_id' => $subject->organization_id, 'subject_id' => $subject->id]);
+            $co->name = $row['name'];
+            $co->save();
+            $kept[] = $co->id;
+        }
+        if (!$keep) {
+            $have->whereNotIn('id', $kept)->each->delete();
+        }
+    }
 
     public function saveSubject(): void
     {
@@ -867,6 +996,11 @@ class Standard extends Component
         $ownSections = SubjectMove::sectionsIn($picked, $toStandard);
         if (count($ownSections) !== count($picked)) {
             $this->addError('selectedSectionsForSubject', 'Please select sections of the selected class.');
+            return;
+        }
+
+        $coRows = $this->coSubjectRows();
+        if ($coRows === null) {
             return;
         }
 
@@ -912,7 +1046,8 @@ class Standard extends Component
                 ->where('standard_id', $toStandard)
                 ->pluck('section_id')->map(fn($v) => (int) $v)->all();
             $missing = array_diff($picked, $linked);
-            if (empty($missing)) {
+            // (New co-subjects for it are something to save.)
+            if (empty($missing) && !$coRows) {
                 $this->addError('subjectName', 'A subject with this name already exists in the selected section(s).');
                 return;
             }
@@ -942,7 +1077,7 @@ class Standard extends Component
             // One transaction so the subject and ALL its class/section links are
             // saved together — never a subject that exists but is linked to no
             // section (which is what left subjects invisible before).
-            DB::transaction(function () use ($org, $existing, $subjectData, $moving, $fromStandard, $toStandard, $picked) {
+            DB::transaction(function () use ($org, $existing, $subjectData, $moving, $fromStandard, $toStandard, $picked, $coRows) {
                 if ($this->editId) {
                     $subject = Subject::find($this->editId);
                     $subject->update($subjectData);
@@ -977,6 +1112,8 @@ class Standard extends Component
                         ['organization_id' => $org]
                     );
                 }
+
+                $this->saveCoSubjects($subject, $coRows, (bool) $existing);
             });
 
             $this->notification()->success($this->editId ? 'Subject updated successfully!' : 'Subject saved successfully!');
@@ -996,7 +1133,7 @@ class Standard extends Component
                 $this->search       = '';
                 $this->filterStatus = '';
             }
-            $this->mount();
+            $this->freshForms();
         } catch (\Throwable $e) {
             logger()->error('saveSubject failed: ' . $e->getMessage());
             $this->notification()->error('Error!', 'Failed to save subject: ' . $e->getMessage());
@@ -1065,6 +1202,7 @@ class Standard extends Component
                 (int) $ss->standard_id,
             );
         }
+        $this->coSubjects = CoSubject::of([$id])->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->all();
         $this->addType  = 'subject';
         $this->openForm = true;
     }
@@ -1182,7 +1320,7 @@ class Standard extends Component
         }
 
         $this->notification()->success('Class deleted successfully!');
-        $this->mount();
+        $this->freshForms();
         $this->dispatch('onStandardAddUpdate');
     }
 
@@ -1243,7 +1381,7 @@ class Standard extends Component
         }
 
         $this->notification()->success('Section and its subjects deleted successfully!');
-        $this->mount();
+        $this->freshForms();
         $this->dispatch('onStandardAddUpdate');
     }
 
@@ -1276,7 +1414,7 @@ class Standard extends Component
             DB::transaction(function () use ($id, $subject) {
                 StandardSubject::where('subject_id', $id)->delete();
                 SectionSubject::where('subject_id', $id)->delete();
-                $subject->delete();
+                $subject->delete();   // its co-subjects go with it (Cascade::structure)
             });
         } catch (\Throwable $e) {
             logger()->error('performDeleteSubject failed: ' . $e->getMessage());
@@ -1288,7 +1426,7 @@ class Standard extends Component
         $this->safeS3Delete($subject->detail_image);
 
         $this->notification()->success('Subject deleted successfully!');
-        $this->mount();
+        $this->freshForms();
     }
 
     public function onViewStandardAdmin(int $id): void
@@ -1348,6 +1486,7 @@ class Standard extends Component
         $this->viewModalTitle = 'Subject Details';
         $this->viewData = [
             'name'         => $s->name,
+            'co-subjects'  => CoSubject::of([$id])->pluck('name')->implode(', '),
             'code'         => $s->code,
             'description'  => $s->description,
             'is_active'    => $s->is_active ? 'Active' : 'Inactive',
@@ -1375,6 +1514,8 @@ class Standard extends Component
             $this->activeTab = 'standard';
         }
 
+        $this->open = $this->openNow();
+
         // Only the open tab's list is read.
         $list = match ($this->activeTab) {
             'section' => $this->getFilteredSectionsProperty(),
@@ -1391,6 +1532,10 @@ class Standard extends Component
             'classCards'        => $this->activeTab === 'standard' ? $this->classCards($list) : [],
             'sectionCards'      => $this->activeTab === 'section' ? $this->sectionCards($list) : [],
             'subjectCards'      => $this->activeTab === 'subject' ? $this->subjectCards($list) : [],
+            // The header's figures: the school's classes, sections and sections to a class.
+            'classTotals'       => $this->classTotals(),
+            'coSubjectNames'    => $this->activeTab === 'subject'
+                ? CoSubject::of(collect($list->items())->pluck('id'))->groupBy('subject_id')->map(fn ($g) => $g->pluck('name')->implode(', ')) : collect(),
             'filteredSections'  => $this->activeTab === 'section' ? $list : null,
             'filteredSubjects'  => $this->activeTab === 'subject' ? $list : null,
             'subjectClassName'  => $subjectClassId ? StudentStandard::whereKey($subjectClassId)->value('name') : null,

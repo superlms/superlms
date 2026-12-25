@@ -802,13 +802,13 @@ class Content extends Component
         $showList = $this->filterStandard && $this->filterSubject;
 
         if ($showList) {
-            $chapters = Chapter::with(['topics' => fn($q) => $q->orderBy('order')->orderBy('id'), 'standard', 'section', 'subject'])
+            $chapters = Chapter::labelled(Chapter::with(['topics' => fn($q) => $q->orderBy('order')->orderBy('id'), 'standard', 'section', 'subject'])
                 ->where('organization_id', $org)
                 ->where('standard_id', $this->filterStandard)
                 ->when($this->filterSection, fn($q) => $this->inSection($q))
                 ->where('subject_id', $this->filterSubject)
-                ->orderBy('order')
-                ->get();
+                ->inOutline()
+                ->get());
         }
 
         return view('livewire.admin.content', compact('chapters', 'showList'));
