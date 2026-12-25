@@ -531,6 +531,12 @@
                                         class="{{ $saIn }}">
                                 </div>
                                 <div>
+                                    <label class="{{ $saLb }}">PEN Number</label>
+                                    <input wire:model.defer="{{ $p }}PenNo" type="text" maxlength="30" placeholder="PEN number (optional)"
+                                        class="{{ $saIn }} @error($p . 'PenNo') border-red-400 @enderror">
+                                    @error($p . 'PenNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                                </div>
+                                <div>
                                     <label class="{{ $saLb }}">State</label>
                                     <select wire:model.live="{{ $p }}State" class="{{ $saIn }}">
                                         <option value="">Select State</option>
@@ -691,6 +697,7 @@
                         'Aadhar No'         => $stuDet->aadhar_no ?? 'N/A',
                         'Apaar ID'          => $stuDet->appar_id ?? 'N/A',
                         'Registration No'   => $stuDet->registration_number ?? 'N/A',
+                        'PEN Number'        => $stuDet->pen_no ?? 'N/A',
                         'Local Address'     => $stuDet->local_address ?? 'N/A',
                         'Permanent Address' => $stuDet->permanent_address ?? 'N/A',
                         'City'              => $stuDet->city ?? 'N/A',
@@ -714,6 +721,16 @@
                             <span class="col-span-2 text-gray-800 font-medium">₹{{ number_format($svRoute->monthly_fee, 0) }}/mo · ₹{{ number_format($svRoute->monthly_fee * 11, 0) }}/yr</span>
                         </div>
                     @endif
+
+                    {{-- Fee, attendance, marks and performance: so far / in all (percent) — "-" where there is nothing yet --}}
+                    <div class="pt-4 mt-2 border-t border-gray-100 space-y-4">
+                        @foreach (['Fee Submitted' => 'fee', 'Attendance' => 'attendance', 'Marks' => 'marks', 'Performance' => 'performance'] as $label => $key)
+                            <div class="grid grid-cols-3 gap-3 text-sm">
+                                <span class="text-xs text-gray-400 uppercase tracking-wider">{{ $label }}</span>
+                                <span class="col-span-2 text-gray-800 font-medium">{{ $viewData['summary'][$key] ?? '-' }}</span>
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
 
                 {{-- Footer --}}

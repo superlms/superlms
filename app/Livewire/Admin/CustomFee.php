@@ -108,6 +108,11 @@ class CustomFee extends Component
     {
         $this->panel = request()->routeIs('accounts.*') ? 'accounts' : 'admin';
         $this->initPaymentFilters();
+
+        // The arrow on a student's View panel: their own fee.
+        if ($this->panel === 'admin' && request()->query('activeTab') === 'view_fee' && ($id = (int) request()->query('student'))) {
+            $this->openStudentLedger($id);
+        }
     }
 
     private function orgId(): int

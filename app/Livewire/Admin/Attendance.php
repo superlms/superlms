@@ -127,6 +127,18 @@ class Attendance extends Component
         $this->stMonth   = $month;
         $this->stYear    = $year;
 
+        // The arrow on a student's View panel (?student=…): their year, month by month.
+        if (($id = (int) request()->query('student'))
+            && ($student = StudentDetail::where('organization_id', Auth::user()->organization_id)->find($id))
+            && $student->standard_id && $student->section_id) {
+            $this->mainTab     = 'student';
+            $this->studentView = 'by_student';
+            $this->stStandard  = (string) $student->standard_id;
+            $this->stSection   = (string) $student->section_id;
+            $this->stStudentId = (string) $student->id;
+            $this->stRange     = 'yearly';
+        }
+
         $this->loadTiming();
     }
 

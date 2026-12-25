@@ -17,6 +17,7 @@ use App\Models\Admin\Fee\PaymentQrCode;
 use App\Models\Student\Section;
 use App\Models\Student\Standard;
 use App\Models\User;
+use App\Models\Student\StudentDetail;
 use App\Support\CustomFee;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
@@ -119,6 +120,15 @@ class Fee extends Component
         } elseif ($this->activeTab === 'payment_qr') {
             $this->activeTab = 'qr_payments';
             $this->qrSubTab  = 'qr';
+        }
+
+        // The arrow on a student's View panel: ?activeTab=view_fee&student=… —
+        // their ledger, with Submit Fee ready for them.
+        if ($this->activeTab === 'view_fee' && ($id = (int) request()->query('student'))
+            && ! CustomFee::enabled($this->orgId())
+            && StudentDetail::where('organization_id', $this->orgId())->whereKey($id)->exists()) {
+            $this->viewStudentId = (string) $id;
+            $this->updatedViewStudentId();
         }
 
         // Deep links (?activeTab=analytics) skip showTab(), so seed it here too.

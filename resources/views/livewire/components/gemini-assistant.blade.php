@@ -18,6 +18,13 @@
     For the main Super Admin, and a sub super admin with write access, the
     question takes the open page along (partials.ask-ai-page), so Ask AI can
     give that page's analytics; a read-only sub super admin has the plain one.
+
+    Since 2026-12-25 the Super Admin's window is small and lies over the page
+    without covering it: a click on the page puts it aside as a small bar at
+    the bottom right (`mini`), and it is still there — chat, tabs and what was
+    being typed — on the next page (sessionStorage here, assistant_chats on the
+    server: App\Livewire\Concerns\KeepsAssistantChats). The other panels'
+    Ask AI is as it was.
 --}}
 @php
     $gemPop   = auth()->check() && in_array(auth()->user()->role, ['super-admin', 'sub-super-admin', 'admin', 'sub-admin'], true);
@@ -42,6 +49,43 @@
                 wide: false,   // the larger window, for wide tables
                 corner: false, // opened by the round button: the popup sits above it
                 aside: false,  // a slide-in is open: the button makes way for its Save
+@if ($gemFab)
+                mini: false,   // put aside: the round button shows the chat's name
+                still: false,  // back after a page change: no opening movement
+                news: false,   // an answer came while it was put aside
+                slot: 'lmsAskAi:{{ (int) auth()->id() }}',
+
+                // The window as it was on the last page.
+                init() {
+                    let was = {};
+                    try { was = JSON.parse(sessionStorage.getItem(this.slot)) || {}; } catch (e) {}
+                    if (was.draft) $wire.prompt = was.draft;
+                    this.wide = !! was.wide;
+                    if (was.at === 'open') { this.still = true; this.corner = true; this.shown = true; this.scrollDown(); }
+                    if (was.at === 'mini') this.mini = true;
+
+                    // Asked just before the page changed: answered here.
+                    if ($wire.pending) this.$nextTick(() => this.$dispatch('gemini-run'));
+
+                    // A click on the page puts the window aside; the click itself still counts.
+                    document.addEventListener('pointerdown', (e) => {
+                        if (this.shown && e.target.closest && ! e.target.closest('.gem-box, #lms-toasts')) this.putAside();
+                    }, true);
+                },
+
+                remember() {
+                    const now = { at: this.shown ? 'open' : (this.mini ? 'mini' : ''), wide: this.wide, draft: $wire.prompt || '' };
+                    try { sessionStorage.setItem(this.slot, JSON.stringify(now)); } catch (e) {}
+                },
+
+                putAside() {
+                    this.shown = false;
+                    this.still = false;
+                    this.mini = $wire.messages.length > 0 || !! $wire.prompt;
+                    this.asideAt = Date.now();
+                    this.stopVoice();
+                },
+@endif
 
                 // Watches the page for the round button: room under a long
                 // page, and a slide-in opening or closing.
@@ -64,6 +108,12 @@
                 },
 
                 show() {
+@if ($gemFab)
+                    // The top bar's own button, pressed while open: put aside, not opened again.
+                    if (Date.now() - (this.asideAt || 0) < 400) return;
+                    this.mini = false;
+                    this.news = false;
+@endif
                     this.shown = true;
                     this.scrollDown();
                     $wire.opened();
@@ -72,6 +122,10 @@
                 hide() {
                     this.shown = false;
                     this.corner = false;
+@if ($gemFab)
+                    this.mini = false;
+                    this.still = false;
+@endif
                     this.stopVoice();
                     $wire.close();
                 },
@@ -337,7 +391,13 @@
             x-on:gemini-scroll.window="scrollDown()"
             x-on:gemini-toggle.window="shown ? hide() : show()"
             x-on:gemini-ask.window="show(); $wire.prompt = $event.detail.q; $wire.submit();"
+@if ($gemFab)
+            x-on:keydown.escape.window="if (shown) putAside()"
+            x-on:gemini-answered.window="scrollDown(); if (! shown) news = true"
+            x-effect="remember()"
+@else
             x-on:keydown.escape.window="if (shown) hide()"
+@endif
             wire:key="gemini-assistant">
 
             <style>
@@ -445,35 +505,82 @@
                 /* ── Replies, tables and cards in the Super Admin's Ask AI (2026-12-24) ──
                    The answer is plain text on the white window, at a size to
                    read; a table has room and scrolls by itself. */
-                .gem-sa .gem-box { width: min(580px, calc(100vw - 24px)); height: min(760px, calc(100vh - 96px)); transition: width .25s cubic-bezier(.2,.7,.2,1); }
-                .gem-sa.gem-wide .gem-box { width: min(980px, calc(100vw - 40px)); }
-                .gem-sa .gem-stream { padding: 20px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
-                .gem-sa .gem-stream > * + * { margin-top: 20px; }
-                .gem-sa .gem-user { max-width: 82%; padding: 10px 15px; background: #e6f4f1; font-size: 14.5px; line-height: 1.5; }
-                .gem-sa .gem-bot { width: 100%; max-width: 100%; padding: 0; border-radius: 0; background: none; overflow: visible; font-size: 14.5px; line-height: 1.65; color: #22372f; }
-                .gem-sa .gem-md p, .gem-sa .gem-md ul, .gem-sa .gem-md ol { margin-bottom: 10px; }
+                .gem-sa { pointer-events: none; }
+                .gem-sa .gem-box { pointer-events: auto; width: min(420px, calc(100vw - 24px)); height: min(600px, calc(100vh - 84px)); border-radius: 18px; transition: width .25s cubic-bezier(.2,.7,.2,1); }
+                .gem-sa.gem-still .gem-box { animation: none; }
+                .gem-sa.gem-wide .gem-box { width: min(900px, calc(100vw - 40px)); height: min(760px, calc(100vh - 84px)); }
+                .gem-sa .gem-stream { padding: 16px 14px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
+                .gem-sa .gem-stream > * + * { margin-top: 14px; }
+                .gem-sa .gem-user { max-width: 84%; padding: 7px 12px; border-radius: 14px 14px 4px 14px; background: #eef6f4; font-size: 13px; line-height: 1.5; }
+                .gem-sa .gem-bot { width: 100%; max-width: 100%; padding: 0; border-radius: 0; background: none; overflow: visible; font-size: 13px; line-height: 1.6; color: #22372f; }
+                .gem-sa .gem-md p, .gem-sa .gem-md ul, .gem-sa .gem-md ol { margin-bottom: 8px; }
                 .gem-sa .gem-md li { margin: 4px 0; }
                 .gem-sa .gem-md li::marker { color: #6b7c76; }
                 .gem-sa .gem-md strong { color: #0c2620; }
-                .gem-sa .gem-md :is(h1, h2, h3, h4) { margin: 18px 0 8px; font-size: 15.5px; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; color: #0c2620; }
+                .gem-sa .gem-md :is(h1, h2, h3, h4) { margin: 14px 0 6px; font-size: 13.5px; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; color: #0c2620; }
                 .gem-sa .gem-md > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
-                .gem-sa .gem-table { margin: 12px 0 14px; overflow-x: auto; border: 1px solid #e1e8e5; border-radius: 14px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
-                .gem-sa .gem-table table { margin: 0; font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
-                .gem-sa .gem-table :is(th, td) { min-width: 76px; max-width: 260px; padding: 10px 13px; border: 0; vertical-align: top; overflow-wrap: break-word; }
+                .gem-sa .gem-table { margin: 12px 0 14px; overflow-x: auto; border: 1px solid #e1e8e5; border-radius: 10px; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
+                .gem-sa .gem-table table { margin: 0; font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+                .gem-sa .gem-table :is(th, td) { min-width: 76px; max-width: 260px; padding: 7px 10px; border: 0; vertical-align: top; overflow-wrap: break-word; }
                 .gem-sa .gem-table th { background: #f3f7f6; color: #4b625a; font-weight: 600; white-space: nowrap; }
                 .gem-sa .gem-table td { border-top: 1px solid #edf1f0; color: #22372f; }
                 .gem-sa .gem-table :is(th, td):first-child { min-width: 0; }
-                .gem-sa .gem-act { padding: 6px 10px; border: 0; border-radius: 999px; background: #f4f6f5; font-size: 12px; color: #4b625a; }
-                .gem-sa .gem-act:hover { background: #e6f4f1; color: #115e56; }
-                .gem-sa .gem-chg { max-width: 100%; margin-top: 14px; padding: 18px; border-color: #cfe0db; border-radius: 18px; }
-                .gem-sa .gem-chg-badge { padding: 4px 10px; font-size: 12px; }
-                .gem-sa .gem-chg-title { font-size: 15.5px; font-weight: 700; }
-                .gem-sa .gem-chg-sub { font-size: 13px; }
-                .gem-sa .gem-chg-sum { font-size: 14px; }
+                .gem-sa .gem-act { padding: 4px 6px; margin-left: -2px; border: 0; border-radius: 6px; background: none; font-size: 11.5px; color: #6b7c76; }
+                .gem-sa .gem-act:hover { background: #f1f5f4; color: #0f766e; }
+                .gem-sa .gem-chg { max-width: 100%; margin-top: 12px; padding: 14px; border-color: #dbe6e3; border-radius: 14px; }
+                .gem-sa .gem-chg-badge { padding: 3px 8px; font-size: 11px; }
+                .gem-sa .gem-chg-title { font-size: 13.5px; font-weight: 700; }
+                .gem-sa .gem-chg-sub { font-size: 12px; }
+                .gem-sa .gem-chg-sum { font-size: 13px; }
+                .gem-sa :is(.gem-chg-name, .gem-chg-item dd) { font-size: 13px; }
+                .gem-sa .gem-chg-item dt { font-size: 12px; }
                 .gem-sa .gem-chg-actions { margin-top: 16px; }
-                .gem-sa :is(.gem-chg-no, .gem-chg-yes) { padding: 10px 18px; font-size: 13.5px; }
-                .gem-sa .gem-chg-state { font-size: 14px; }
-                .gem-sa .gem-input { font-size: 14.5px; }
+                .gem-sa :is(.gem-chg-no, .gem-chg-yes) { padding: 7px 14px; font-size: 12.5px; }
+                .gem-sa .gem-chg-state { font-size: 12.5px; }
+                /* Header, tabs, first screen and the box to type in: small and plain (2026-12-25) */
+                .gem-sa .gem-head { gap: 8px; padding: 8px 8px 8px 14px; border-color: #edf1f0; }
+                .gem-sa .gem-head > img { width: 18px; height: 18px; padding: 0; border-radius: 0; background: none; }
+                .gem-sa .gem-title { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
+                .gem-ico { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; color: #6b7c76; transition: background .15s, color .15s; }
+                .gem-ico:hover, .gem-ico.is-on { background: #f1f5f4; color: #0c2620; }
+                .gem-ico:focus-visible, .gem-tab button:focus-visible, .gem-past button:focus-visible, .gem-sa .gem-sug:focus-visible { outline: 2px solid #0d9488; outline-offset: -1px; }
+                .gem-sa :is(.gem-ico, .gem-tab button, .gem-past button):disabled { opacity: .45; cursor: default; }
+                .gem-tabs { display: flex; flex-shrink: 0; gap: 2px; padding: 5px 8px; border-bottom: 1px solid #edf1f0; overflow-x: auto; scrollbar-width: none; }
+                .gem-tabs::-webkit-scrollbar { display: none; }
+                .gem-tab { display: flex; align-items: center; flex: 0 1 auto; min-width: 74px; max-width: 150px; border-radius: 7px; font-size: 12px; color: #6b7c76; }
+                .gem-tab:hover { background: #f6f8f7; }
+                .gem-tab.is-on { background: #eef6f4; color: #0f766e; font-weight: 500; }
+                .gem-tab > button:first-child { flex: 1; min-width: 0; padding: 5px 2px 5px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+                .gem-tab > button + button { flex: none; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 3px; border-radius: 5px; opacity: .55; }
+                .gem-tab > button + button:hover { opacity: 1; background: rgba(12,38,32,.07); }
+                .gem-toast { position: absolute; left: 50%; bottom: 76px; z-index: 2; transform: translateX(-50%); padding: 5px 11px; border-radius: 999px; background: #0c2620; color: #fff; font-size: 12px; white-space: nowrap; }
+                .gem-sa .gem-intro { padding: 2px 0 0; }
+                .gem-sa .gem-intro p:first-child { font-size: 14.5px; font-weight: 700; letter-spacing: -.015em; }
+                .gem-sa .gem-intro p + p { margin-top: 2px; font-size: 12px; line-height: 1.5; }
+                .gem-sa .gem-sugs { gap: 6px; }
+                .gem-sa .gem-sug { padding: 5px 10px; border: 1px solid #e3e9e7; border-radius: 999px; background: none; font-size: 12px; line-height: 1.4; color: #3d544c; }
+                .gem-sa .gem-sug:hover { border-color: #9fd8cd; background: none; color: #0f766e; transform: none; }
+                .gem-sa .gem-composer { padding: 8px 10px 10px; border-color: #edf1f0; }
+                .gem-sa .gem-composer .flex.items-end { gap: 4px; }
+                .gem-sa .gem-input { padding: 6px 12px; border-radius: 16px; font-size: 13px; line-height: 1.45; }
+                .gem-sa .gem-input:focus { box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
+                .gem-sa .gem-composer button { width: 32px; height: 32px; border-radius: 50%; }
+                .gem-sa .gem-composer button:not(.gem-send, .gem-listening) { background: none; color: #6b7c76; }
+                .gem-sa .gem-composer button:not(.gem-send, .gem-listening):hover { background: #f1f5f4; color: #0c2620; }
+                .gem-past { flex: 1; overflow-y: auto; padding: 6px; background: #fff; scrollbar-width: thin; scrollbar-color: #cfd8d5 transparent; }
+                .gem-past-find { width: 100%; margin-bottom: 4px; padding: 6px 10px; border: 0; border-bottom: 1px solid #edf1f0; background: none; font-size: 12.5px; color: #0c2620; outline: none; }
+                .gem-past-find:focus { border-color: #0d9488; box-shadow: none; }
+                .gem-past-row { display: flex; align-items: center; border-radius: 9px; }
+                .gem-past-row:hover, .gem-past-row.is-on { background: #f4f7f6; }
+                .gem-past-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; text-align: left; font-size: 13px; color: #0c2620; }
+                .gem-past-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .gem-past-row small { flex: none; font-size: 11.5px; color: #6b7c76; }
+                .gem-past-del { flex: none; min-width: 28px; height: 28px; margin-right: 4px; padding: 0 7px; border-radius: 7px; font-size: 11.5px; font-weight: 500; color: #6b7c76; }
+                .gem-past-del:hover, .gem-past-del.is-sure { color: #be123c; background: #fff1f3; }
+                .gem-past-none { padding: 28px 12px; text-align: center; font-size: 12.5px; color: #6b7c76; }
+                .gem-again { font-size: 12.5px; color: #6b7c76; }
+                .gem-again button { margin-left: 4px; font-weight: 600; color: #0f766e; }
+                .gem-again button:hover { text-decoration: underline; }
 
                 /* ── The round button at the bottom right (Super Admin panel) ── */
                 .gem-fab { position: fixed; right: 20px; bottom: 20px; z-index: 30; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0;
@@ -481,6 +588,12 @@
                 .gem-fab:hover { transform: translateY(-2px); border-color: #0d9488; }
                 .gem-fab:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(13,148,136,.22); }
                 .gem-fab img { width: 28px; height: 28px; object-fit: contain; }
+                /* Put aside: the chat's name beside the logo, a dot while it answers or when it has */
+                .gem-fab.is-mini { width: auto; max-width: min(250px, calc(100vw - 40px)); height: 40px; gap: 8px; padding: 0 15px 0 11px; border-radius: 20px; font: 500 12.5px/1 'Geist', 'Segoe UI', system-ui, sans-serif; color: #0c2620; }
+                .gem-fab.is-mini img { width: 18px; height: 18px; flex: none; }
+                .gem-fab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+                .gem-fab-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #0d9488; }
+                .gem-fab-dot.is-busy { animation: gem-blink 1.3s infinite; }
                 /* Room under a long page, so its last row (Next, Delete) scrolls clear of the button. */
                 #main-scroll > div > .lms-slot.gem-room { padding-bottom: 80px; }
                 /* A chat's own Send sits in that corner: above it. */
@@ -495,7 +608,13 @@
 
                 @media (max-width: 767px) {
                     .gem-sa .gem-wider { display: none; }
-                    .gem-sa .gem-stream { padding: 16px; }
+                    .gem-sa .gem-stream { padding: 14px; }
+                    .gem-ico { width: 36px; height: 36px; }
+                    .gem-tab > button:first-child { padding-top: 8px; padding-bottom: 8px; }
+                    .gem-tab > button + button { width: 28px; height: 28px; }
+                    .gem-sa .gem-sug { padding: 8px 12px; }
+                    .gem-sa .gem-composer button { width: 38px; height: 38px; }
+                    .gem-sa .gem-input { font-size: 16px; }
                     .gem-sa .gem-chg { padding: 14px; }
                     .gem-chg-item dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
                 }
@@ -504,9 +623,12 @@
 
             @if ($gemFab)
                 <button type="button" class="gem-fab" x-show="! shown"
-                    x-init="watchPage()" x-bind:class="aside && 'is-aside'" x-on:click="corner = true; show()"
-                    title="Ask AI" aria-label="Ask AI">
+                    x-init="watchPage()" x-bind:class="{ 'is-aside': aside, 'is-mini': mini }" x-on:click="corner = true; show()"
+                    title="Ask AI" aria-label="Ask AI" data-ar-ignore>
                     <img src="{{ \App\Support\Platform::logoUrl() }}" alt="" width="28" height="28">
+                    <span class="gem-fab-name" x-show="mini" style="display: none">{{ $tabs->firstWhere('id', $chatId)?->title ?? 'Ask AI' }}</span>
+                    <span class="gem-fab-dot" x-show="mini && ($wire.pending || $wire.waiting || news)" style="display: none"
+                        x-bind:class="($wire.pending || $wire.waiting) && 'is-busy'" x-bind:title="news ? 'Answer ready' : 'Answering'"></span>
                 </button>
             @endif
 
@@ -517,10 +639,74 @@
                 {{-- Over the whole window, as the lms-cover popups sit: the
                      panel runs the full height at the right, and the top bar
                      and the sidebar are dimmed and blurred with the page. --}}
-                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }} {{ $gemFab ? 'gem-sa' : '' }}" x-bind:class="{ 'gem-corner': corner, 'gem-wide': wide }" x-show="shown" style="display: none">
+                <div class="fixed inset-0 z-[9999] overflow-hidden {{ $gemPop ? 'gem-pop' : '' }} {{ $gemFab ? 'gem-sa' : '' }}" x-bind:class="{ 'gem-corner': corner, 'gem-wide': wide{{ $gemFab ? ", 'gem-still': still" : '' }} }" x-show="shown" style="display: none" {{ $gemFab ? 'data-ar-ignore' : '' }}>
+                    {{-- The Super Admin's lies over the page without covering it. --}}
+                    @unless ($gemFab)
                     <div class="gem-shade absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" x-on:click="hide()"></div>
+                    @endunless
                     <div class="gem-box absolute top-0 right-0 bottom-0 w-full max-w-2xl bg-white shadow-2xl flex flex-col" x-on:click.stop>
 
+                    @if ($gemFab)
+                    {{-- Header: the name, then New chat, History, the size, put aside and close --}}
+                    <div class="gem-head flex items-center border-b border-gray-200 flex-shrink-0">
+                        <img src="{{ \App\Support\Platform::logoUrl() }}" alt="" width="18" height="18" class="object-contain flex-shrink-0">
+                        <h2 class="gem-title flex-1 min-w-0 truncate">{{ $gemTitle }}</h2>
+                        @unless ($unlimited)
+                            <span data-ar-ignore class="text-[11px] text-gray-500 mr-1" title="Questions left today. Resets {{ $resetsAt }}.">{{ $remaining }}/{{ $dailyLimit }}</span>
+                        @endunless
+                        @if ($keeps)
+                            <button type="button" class="gem-ico" wire:click="newChat" x-bind:disabled="$wire.pending" title="New chat" aria-label="New chat"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" /></svg></button>
+                            <button type="button" class="gem-ico {{ $historyOpen ? 'is-on' : '' }}" wire:click="toggleHistory" x-bind:disabled="$wire.pending" title="History" aria-label="History" aria-pressed="{{ $historyOpen ? 'true' : 'false' }}"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2M3.5 12a8.5 8.5 0 102.6-6.1M3.5 4v4h4" /></svg></button>
+                        @elseif (count($messages))
+                            <button type="button" class="gem-ico" x-on:click="clearChat()" x-show="! clearing" title="Clear chat" aria-label="Clear chat"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></button>
+                        @endif
+                        <button type="button" class="gem-ico gem-wider" x-on:click="wide = ! wide" x-bind:title="wide ? 'Smaller window' : 'Larger window'" title="Larger window" aria-label="Window size"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg></button>
+                        <button type="button" class="gem-ico" x-on:click="putAside()" title="Minimize" aria-label="Minimize"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18h12" /></svg></button>
+                        <button type="button" class="gem-ico" x-on:click="hide()" title="Close" aria-label="Close"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                    </div>
+
+                    {{-- The open chats, each a tab; × leaves a chat in History --}}
+                    @if ($tabs->isNotEmpty())
+                        <div class="gem-tabs">
+                            @foreach ($tabs as $tab)
+                                <div wire:key="gem-tab-{{ $tab->id }}" class="gem-tab {{ $tab->id === $chatId ? 'is-on' : '' }}"
+                                    @if ($tab->id === $chatId) x-init="$el.scrollIntoView({ block: 'nearest', inline: 'nearest' })" @endif>
+                                    <button type="button" wire:click="openChat({{ $tab->id }})" x-bind:disabled="$wire.pending" title="{{ $tab->title }}" @if ($tab->id === $chatId) aria-current="true" @endif>{{ $tab->title }}</button>
+                                    <button type="button" wire:click="closeTab({{ $tab->id }})" x-bind:disabled="$wire.pending" title="Close tab" aria-label="Close tab"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                </div>
+                            @endforeach
+                            @if (! $chatId)
+                                <div wire:key="gem-tab-new" class="gem-tab is-on"><button type="button" wire:click="newChat" aria-current="true">New chat</button></div>
+                            @endif
+                        </div>
+                    @endif
+                    <p class="gem-toast" role="status" x-show="toast" x-text="toast" style="display: none"></p>
+
+                    {{-- History: every kept chat, the latest first --}}
+                    @if ($historyOpen)
+                        <div class="gem-past" wire:key="gem-past" x-data="{ find: '' }">
+                            @if ($history->isEmpty())
+                                <p class="gem-past-none">No chats yet. Ask something and it is kept here.</p>
+                            @else
+                                <input type="search" class="gem-past-find" x-model="find" placeholder="Search chats" aria-label="Search chats">
+                                @foreach ($history as $past)
+                                    <div wire:key="gem-past-{{ $past->id }}" class="gem-past-row {{ $past->id === $chatId ? 'is-on' : '' }}" data-name="{{ mb_strtolower($past->title) }}"
+                                        x-data="{ sure: false }" x-show="$el.dataset.name.includes(find.trim().toLowerCase())" x-on:mouseleave="sure = false">
+                                        <button type="button" wire:click="openChat({{ $past->id }})" title="{{ $past->title }}">
+                                            <span>{{ $past->title }}</span>
+                                            <small>{{ $past->updated_at?->isToday() ? $past->updated_at->format('g:i a') : ($past->updated_at?->isYesterday() ? 'Yesterday' : $past->updated_at?->format($past->updated_at->isCurrentYear() ? 'j M' : 'j M Y')) }}</small>
+                                        </button>
+                                        <button type="button" class="gem-past-del" x-bind:class="sure && 'is-sure'" aria-label="Delete chat"
+                                            x-on:click="if (sure) { $wire.deleteChat({{ $past->id }}) } else { sure = true }">
+                                            <span x-show="! sure"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg></span>
+                                            <span x-show="sure" style="display: none">Delete?</span>
+                                        </button>
+                                    </div>
+                                @endforeach
+                            @endif
+                        </div>
+                    @endif
+                    @else
                     {{-- Header --}}
                     <div class="gem-head flex items-center gap-3 px-6 py-4 border-b border-gray-200 flex-shrink-0">
                         <img src="{{ \App\Support\Platform::logoUrl() }}" alt=""
@@ -555,24 +741,20 @@
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M4 7h16M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" /></svg>
                             </button>
                         @endif
-                        @if ($gemFab)
-                            <button type="button" x-on:click="wide = ! wide" x-bind:title="wide ? 'Smaller window' : 'Larger window'" title="Larger window"
-                                class="gem-wider w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
-                                <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg>
-                            </button>
-                        @endif
                         <button type="button" x-on:click="hide()" title="Close"
                             class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                         </button>
                     </div>
 
+                    @endif
+
                     {{-- Stream --}}
-                    <div x-ref="stream" x-init="scrollDown()" class="gem-stream flex-1 overflow-y-auto px-6 py-5 space-y-3 bg-gray-50">
+                    <div x-ref="stream" x-init="scrollDown()" class="gem-stream {{ $historyOpen ? 'hidden' : '' }} flex-1 overflow-y-auto px-6 py-5 space-y-3 bg-gray-50">
                         @if (empty($messages))
                             <div class="gem-intro text-center pt-8 pb-4">
-                                <p class="text-base font-semibold text-gray-700">{{ $gemPop ? 'Hi! Ask me anything' : 'Ask about your LMS data' }}</p>
-                                <p class="text-xs text-gray-400 mt-1 px-6">Students, fees, attendance, staff, certificates — type or speak, in English or Hindi.{{ $readsPage ? ' I can also read the page you have open and give its analytics.' : '' }}</p>
+                                <p class="text-base font-semibold text-gray-700">{{ $gemFab ? 'Ask me anything' : ($gemPop ? 'Hi! Ask me anything' : 'Ask about your LMS data') }}</p>
+                                <p class="text-xs text-gray-400 mt-1 px-6">{{ $gemFab ? ($readsPage ? 'About your schools, or the page you have open.' : 'About your schools, in English or Hindi.') : 'Students, fees, attendance, staff, certificates — type or speak, in English or Hindi.' }}</p>
                             </div>
                             {{-- Two-up: a single column of short prompts looked
                                  stranded once the panel got this wide. --}}
@@ -708,7 +890,14 @@
                             @endif
                         @endforeach
 
-                        @if ($pending)
+                        {{-- Asked on a page that was left; its answer is on its way, or never came --}}
+                        @if ($waiting)
+                            <div wire:poll.2s="checkAnswer" wire:key="gm-wait"></div>
+                        @elseif ($unanswered)
+                            <p class="gem-again">No answer came for this question. <button type="button" wire:click="retryAnswer">Ask again</button></p>
+                        @endif
+
+                        @if ($pending || $waiting)
                             <div x-show="! clearing" class="flex justify-start">
                                 <div class="px-3 py-2.5 rounded-2xl rounded-bl-sm bg-white border border-gray-200 flex items-center gap-1">
                                     <span class="gem-dot w-1.5 h-1.5 rounded-full bg-gray-400"></span>
@@ -719,11 +908,11 @@
                         @endif
 
                         {{-- Keep the newest bubble in view after every render. --}}
-                        <div x-init="scrollDown()" wire:key="gm-end-{{ count($messages) }}-{{ (int) $pending }}"></div>
+                        <div x-init="scrollDown()" wire:key="gm-end-{{ count($messages) }}-{{ (int) $pending }}{{ $chatId ? '-' . $chatId : '' }}"></div>
                     </div>
 
                     {{-- Composer --}}
-                    <div class="gem-composer border-t border-gray-200 px-6 py-3.5 flex-shrink-0 bg-white">
+                    <div class="gem-composer {{ $historyOpen ? 'hidden' : '' }} border-t border-gray-200 px-6 py-3.5 flex-shrink-0 bg-white">
                         @if (! $unlimited && $remaining === 0)
                             {{-- Out of questions: say so, and say exactly when it comes back. --}}
                             <div class="flex items-start gap-2 px-3 py-2.5 bg-red-50 border border-red-200 rounded-xl">
@@ -767,9 +956,9 @@
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7" /></svg>
                             </button>
                         </div>
-                        <p data-ar-ignore class="mt-1.5 text-[10px] text-gray-400 text-center" x-show="!listening">
+                        <p data-ar-ignore class="{{ $unlimited ? 'hidden' : '' }} mt-1.5 text-[10px] text-gray-400 text-center" x-show="!listening">
                             @if ($unlimited)
-                                No daily question limit on this login
+                                {{-- Nothing to count (2026-12-25) --}}
                             @else
                                 {{ $remaining }} of {{ $dailyLimit }} questions left today · resets {{ $resetsAt }}
                             @endif

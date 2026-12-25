@@ -98,6 +98,52 @@ class Performance extends Component
     {
         $this->loadFilterLists();
         $this->loadStats();
+
+        if ($this->activeTab === 'performers' && ($id = (int) request()->query('student'))) {
+            $this->openStudentMarks($id);
+        }
+    }
+
+    /**
+     * The arrow on a student's View panel (?activeTab=performers&student=…):
+     * their marks in the latest exam they have marks in, opened subject by
+     * subject, over their own row — ranked in their section as always.
+     */
+    private function openStudentMarks(int $id): void
+    {
+        $copy = ExamCopy::where('exam_copies.organization_id', Auth::user()->organization_id)
+            ->where('student_detail_id', $id)
+            ->whereHas('studentDetail')
+            ->whereNotNull('marks_obtained')
+            ->join('exams', 'exams.id', '=', 'exam_copies.exam_id')
+            ->orderByDesc('exams.start_date')
+            ->orderByDesc('exam_copies.id')
+            ->first(['exam_copies.exam_id', 'exam_copies.standard_id', 'exam_copies.section_id']);
+
+        if (! $copy) {
+            // No marks yet: the class and section are picked, the exam is theirs to pick.
+            $student = StudentDetail::where('organization_id', Auth::user()->organization_id)->find($id);
+            if ($student?->standard_id && $student->section_id) {
+                $this->perfStandard = (string) $student->standard_id;
+                $this->updatedPerfStandard($this->perfStandard);
+                $this->perfSection = (string) $student->section_id;
+                $this->updatedPerfSection();
+                $this->perfStudent = (string) $id;
+            }
+
+            return;
+        }
+
+        $this->perfExam     = (string) $copy->exam_id;
+        $this->perfStandard = (string) $copy->standard_id;
+        $this->updatedPerfStandard($this->perfStandard);
+        $this->perfSection  = (string) $copy->section_id;
+        $this->updatedPerfSection();
+        $this->viewPerformer($id);
+
+        // Their row alone, with the rank they have in the section.
+        $this->perfStudent = (string) $id;
+        $this->performers  = array_values(array_filter($this->performers, fn ($p) => (int) ($p['student']->id ?? 0) === $id));
     }
 
     /**

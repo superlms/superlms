@@ -167,6 +167,24 @@ class PerformancePanelTest extends TestCase
             ->assertDontSee('Admission No');
     }
 
+    /** The arrow on a student's View panel (2026-12-25). */
+    public function test_a_students_link_opens_their_marks(): void
+    {
+        $open = fn ($id) => Livewire::withQueryParams(['activeTab' => 'performers', 'student' => $id])->test(Performance::class);
+
+        $page = $open($this->p['Bina'])->assertSet('perfExam', (string) $this->p['exam'])
+            ->assertSet('perfStudent', (string) $this->p['Bina'])->assertSet('showPerformerView', true)
+            ->assertSee('Half Yearly');
+        $this->assertSame(['Bina', 2], [$page->get('performerView')['name'], $page->get('performerView')['rank']], 'her rank in the section');
+        $this->assertCount(1, $page->get('performers'));
+
+        // Another school's student, or none: the page as it opens by itself.
+        DB::table('student_details')->where('id', $this->p['Bina'])->update(['organization_id' => 7]);
+        DB::table('exam_copies')->where('student_detail_id', $this->p['Bina'])->update(['organization_id' => 7]);
+        $open($this->p['Bina'])->assertSet('showPerformerView', false)->assertSet('perfStandard', '');
+        $open('')->assertSet('showPerformerView', false);
+    }
+
     public function test_the_header_follows_the_filters(): void
     {
         $page = Livewire::test(Performance::class)

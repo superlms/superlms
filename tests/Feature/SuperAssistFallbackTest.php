@@ -170,11 +170,11 @@ class SuperAssistFallbackTest extends TestCase
         $page = Livewire::test(GeminiAssistant::class);
         $html = $page->html();
 
-        // Always in the page, hidden until shown; the cross, the backdrop and
-        // Esc hide it without a request first.
+        // Always in the page, hidden until shown; the cross hides it and Esc
+        // puts it aside (2026-12-25) without a request first.
         $this->assertStringContainsString('x-show="shown" style="display: none"', $html);
         $this->assertStringContainsString('x-on:click="hide()" title="Close"', $html);
-        $this->assertStringContainsString('x-on:keydown.escape.window="if (shown) hide()"', $html);
+        $this->assertStringContainsString('x-on:keydown.escape.window="if (shown) putAside()"', $html);
         $this->assertStringContainsString('x-on:gemini-toggle.window="shown ? hide() : show()"', $html);
 
         $page->call('opened')->assertSet('open', true)->call('close')->assertSet('open', false);

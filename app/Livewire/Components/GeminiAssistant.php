@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Components;
 
+use App\Livewire\Concerns\KeepsAssistantChats;
 use App\Services\Gemini\GeminiAssistant as Assistant;
 use App\Services\Gemini\GeminiException;
 use App\Services\Gemini\GeminiQuota;
@@ -31,6 +32,9 @@ use Livewire\Component;
 #[Isolate]
 class GeminiAssistant extends Component
 {
+    // The Super Admin's chats: kept, in tabs, with a History (2026-12-25).
+    use KeepsAssistantChats;
+
     public bool $open = false;
 
     public string $prompt = '';
@@ -83,6 +87,8 @@ class GeminiAssistant extends Component
             $scope->readsPage() ? Assistant::pageSuggestions() : [],
             Assistant::suggestionsFor($scope),
         );
+
+        $this->resumeChat();
     }
 
     public function toggle(): void
@@ -133,10 +139,10 @@ class GeminiAssistant extends Component
     public function clear(): void
     {
         // Cards still waiting cannot be approved once the chat is gone.
-        foreach ($this->messages as $message) {
-            foreach ((array) ($message['changes'] ?? []) as $card) {
-                Cache::forget(self::changeKey((string) ($card['token'] ?? '')));
-            }
+        $this->forgetCards($this->messages);
+
+        if ($this->keepsChats()) {
+            $this->blankChat();
         }
 
         $this->messages = [];
@@ -154,18 +160,24 @@ class GeminiAssistant extends Component
     {
         $question = trim($this->prompt);
 
-        if ($question === '' || $this->pending) {
+        if ($question === '' || $this->pending || $this->waiting) {
             return;
         }
+
+        $this->syncChat();
 
         $this->messages[] = ['role' => 'user', 'text' => Str::limit($question, 1000, '')];
         $this->prompt     = '';
         $this->pending    = true;
 
         // Keep the transcript from growing without bound in a long session.
-        if (count($this->messages) > 40) {
-            $this->messages = array_slice($this->messages, -40);
+        $most = $this->keepsChats() ? self::CHAT_MESSAGES : 40;
+        if (count($this->messages) > $most) {
+            $this->messages = array_slice($this->messages, -$most);
         }
+
+        $this->historyOpen = false;
+        $this->saveChat(['answering_at' => null]);
 
         $this->dispatch('gemini-run');
     }
@@ -183,6 +195,18 @@ class GeminiAssistant extends Component
 
         $this->pending = false;
 
+        // Another page has this question already: wait for its answer.
+        if (! $this->claimAnswer()) {
+            $this->waiting = true;
+
+            return;
+        }
+
+        // The page may be left before the answer is there; it is kept all the same.
+        if ($this->chatId) {
+            ignore_user_abort(true);
+        }
+
         $user = Auth::user();
         $last = end($this->messages) ?: null;
 
@@ -191,7 +215,7 @@ class GeminiAssistant extends Component
         }
 
         if (! $assistant->available()) {
-            $this->messages[] = ['role' => 'model', 'text' => 'The assistant is not configured yet. An administrator needs to set its API key in the environment.'];
+            $this->answer(['role' => 'model', 'text' => 'The assistant is not configured yet. An administrator needs to set its API key in the environment.']);
 
             return;
         }
@@ -211,15 +235,24 @@ class GeminiAssistant extends Component
                 $message['changes'] = $cards;
             }
 
-            $this->messages[] = $message;
+            $this->answer($message);
         } catch (GeminiException $e) {
-            $this->messages[] = ['role' => 'model', 'text' => $e->userMessage()];
+            $this->answer(['role' => 'model', 'text' => $e->userMessage()]);
         } catch (\Throwable $e) {
             Log::error('gemini.assistant failed', ['error' => $e->getMessage()]);
-            $this->messages[] = ['role' => 'model', 'text' => 'Something went wrong while answering. Please try again.'];
+            $this->answer(['role' => 'model', 'text' => 'Something went wrong while answering. Please try again.']);
         } finally {
             $this->refreshQuota();
         }
+    }
+
+    /** The answer, on screen and in the kept chat. */
+    private function answer(array $message): void
+    {
+        $this->syncChat();
+        $this->messages[] = $message;
+        $this->saveChat(['answering_at' => null]);
+        $this->dispatch('gemini-answered');
     }
 
     // ── Review cards: Ask AI's changes, made only on "Yes, do it" ──────────
@@ -280,6 +313,8 @@ class GeminiAssistant extends Component
 
     private function settleChange(int $message, int $card, bool $approve): void
     {
+        $this->syncChat();
+
         $entry = $this->messages[$message]['changes'][$card] ?? null;
         $user  = Auth::user();
 
@@ -317,6 +352,7 @@ class GeminiAssistant extends Component
         $this->messages[$message]['changes'][$card]['state']  = $state;
         $this->messages[$message]['changes'][$card]['result'] = $text;
         $this->messages[] = ['role' => 'model', 'text' => $text, 'status' => $state];
+        $this->saveChat();
     }
 
     /** Model output is markdown; render it with raw HTML stripped out. */
@@ -341,6 +377,6 @@ class GeminiAssistant extends Component
             'enabled'   => $enabled,
             // Reads the open page along with the question (2026-12-24).
             'readsPage' => $enabled && (bool) LmsScope::for(Auth::user())?->readsPage(),
-        ]);
+        ] + $this->chatViewData());
     }
 }

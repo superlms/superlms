@@ -3,6 +3,8 @@
 namespace App\Livewire\SuperAdmin;
 
 use App\Helpers\CityGetHelper;
+use App\Livewire\Concerns\HandlesStudentFeeView;
+use App\Livewire\Concerns\HandlesStudentSummary;
 use App\Models\Admin\Transportation;
 use App\Models\Organization;
 use App\Models\Student\Section;
@@ -29,6 +31,8 @@ class Student extends Component
 {
     use WireUiActions, WithFileUploads, WithPagination;
     use \App\Livewire\Concerns\SuperAdminSchoolExport;
+    // The foot of the View panel, as the school admin's (2026-12-25).
+    use HandlesStudentFeeView, HandlesStudentSummary;
 
     // ─── Stats ───────────────────────────────────────────────────────────────
     public int $totalSchools     = 0;
@@ -104,6 +108,7 @@ class Student extends Component
     public        $addRoute            = '';
     public string $addApparId          = '';
     public string $addRegNo            = '';
+    public string $addPenNo            = '';     // PEN Number, optional
     public        $addImage            = null;   // profile photo upload
     public        $addActive           = 0;      // Active (can log in) checkbox
     public        $addStandards        = [];
@@ -143,6 +148,7 @@ class Student extends Component
     public        $editRoute             = '';
     public string $editApparId           = '';
     public string $editRegNo             = '';
+    public string $editPenNo             = '';     // PEN Number, optional
     public        $editImage             = null;   // new profile photo upload
     public        $editImageUrl          = null;   // existing photo
     public        $editActive            = 0;      // Active (can log in) checkbox
@@ -252,6 +258,14 @@ class Student extends Component
 
     // ─── View ─────────────────────────────────────────────────────────────────
 
+    /** The school of the student being viewed — what the summary's figures are read for. */
+    private int $viewedOrgId = 0;
+
+    protected function orgId(): int
+    {
+        return $this->viewedOrgId;
+    }
+
     public function onViewStudentSuperAdmin($id): void
     {
         $detail = StudentDetail::with(['user', 'standard', 'section', 'user.organization.schoolInfo', 'transportations'])
@@ -263,6 +277,7 @@ class Student extends Component
             return;
         }
 
+        $this->viewedOrgId     = (int) ($detail->organization_id ?: $detail->user?->organization_id);
         $this->studentImageUrl = $detail->user?->image;
         $this->viewModalTitle  = 'Student Details';
         $this->viewData        = [
@@ -270,6 +285,7 @@ class Student extends Component
             'detail'   => $detail,
             'standard' => $detail->standard,
             'section'  => $detail->section,
+            'summary'  => $this->studentSummary($detail),
         ];
         $this->showViewModal = true;
     }
@@ -401,6 +417,7 @@ class Student extends Component
         $this->editRoute            = $detail->transportations()->first()?->id ?? '';
         $this->editApparId          = $detail->appar_id ?? '';
         $this->editRegNo            = $detail->registration_number ?? '';
+        $this->editPenNo            = $detail->pen_no ?? '';
         $this->editImage            = null;
         $this->editImageUrl         = $detail->user?->image;
         $this->editActive           = (int) ($detail->user?->is_active ?? 0);
@@ -491,6 +508,7 @@ class Student extends Component
             'editImage'            => 'nullable|image|max:1024', // 1 MB
             'editApparId'          => 'nullable|string|max:25',
             'editRegNo'            => 'nullable|string|max:25',
+            'editPenNo'            => 'nullable|string|max:30',
             'editRoute'            => $this->editTransportation
                 ? 'required|integer|exists:transportations,id'
                 : 'nullable',
@@ -560,6 +578,7 @@ class Student extends Component
             'transportation_required' => (bool) $this->editTransportation,
             'appar_id'                => $this->editApparId ?: null,
             'registration_number'     => $this->editRegNo ?: null,
+            'pen_no'                  => trim($this->editPenNo) ?: null,
         ]);
         $push->profileSaved($before);
 
@@ -735,6 +754,7 @@ class Student extends Component
         $this->addRoute           = '';
         $this->addApparId         = '';
         $this->addRegNo           = '';
+        $this->addPenNo           = '';
         $this->addImage           = null;
         $this->addActive          = 0;
         $this->addStandards       = [];
@@ -857,6 +877,7 @@ class Student extends Component
             'addImage'           => 'nullable|image|max:1024', // 1 MB
             'addApparId'         => 'nullable|string|max:25',
             'addRegNo'           => 'nullable|string|max:25',
+            'addPenNo'           => 'nullable|string|max:30',
             'addRoute'           => $this->addTransportation
                 ? 'required|integer|exists:transportations,id'
                 : 'nullable',
@@ -943,6 +964,7 @@ class Student extends Component
                     'transportation_required' => (bool) $this->addTransportation,
                     'appar_id'                => $this->addApparId ?: null,
                     'registration_number'     => $this->addRegNo ?: null,
+                    'pen_no'                  => trim($this->addPenNo) ?: null,
                 ]);
 
                 $this->syncStudentRoute($detail, (bool) $this->addTransportation, $this->addRoute, $this->addOrgId);

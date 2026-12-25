@@ -92,6 +92,34 @@ class SuperAdminStudentListTest extends TestCase
         return array_map('trim', $m[1]);
     }
 
+    /** View ends in fee, attendance, marks and performance (2026-12-25). */
+    public function test_the_view_ends_in_the_students_figures(): void
+    {
+        Schema::create('transportations', function (Blueprint $t) { $t->id(); $t->string('route_name')->nullable(); $t->timestamps(); });
+        Schema::create('transportation_students', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('student_detail_id'); $t->unsignedBigInteger('transportation_id');
+            $t->unsignedBigInteger('organization_id')->nullable(); $t->timestamps();
+        });
+        Schema::create('student_attendances', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('student_detail_id'); $t->integer('status'); $t->timestamps();
+        });
+        Schema::create('exam_copies', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('organization_id'); $t->unsignedBigInteger('student_detail_id');
+            $t->decimal('marks_obtained', 6, 2)->nullable(); $t->integer('max_marks')->nullable(); $t->timestamps();
+        });
+        foreach ([1, 1, 0, 1] as $status) {
+            DB::table('student_attendances')->insert(['student_detail_id' => 1, 'status' => $status]);
+        }
+        foreach ([[9, 45], [9, 30], [10, 1]] as [$org, $marks]) {
+            DB::table('exam_copies')->insert(['organization_id' => $org, 'student_detail_id' => 1, 'marks_obtained' => $marks, 'max_marks' => 50]);
+        }
+
+        $page = Livewire::test(Student::class)->call('onViewStudentSuperAdmin', 101);
+        $this->assertSame(['attendance' => '3 / 4 (75%)', 'marks' => '75 / 100 (75%)', 'fee' => '-', 'performance' => '75% · Grade A · 2 papers'],
+            $page->get('viewData')['summary']);
+        $this->assertMatchesRegularExpression('/PEN Number.*Fee Submitted.*Attendance.*3 \/ 4 \(75%\).*Marks.*75 \/ 100.*Performance.*75% · Grade A/su', strip_tags($page->html()));
+    }
+
     /** Every school counts, one that has not filled in its school info too (2026-12-21: 3 were shown of 6). */
     public function test_the_header_counts_every_school(): void
     {

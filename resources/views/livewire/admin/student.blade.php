@@ -771,6 +771,13 @@
                                 @error('registrationNumber')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                             </div>
                             <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1.5">PEN Number</label>
+                                <input wire:model.defer="penNo" type="text" maxlength="30" placeholder="PEN number (optional)"
+                                    class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500
+                                           @error('penNo') border-red-400 @enderror">
+                                @error('penNo')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
+                            </div>
+                            <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1.5">State</label>
                                 <select wire:model.live="selectedState"
                                     class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
@@ -981,6 +988,7 @@
                         'Aadhar No'         => $stuDet->aadhar_no ?? 'N/A',
                         'Apaar ID'          => $stuDet->appar_id ?? 'N/A',
                         'Registration No'   => $stuDet->registration_number ?? 'N/A',
+                        'PEN Number'        => $stuDet->pen_no ?: 'N/A',
                         'Local Address'     => $stuDet->local_address ?? 'N/A',
                         'Permanent Address' => $stuDet->permanent_address ?? 'N/A',
                         'City'              => $stuDet->city ?? 'N/A',
@@ -1011,15 +1019,30 @@
                     @endif
 
                     {{-- Attendance, marks and fee, overall — "-" where there is nothing yet --}}
+                    {{-- The arrow opens that screen on this student (2026-12-25) — not where the school has the module off --}}
+                    @php
+                        $sumOrg  = auth()->user()?->organization;
+                        $sumLink = fn (string $route, array $query) => $stuDet && $sumOrg && \App\Support\ModuleAccess::allows($sumOrg, $route)
+                            ? route($route, ['organization' => $sumOrg->id, 'student' => $stuDet->id] + $query)
+                            : null;
+                    @endphp
                     <div class="pt-4 mt-2 border-t border-gray-100 space-y-4">
                         @foreach ([
-                            'Attendance'    => $viewData['summary']['attendance'] ?? '-',
-                            'Marks'         => $viewData['summary']['marks'] ?? '-',
-                            'Fee Submitted' => $viewData['summary']['fee'] ?? '-',
-                        ] as $label => $value)
+                            ['Attendance', 'attendance', $sumLink('admin.attendance', [])],
+                            ['Marks', 'marks', $sumLink('admin.performance', ['activeTab' => 'performers'])],
+                            ['Fee Submitted', 'fee', $sumLink('admin.fee', ['activeTab' => 'view_fee'])],
+                        ] as [$label, $key, $link])
                             <div class="grid grid-cols-3 gap-3 text-sm">
                                 <span class="text-xs text-gray-400 uppercase tracking-wider">{{ $label }}</span>
-                                <span class="col-span-2 text-gray-800 font-medium">{{ $value }}</span>
+                                <span class="col-span-2 flex items-start justify-between gap-3 text-gray-800 font-medium">
+                                    <span class="min-w-0">{{ $viewData['summary'][$key] ?? '-' }}</span>
+                                    @if ($link)
+                                        <a href="{{ $link }}" title="Open {{ $label }}" aria-label="Open {{ $label }} of {{ $stuUser->name ?? 'this student' }}"
+                                            class="w-7 h-7 -my-1 flex items-center justify-center rounded-md text-gray-400 hover:text-teal-700 hover:bg-gray-100 flex-shrink-0">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M9 7h8v8" /></svg>
+                                        </a>
+                                    @endif
+                                </span>
                             </div>
                         @endforeach
                     </div>

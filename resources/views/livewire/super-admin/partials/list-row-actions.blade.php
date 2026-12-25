@@ -1,7 +1,7 @@
 {{-- A Super Admin list row's last cell (Students, Teachers, Schools, Fees): the
      status as a dot — green active, red inactive — right beside the ⋮, whose
-     menu holds the row's actions: each with its icon on a small tile, Delete
-     set apart under a line. The menu pops in from the ⋮ (a quick fade and
+     menu holds the row's actions: small and plain (2026-12-25) — a thin icon
+     and the word, Delete red under a hairline. The menu pops in from the ⋮ (a quick fade and
      grow) and is placed on the window (fixed), so the table's edge never cuts
      it off; near the foot of the window it opens upwards. A scroll, a resize
      or Esc closes it.
@@ -66,7 +66,7 @@
     <span class="w-2 h-2 rounded-full flex-shrink-0 {{ $active ? 'bg-emerald-500' : 'bg-rose-500' }} {{ ($dot ?? true) ? '' : 'hidden' }}"
         title="{{ $statusWord }}" role="img" aria-label="{{ $statusWord }}" data-status="{{ strtolower($statusWord) }}"></span>
     <button type="button" x-ref="dots" title="More" aria-haspopup="menu" :aria-expanded="open"
-        x-on:click="const r = $refs.dots.getBoundingClientRect(); up = r.bottom + {{ count($actions) * 44 + 24 }} > window.innerHeight; y = up ? window.innerHeight - r.top + 4 : r.bottom + 4; right = window.innerWidth - r.right; open = !open"
+        x-on:click="const r = $refs.dots.getBoundingClientRect(); up = r.bottom + {{ count($actions) * 32 + 24 }} > window.innerHeight; y = up ? window.innerHeight - r.top + 4 : r.bottom + 4; right = window.innerWidth - r.right; open = !open"
         :class="open ? 'bg-gray-100 text-gray-900' : 'text-gray-500'"
         class="inline-flex items-center justify-center w-7 h-7 rounded-md hover:text-gray-900 hover:bg-gray-100 transition-colors">
         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><circle cx="10" cy="4" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="10" cy="16" r="1.6"/></svg>
@@ -76,28 +76,23 @@
         x-transition:leave="transition ease-in duration-75" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
         :style="`position: fixed; right: ${right}px; ${up ? 'bottom' : 'top'}: ${y}px;`"
         :class="up ? 'origin-bottom-right' : 'origin-top-right'"
-        class="z-[60] w-48 rounded-xl border border-gray-100 bg-white p-1.5 text-left shadow-xl shadow-gray-900/10 ring-1 ring-black/5">
+        class="lms-row-menu">
         @foreach ($actions as $i => $action)
             @php
                 [$label, $call, $icon] = $action;
                 $js     = $action[3] ?? false;
                 $danger = $icon === 'delete';
-                $item   = 'group w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] font-medium transition-colors '
-                        . ($danger ? 'text-rose-600 hover:bg-rose-50' : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900');
-                $tile   = 'w-7 h-7 rounded-md flex items-center justify-center flex-shrink-0 transition-colors '
-                        . ($danger ? 'bg-rose-50 text-rose-500 group-hover:bg-white' : 'bg-gray-50 text-gray-500 group-hover:bg-white group-hover:text-gray-700');
+                $item   = $danger ? 'is-danger' : '';
             @endphp
             @if ($danger && $i > 0)
-                <div class="my-1 h-px bg-gray-100" role="separator"></div>
+                <hr role="separator">
             @endif
             @if ($js)
                 <button type="button" role="menuitem" x-on:click="open = false; {{ $call }}" class="{{ $item }}">
             @else
                 <button type="button" role="menuitem" wire:click="{{ $call }}" x-on:click="open = false" class="{{ $item }}">
             @endif
-                <span class="{{ $tile }}">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons[$icon] }}" /></svg>
-                </span>
+                <svg fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons[$icon] }}" /></svg>
                 {{ $label }}
             </button>
         @endforeach

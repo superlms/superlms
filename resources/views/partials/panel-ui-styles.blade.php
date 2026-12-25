@@ -13,6 +13,16 @@
     $name = 'label:not(.sr-only):not(:is(.flex, .inline-flex, .grid):not(.flex-col) > *):not(.sticky *)';
 @endphp
 <style>
+    /* ─── A list row's ⋮ menu (super-admin/partials/list-row-actions), small and plain — 2026-12-25 ─── */
+    .lms-row-menu { z-index: 60; min-width: 132px; max-width: 240px; padding: 4px; border: 1px solid #e5eae8; border-radius: 10px; background: #fff; text-align: left; box-shadow: 0 10px 24px -14px rgba(12,38,32,.28); }
+    .lms-row-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border-radius: 7px; font: 400 13px/20px 'Geist', 'Segoe UI', system-ui, sans-serif; color: #22372f; white-space: nowrap; transition: background .12s; }
+    .lms-row-menu button:is(:hover, :focus-visible) { background: #f3f7f6; outline: none; }
+    .lms-row-menu svg { flex: none; width: 15px; height: 15px; color: #7d8f88; }
+    .lms-row-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid #edf1f0; }
+    .lms-row-menu .is-danger, .lms-row-menu .is-danger svg { color: #c8213f; }
+    .lms-row-menu .is-danger:is(:hover, :focus-visible) { background: #fff3f5; }
+    @media (pointer: coarse) { .lms-row-menu button { padding-top: 10px; padding-bottom: 10px; } }
+
     /* ─── 1. Fields with their name in the border ───
        The name stays where it is in the page, set small on a white strip;
        the box is pulled up under it by half the name's height, so the name

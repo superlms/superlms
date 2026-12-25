@@ -4,7 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Helpers\CityGetHelper;
 use App\Livewire\Concerns\HandlesStudentFeeView;
-use App\Models\Admin\ExamCopy;
+use App\Livewire\Concerns\HandlesStudentSummary;
 use App\Models\Admin\Transportation;
 use App\Models\Admin\Fee\FeeStructure;
 use App\Models\Admin\Fee\FeePayment;
@@ -12,7 +12,6 @@ use App\Models\Student\Section;
 use App\Support\StudentSection;
 use App\Models\Student\Standard;
 use App\Models\Student\StudentDetail;
-use App\Models\Student\StudentAttendance;
 use App\Models\Organization;
 use App\Models\User;
 use App\Support\LoginIdentifier;
@@ -38,7 +37,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Student extends Component
 {
-    use WireUiActions, WithFileUploads, WithPagination, HandlesStudentFeeView;
+    use WireUiActions, WithFileUploads, WithPagination, HandlesStudentFeeView, HandlesStudentSummary;
 
     // ─── Edit state (holds user array during edit) ─────────────────────
     public $studentData = [];
@@ -75,6 +74,7 @@ class Student extends Component
     public $dateOfAdmission  = '';
     public $apparId          = null;
     public $registrationNumber = null;
+    public $penNo              = null;   // PEN Number (Permanent Education Number)
     public $transportationRequired = '0'; // '1' = Yes, '0' = No (string keeps Livewire select binding reliable)
 
     // ─── Transport route selection ───────────────────────────────────────
@@ -478,6 +478,7 @@ class Student extends Component
                 : 'nullable',
             'apparId'           => 'nullable|string|max:25',
             'registrationNumber' => 'nullable|string|max:25',
+            'penNo'             => 'nullable|string|max:30',
         ];
 
         $messages = [
@@ -493,6 +494,7 @@ class Student extends Component
             'religion.max'             => 'Religion may not be longer than 20 characters.',
             'apparId.max'              => 'Apaar ID may not be longer than 25 characters.',
             'registrationNumber.max'   => 'Registration number may not be longer than 25 characters.',
+            'penNo.max'                => 'PEN number may not be longer than 30 characters.',
             'pincode.digits'           => 'Pincode must be exactly 6 digits.',
             'localAddress.max'         => 'Local address may not be longer than 250 characters.',
             'permanentAddress.max'     => 'Permanent address may not be longer than 250 characters.',
@@ -680,6 +682,7 @@ class Student extends Component
                     'organization_id'        => $orgId,
                     'appar_id'               => $this->apparId ?? null,
                     'registration_number'    => $this->registrationNumber ?? null,
+                    'pen_no'                 => trim((string) $this->penNo) ?: null,
                 ];
 
                 $detail = StudentDetail::updateOrCreate(['user_id' => $student->id], $detailData);
@@ -864,65 +867,6 @@ class Student extends Component
         return (int) Auth::user()->organization_id;
     }
 
-    /**
-     * The foot of the View panel: attendance, marks and fee, each overall as
-     * "done / out of (percent)", or "-" when there is nothing to count yet.
-     * Attendance and marks are counted as the report card and the export count
-     * them (present = status 1; every exam copy with its marks); the fee is the
-     * View Fee screen's own ledger, net of concession. A figure that can't be
-     * worked out shows "-" rather than keeping the panel from opening.
-     */
-    private function studentSummary(StudentDetail $detail): array
-    {
-        $num = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.');
-        $pct = fn ($done, $of) => rtrim(rtrim(number_format($done / $of * 100, 1), '0'), '.') . '%';
-        $out = ['attendance' => '-', 'marks' => '-', 'fee' => '-'];
-
-        try {
-            $att = StudentAttendance::where('student_detail_id', $detail->id)
-                ->selectRaw('COUNT(*) as total, SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) as present')
-                ->first();
-            $total   = (int) ($att->total ?? 0);
-            $present = (int) ($att->present ?? 0);
-            if ($total > 0) {
-                $out['attendance'] = "{$present} / {$total} (" . $pct($present, $total) . ')';
-            }
-        } catch (\Throwable $e) {
-            logger()->warning('Student view attendance summary failed: ' . $e->getMessage());
-        }
-
-        try {
-            $marks = ExamCopy::where('organization_id', $this->orgId())
-                ->where('student_detail_id', $detail->id)
-                ->whereNotNull('marks_obtained')
-                ->whereNotNull('max_marks')
-                ->selectRaw('SUM(marks_obtained) as o, SUM(max_marks) as m')
-                ->first();
-            $max = (float) ($marks->m ?? 0);
-            if ($max > 0) {
-                $obtained = (float) ($marks->o ?? 0);
-                $out['marks'] = $num($obtained) . ' / ' . $num($max) . ' (' . $pct($obtained, $max) . ')';
-            }
-        } catch (\Throwable $e) {
-            logger()->warning('Student view marks summary failed: ' . $e->getMessage());
-        }
-
-        try {
-            $totals = $this->buildStudentFeeView($detail->id)['totals'] ?? null;
-            $net    = (float) ($totals['net'] ?? 0);
-            $paid   = (float) ($totals['paid'] ?? 0);
-            if ($net > 0) {
-                $out['fee'] = '₹' . $num($paid) . ' / ₹' . $num($net) . ' (' . $pct($paid, $net) . ')';
-            } elseif ($paid > 0) {
-                $out['fee'] = '₹' . $num($paid) . ' / ₹0';
-            }
-        } catch (\Throwable $e) {
-            logger()->warning('Student view fee summary failed: ' . $e->getMessage());
-        }
-
-        return $out;
-    }
-
     // ─── Photo, from the View panel ──────────────────────────────────────
     // As on Teachers: the photo opens large; from there it can be changed or
     // taken off.
@@ -1050,6 +994,7 @@ class Student extends Component
         $this->selectedRoute     = $detail->transportations()->first()?->id;
         $this->apparId           = $detail->appar_id;
         $this->registrationNumber = $detail->registration_number;
+        $this->penNo             = $detail->pen_no;
         $this->studentImageUrl   = $user->image;
 
         if ($this->selectedState) {
@@ -1332,6 +1277,7 @@ class Student extends Component
             'selectedRoute',
             'apparId',
             'registrationNumber',
+            'penNo',
             'studentsActive',
             'saveError',
         ]);
