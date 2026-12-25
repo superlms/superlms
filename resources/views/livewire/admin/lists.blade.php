@@ -40,24 +40,27 @@
     {{-- ─── Landing: the list types as cards, as Transport's (2026-12-25): four to a row ─── --}}
     @include('livewire.admin._partials.class-card-styles')
     @php
-        // Each type's drawing (tile-art) and the tint behind it.
-        $looks = [
-            'student'     => ['students', '#dcf5f0'],   'teacher'     => ['teachers', '#ece9fb'],
-            'fee'         => ['receipt', '#e2f6e8'],    'fee_due'     => ['due', '#ffe6e4'],
-            'transport'   => ['bus', '#fff4d1'],        'exam'        => ['exam', '#ece9fb'],
-            'performance' => ['performance', '#ffe7ec'], 'attendance' => ['attendance', '#dcf5f0'],
-            'id_card'     => ['id_card', '#dcf3f9'],    'admit_card'  => ['admit_card', '#ffeeda'],
-            'report_card' => ['report_card', '#fde7f2'],
+        // Each type's drawing (tile-art).
+        $arts = [
+            'student' => 'students',
+            'teacher' => 'teachers',
+            'fee' => 'receipt',
+            'fee_due' => 'due',
+            'transport' => 'bus',
+            'exam' => 'exam',
+            'performance' => 'performance',
+            'attendance' => 'attendance',
+            'id_card' => 'id_card',
+            'admit_card' => 'admit_card',
+            'report_card' => 'report_card',
         ];
     @endphp
     <div class="p-4 sm:p-6">
-        <p class="text-sm text-gray-500 mb-4">Choose what you want to list:</p>
         <div class="sc-grid">
             @foreach ($definitions as $key => $def)
-                @php [$art, $tint] = $looks[$key] ?? ['sheet', '#eef4f2']; @endphp
                 <button type="button" wire:key="list-{{ $key }}" wire:click="startWith('{{ $key }}')" class="sc-card go">
                     @include('livewire.admin._partials.tile-card', [
-                        'title' => $def['label'], 'art' => $art, 'tint' => $tint, 'text' => $def['desc'],
+                        'title' => $def['label'], 'art' => $arts[$key] ?? 'sheet', 'text' => $def['desc'],
                         'note' => count($def['columns']) . ' columns to choose from',
                     ])
                 </button>

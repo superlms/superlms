@@ -1,12 +1,12 @@
 {{-- Exams as cards, as Transport's (2026-12-25): the exam over its term
-     and type beside an answer sheet, tinted by status; start and end; passing
+     and type beside an answer sheet in the status's colour; start and end; passing
      out of total; the actions. The status is plain text and a click on it still publishes / unpublishes. --}}
 @include('livewire.admin._partials.class-card-styles')
 @php
-    // Card tint and ink by status (Exam::currentStatus — it follows the dates on every render).
+    // The drawing's and status's ink (Exam::currentStatus — it follows the dates on every render).
     $looks = [
-        'draft' => ['#eef1f0', '#6b7c76'], 'published' => ['#e1edff', '#2563eb'], 'upcoming' => ['#fff4d1', '#b45309'],
-        'active' => ['#dcf5f0', '#0f766e'], 'completed' => ['#ece9fb', '#6d5bd0'],
+        'draft' => '#6b7c76', 'published' => '#2563eb', 'upcoming' => '#b45309',
+        'active' => '#0f766e', 'completed' => '#6d5bd0',
     ];
 @endphp
 @if ($exams->count())
@@ -14,12 +14,12 @@
         @foreach ($exams as $exam)
             @php
                 $status = $exam->currentStatus();
-                [$tint, $ink] = $looks[$status] ?? $looks['draft'];
+                $ink = $looks[$status] ?? $looks['draft'];
                 $graded = $exam->uses_grading_system ?? false;
                 $pass = !$graded && (int) $exam->total_marks > 0 ? min(100, round((int) $exam->passing_marks / (int) $exam->total_marks * 100)) : null;
             @endphp
             <article class="sc-card go" wire:key="exam-{{ $exam->id }}" wire:click="onViewExam({{ $exam->id }})">
-                <div class="sc-top" style="--tc: {{ $tint }}">
+                <div class="sc-top">
                     <div class="sc-name">
                         <h3 title="{{ $exam->exam_name }}">{{ $exam->exam_name }}</h3>
                         <p>{{ collect([$exam->term, $examTypes[$exam->exam_type] ?? $exam->exam_type])->filter()->implode(' · ') ?: '—' }}</p>

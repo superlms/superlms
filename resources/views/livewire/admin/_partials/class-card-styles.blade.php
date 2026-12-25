@@ -2,7 +2,7 @@
      Drivers, Exams, Lists and More (2026-12-25): four to a row, and low enough that a
      1366 × 768 laptop shows three rows of classes, or two of the others,
      without a scroll. A tinted top with the name on the left and a drawing on
-     the right (.sc-top, --tc its tint), the details, then the actions. --}}
+     the right (.sc-top — the theme's own light teal on every card), the details, then the actions. --}}
 @once
 <style>
     .sc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -15,7 +15,7 @@
     .sc-card.go { cursor: pointer; }
     .sc-card:hover { transform: translateY(-2px); border-color: #d8f3ec; box-shadow: 0 22px 38px -24px rgba(12,38,32,.42); }
 
-    .sc-top { display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 9px 0 12px; min-width: 0; flex: none; background: linear-gradient(100deg, #fff 12%, var(--tc, #effaf7) 78%); }
+    .sc-top { display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 9px 0 12px; min-width: 0; flex: none; background: linear-gradient(100deg, #fff 10%, #effaf7 78%); }
     .sc-top > svg { flex: none; height: 52px; width: auto; align-self: flex-end; margin-bottom: 3px; transition: transform .4s cubic-bezier(.2,.7,.2,1); }
     .sc-card:hover .sc-top > svg { transform: translateX(-3px); }
     .sc-off .sc-top > svg { filter: grayscale(1); opacity: .55; }
@@ -25,7 +25,7 @@
         display: flex; align-items: center; justify-content: center; object-fit: cover; box-shadow: 0 3px 9px -3px rgba(12,38,32,.3); }
     img.sc-face { cursor: zoom-in; } .sc-face.sm { width: 28px; height: 28px; font-size: 11.5px; box-shadow: none; }
     .sc-name { flex: 1 1 auto; min-width: 0; }
-    .sc-name h3 { font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 14px; font-weight: 800; letter-spacing: -.025em;
+    .sc-name h3 { font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 15.5px; font-weight: 800; letter-spacing: -.025em;
         line-height: 1.2; color: #0c2620; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
     .sc-name p { margin-top: 2px; font-size: 11px; line-height: 1.3; color: #6b7c76; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

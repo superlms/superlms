@@ -78,8 +78,8 @@
              subjects; then View / Edit / Delete and the arrow that opens what is in
              it. Four to a row, three rows on a laptop's screen. --}}
         @php
-            // Each card's tint, and a colour in its drawing, in turn.
-            $tints = [['#dcf5f0', '#ef5b5b'], ['#e1edff', '#8b7bd8'], ['#fff4d1', '#14a698'], ['#ece9fb', '#3b82f6'], ['#ffe6e4', '#23975a'], ['#e6f6e4', '#e0679b']];
+            // A colour in each card's drawing, in turn.
+            $inks = ['#ef5b5b', '#8b7bd8', '#14a698', '#3b82f6', '#23975a', '#e0679b'];
         @endphp
         @include('livewire.admin._partials.class-card-styles')
         <div wire:loading.remove wire:target="{{ $listTargets }}">
@@ -104,13 +104,13 @@
                             @endphp
                             <div class="sc-card go" wire:key="class-card-{{ $std->id }}" wire:click="openClass({{ $std->id }})"
                                 title="{{ $oneSection ? 'Open its subjects' : 'Open its sections' }}">
-                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
+                                <div class="sc-top">
                                     <span class="sc-no">{{ $filteredStandards->firstItem() + $idx }}</span>
                                     <div class="sc-name">
                                         <h3 title="{{ $std->name }}">{{ $std->name }}</h3>
                                         <p>{{ $sectionText !== '' ? $sectionText : 'No sections' }}@if ($wing !== '') · {{ $wing }}@endif</p>
                                     </div>
-                                    @include('livewire.admin._partials.class-art', ['kind' => 'class', 'text' => $std->name, 'ink' => $tints[$loop->index % 6][1]])
+                                    @include('livewire.admin._partials.class-art', ['kind' => 'class', 'text' => $std->name, 'ink' => $inks[$loop->index % 6]])
                                 </div>
                                 <div class="sc-info">
                                     <div class="sc-meta">
@@ -152,13 +152,13 @@
                         @foreach ($filteredSections as $idx => $section)
                             @php $card = $sectionCards[$section->id] ?? ['students' => 0, 'subjects' => 0, 'teacher' => null]; @endphp
                             <div class="sc-card go" wire:key="section-card-{{ $section->id }}" wire:click="drillIntoSection({{ $section->id }})" title="Open its subjects">
-                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
+                                <div class="sc-top">
                                     <span class="sc-no">{{ $filteredSections->firstItem() + $idx }}</span>
                                     <div class="sc-name">
                                         <h3 title="{{ $section->name }}">{{ $section->name }}</h3>
                                         <p>{{ $section->standard->name ?? '—' }}</p>
                                     </div>
-                                    @include('livewire.admin._partials.class-art', ['kind' => 'section', 'text' => $section->name, 'ink' => $tints[$loop->index % 6][1]])
+                                    @include('livewire.admin._partials.class-art', ['kind' => 'section', 'text' => $section->name, 'ink' => $inks[$loop->index % 6]])
                                 </div>
                                 <div class="sc-info">
                                     <div class="sc-meta">
@@ -204,7 +204,7 @@
                                 $secShort = $subject->sections->pluck('name')->map(fn ($n) => trim(preg_replace('/^section\s+/i', '', (string) $n)))->filter()->implode(', ');
                             @endphp
                             <div class="sc-card" wire:key="subject-card-{{ $subject->id }}">
-                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
+                                <div class="sc-top">
                                     <div class="sc-name">
                                         @php $co = $coSubjectNames[$subject->id] ?? ''; @endphp
                                         <h3 title="{{ $subject->name }}{{ $co !== '' ? " ({$co})" : '' }}">{{ $subject->name }}@if ($co !== '') <span class="sc-co">({{ $co }})</span>@endif</h3>

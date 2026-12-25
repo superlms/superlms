@@ -2,8 +2,8 @@
      (2026-12-25) — in the look of Transport's cards: the name beside its
      drawing on a tinted top, then the line with the arrow. The caller draws the
      .sc-card itself (a link or a button) and includes class-card-styles.
-     $title, $art, $tint, $note (beside the arrow), $text (above it, optional). --}}
-<span class="sc-top" style="--tc: {{ $tint }}">
+     $title, $art, $note (beside the arrow), $text (above it, optional). --}}
+<span class="sc-top">
     <span class="sc-name"><h3 title="{{ $title }}">{{ $title }}</h3></span>
     @if ($art === 'bus')
         @include('livewire.admin._partials.vehicle-art', ['type' => 'Bus'])

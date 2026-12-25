@@ -12,7 +12,7 @@
                 $routes = $d->transportations->map(fn ($r) => $r->route_name . ($r->vehicle_type ? ' · ' . $r->vehicle_type : ''))->implode(', ');
             @endphp
             <article class="sc-card go {{ $d->is_active ? '' : 'sc-off' }}" wire:key="driver-{{ $d->id }}" wire:click="viewDriver({{ $d->id }})">
-                <div class="sc-top" style="--tc: {{ \App\Livewire\Admin\Transport::VEHICLE_TINTS[$type] ?? ($type ? '#ece9fb' : '#eef4f2') }}">
+                <div class="sc-top">
                     @if ($d->image)
                         <img class="sc-face" src="{{ $d->image }}" alt="" wire:click.stop="showDriverPhoto({{ $d->id }})" title="View photo">
                     @else

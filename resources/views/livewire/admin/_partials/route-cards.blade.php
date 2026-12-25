@@ -10,7 +10,7 @@
         @foreach ($transportations as $t)
             @php $full = $t->capacity > 0 && $t->students >= $t->capacity; @endphp
             <article class="sc-card go {{ $t->is_active ? '' : 'sc-off' }}" wire:key="route-{{ $t->key }}" wire:click="viewRouteRow({{ $t->key }})">
-                <div class="sc-top" style="--tc: {{ \App\Livewire\Admin\Transport::VEHICLE_TINTS[$t->vehicle_type] ?? '#ece9fb' }}">
+                <div class="sc-top">
                     <div class="sc-name">
                         <h3 title="{{ $t->route_name }}">{{ $t->route_name }}</h3>
                         <p>{{ $t->vehicle_type ?: 'Vehicle' }} · {{ $t->is_active ? 'Running' : 'Not running' }}</p>
