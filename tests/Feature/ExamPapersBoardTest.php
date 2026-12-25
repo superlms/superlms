@@ -128,7 +128,7 @@ class ExamPapersBoardTest extends TestCase
         $this->assertMatchesRegularExpression('/Half Yearly<\/h3>\s*<p>Term-1 · /', $html);
         $this->assertMatchesRegularExpression('/Starts <b>02 Nov 2026<\/b>.*?Ends <b>12 Nov 2026<\/b>/s', $html);
         $this->assertStringNotContainsString('rounded-full uppercase tracking-wide', $html); // no status chip
-        $this->assertMatchesRegularExpression('/wire:click.stop="onTogglePublish\(\d+\)"[^>]*class="ec-status"[^>]*>Published<\/button>/', $html);
+        $this->assertMatchesRegularExpression('/wire:click.stop="onTogglePublish\(\d+\)"[^>]*class="sc-status"[^>]*>Published<\/button>/', $html);
         $this->assertStringNotContainsString('wire:model.live="filterAcademicYear"', $html);   // no Year filter
         $this->assertMatchesRegularExpression('/<article class="sc-card go"[^>]*wire:click="onViewExam\(\d+\)"/', $html);
         $this->assertStringNotContainsString('rounded-md border border-gray-200 text-gray-500', $html);

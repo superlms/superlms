@@ -163,8 +163,8 @@ class TransportRoutesListTest extends TestCase
 
         // Two cards for the one route, each with its own vehicle, driver and riders.
         $this->assertSame(2, substr_count($table, 'wire:key="route-'));
-        $this->assertSame('Bus Sector 12 Running ₹1,200 / month ₹13,200 · 11 months Ravi UP14 AB 1234 Pickup 07:30 Drop 14:00 2 students of 40 seats', $this->rowText($table, $bus->id));
-        $this->assertSame('Van Sector 12 Running ₹1,200 / month ₹13,200 · 11 months S Sonu UP14 CD 5678 Pickup 07:30 Drop 14:00 1 student of 40 seats', $this->rowText($table, $van->id));
+        $this->assertSame('Sector 12 Bus · Running Ravi UP14 AB 1234 Pickup 07:30 Drop 14:00 Monthly ₹1,200 2 students of 40 seats ₹13,200 · 11 mo', $this->rowText($table, $bus->id));
+        $this->assertSame('Sector 12 Van · Running S Sonu UP14 CD 5678 Pickup 07:30 Drop 14:00 Monthly ₹1,200 1 student of 40 seats ₹13,200 · 11 mo', $this->rowText($table, $van->id));
         $this->assertStringNotContainsString('Bus, Van', $table);
         $this->assertStringNotContainsString('bg-indigo-50', $table);
 

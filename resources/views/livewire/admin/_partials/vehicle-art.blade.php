@@ -3,7 +3,7 @@
     $wheel = fn (float $x, float $r = 10) => '<circle cx="' . $x . '" cy="84" r="' . $r . '" fill="#1f2d2a"/><circle cx="' . $x . '" cy="84" r="' . ($r * .45) . '" fill="#dbe5e2"/>';
     $win   = fn (float $x, float $y, float $w, float $h) => '<rect x="' . $x . '" y="' . $y . '" width="' . $w . '" height="' . $h . '" rx="3.5" fill="#dff1fb"/><path d="M' . ($x + 3) . ' ' . ($y + $h) . 'l8 -' . $h . 'h5l-8 ' . $h . 'z" fill="#fff" opacity=".65"/>';
 @endphp
-<svg viewBox="0 0 220 100" fill="none" role="img" aria-label="{{ $type ?: 'Vehicle' }}">
+<svg viewBox="18 8 188 90" fill="none" role="img" aria-label="{{ $type ?: 'Vehicle' }}">
     <ellipse cx="110" cy="94" rx="92" ry="4" fill="#0c2620" opacity=".09" />
     @switch($type)
         @case('Bus')

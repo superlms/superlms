@@ -127,7 +127,8 @@ class TransportDriversListTest extends TestCase
         $text = trim(preg_replace('/\s+/', ' ', strip_tags($table)));
 
         // The number, then the driver; the drawing is the first route's vehicle.
-        $this->assertStringStartsWith('1 Ravi UP14 AB 1234 Mobile 9876543210 Experience 7 years License: DL-0420 Routes: ', substr($text, strpos($text, '1 Ravi')));
+        $this->assertStringContainsString('Ravi UP14 AB 1234 Mobile 9876543210 Experience 7 years License: DL-0420 Routes: ', $text);
+        $this->assertMatchesRegularExpression('/class="sc-no"[^>]*>1<\/span>/', $table);
         $this->assertMatchesRegularExpression('/aria-label="(Bus|Van)"/', $table);
 
         // The photo opens large; no email on the card.
@@ -150,8 +151,8 @@ class TransportDriversListTest extends TestCase
         $table = $this->table($page->html());
 
         $this->assertSame(2, substr_count($table, 'wire:key="driver-'));
-        $this->assertMatchesRegularExpression('/tc-chip">11<\/span>/', $table);
-        $this->assertMatchesRegularExpression('/tc-chip">12<\/span>/', $table);
+        $this->assertMatchesRegularExpression('/class="sc-no"[^>]*>11<\/span>/', $table);
+        $this->assertMatchesRegularExpression('/class="sc-no"[^>]*>12<\/span>/', $table);
     }
 
     #[DataProvider('pages')]

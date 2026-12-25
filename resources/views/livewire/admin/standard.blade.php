@@ -59,12 +59,15 @@
         </div>
 
 
-        {{-- Classes, sections and subjects as cards (redesigned 2026-11-26, the
-             user's asks): a white card — no peach band — with the name and its
-             sections on the left and the code and students small on the right
-             (no Order); the class teacher, then how many subjects; a full-width
-             line; then View / Edit / Delete as round buttons like the arrow that
-             opens what is in it. Four to a row on a wide screen. --}}
+        {{-- Classes, sections and subjects as the small cards with a drawing
+             (2026-12-25): the name beside a blackboard, students at a desk or the
+             subject's book; its code and students; the class teacher; how many
+             subjects; then View / Edit / Delete and the arrow that opens what is in
+             it. Four to a row, three rows on a laptop's screen. --}}
+        @php
+            // Each card's tint, and a colour in its drawing, in turn.
+            $tints = [['#dcf5f0', '#ef5b5b'], ['#e1edff', '#8b7bd8'], ['#fff4d1', '#14a698'], ['#ece9fb', '#3b82f6'], ['#ffe6e4', '#23975a'], ['#e6f6e4', '#e0679b']];
+        @endphp
         @include('livewire.admin._partials.class-card-styles')
         <div wire:loading.remove wire:target="{{ $listTargets }}">
 
@@ -88,19 +91,19 @@
                             @endphp
                             <div class="sc-card go" wire:key="class-card-{{ $std->id }}" wire:click="openClass({{ $std->id }})"
                                 title="{{ $oneSection ? 'Open its subjects' : 'Open its sections' }}">
-                                {{-- Name and sections on the left; its code and students, small, on the right. --}}
-                                <div class="sc-head">
+                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
                                     <span class="sc-no">{{ $filteredStandards->firstItem() + $idx }}</span>
                                     <div class="sc-name">
                                         <h3 title="{{ $std->name }}">{{ $std->name }}</h3>
                                         <p>{{ $sectionText !== '' ? $sectionText : 'No sections' }}@if ($wing !== '') · {{ $wing }}@endif</p>
                                     </div>
+                                    @include('livewire.admin._partials.class-art', ['kind' => 'class', 'text' => $std->name, 'ink' => $tints[$loop->index % 6][1]])
+                                </div>
+                                <div class="sc-info">
                                     <div class="sc-meta">
                                         <p>Code <b>{{ $std->code ?: '—' }}</b></p>
                                         <p><b>{{ number_format($card['students']) }}</b> {{ $card['students'] === 1 ? 'student' : 'students' }}</p>
                                     </div>
-                                </div>
-                                <div class="sc-info">
                                     <p title="{{ $teachers->implode(', ') }}">Class teacher: <b>{{ $teachers->count() ? $teachers->implode(', ') : 'Not assigned' }}</b></p>
                                     <p>Subjects: <b>{{ number_format($card['subjects']) }}</b></p>
                                 </div>
@@ -136,18 +139,19 @@
                         @foreach ($filteredSections as $idx => $section)
                             @php $card = $sectionCards[$section->id] ?? ['students' => 0, 'subjects' => 0, 'teacher' => null]; @endphp
                             <div class="sc-card go" wire:key="section-card-{{ $section->id }}" wire:click="drillIntoSection({{ $section->id }})" title="Open its subjects">
-                                <div class="sc-head">
+                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
                                     <span class="sc-no">{{ $filteredSections->firstItem() + $idx }}</span>
                                     <div class="sc-name">
                                         <h3 title="{{ $section->name }}">{{ $section->name }}</h3>
                                         <p>{{ $section->standard->name ?? '—' }}</p>
                                     </div>
+                                    @include('livewire.admin._partials.class-art', ['kind' => 'section', 'text' => $section->name, 'ink' => $tints[$loop->index % 6][1]])
+                                </div>
+                                <div class="sc-info">
                                     <div class="sc-meta">
                                         <p>Code <b>{{ $section->code ?: '—' }}</b></p>
                                         <p><b>{{ number_format($card['students']) }}</b> {{ $card['students'] === 1 ? 'student' : 'students' }}</p>
                                     </div>
-                                </div>
-                                <div class="sc-info">
                                     <p title="{{ $section->description }}">Class teacher: <b>{{ $card['teacher'] ?: 'Not assigned' }}</b>@if (trim((string) $section->description) !== '') · {{ $section->description }}@endif</p>
                                     <p>Subjects: <b>{{ number_format($card['subjects']) }}</b></p>
                                 </div>
@@ -187,18 +191,18 @@
                                 $secShort = $subject->sections->pluck('name')->map(fn ($n) => trim(preg_replace('/^section\s+/i', '', (string) $n)))->filter()->implode(', ');
                             @endphp
                             <div class="sc-card" wire:key="subject-card-{{ $subject->id }}">
-                                <div class="sc-head">
-                                    <x-subject-icon :name="$subject->name" />
+                                <div class="sc-top" style="--tc: {{ $tints[$loop->index % 6][0] }}">
                                     <div class="sc-name">
                                         <h3 title="{{ $subject->name }}">{{ $subject->name }}</h3>
                                         <p>{{ $subjectClassName ?: '—' }}</p>
                                     </div>
+                                    @include('livewire.admin._partials.class-art', ['kind' => 'subject', 'text' => $subject->name])
+                                </div>
+                                <div class="sc-info">
                                     <div class="sc-meta">
                                         <p>Code <b>{{ $subject->code ?: '—' }}</b></p>
                                         <p>{{ $card['mandatory'] === null ? '—' : ($card['mandatory'] ? 'Compulsory' : 'Optional') }}</p>
                                     </div>
-                                </div>
-                                <div class="sc-info">
                                     <p title="{{ $subject->description }}">Teacher: <b>{{ $card['teachers'] ? implode(', ', $card['teachers']) : 'Not assigned' }}</b>@if (trim((string) $subject->description) !== '') · {{ $subject->description }}@endif</p>
                                     <p title="{{ $secText }}">Sections: <b>{{ $secShort !== '' ? $secShort : '—' }}</b></p>
                                 </div>

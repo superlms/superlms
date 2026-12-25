@@ -1,8 +1,7 @@
-{{-- Exams as cards, as Transport's (2026-12-25): a drawing of an answer sheet
-     beside the first day on a calendar leaf, tinted by status; the exam over
-     its term and type, start and end, passing out of total, the actions.
-     The status is plain text and a click on it still publishes / unpublishes. --}}
-@include('livewire.admin._partials.art-card-styles')
+{{-- Exams as cards, as Transport's (2026-12-25): the exam over its term
+     and type beside an answer sheet, tinted by status; start and end; passing
+     out of total; the actions. The status is plain text and a click on it still publishes / unpublishes. --}}
+@include('livewire.admin._partials.class-card-styles')
 @php
     // Card tint and ink by status (Exam::currentStatus — it follows the dates on every render).
     $looks = [
@@ -20,8 +19,12 @@
                 $pass = !$graded && (int) $exam->total_marks > 0 ? min(100, round((int) $exam->passing_marks / (int) $exam->total_marks * 100)) : null;
             @endphp
             <article class="sc-card go" wire:key="exam-{{ $exam->id }}" wire:click="onViewExam({{ $exam->id }})">
-                <div class="tc-art ec-art" style="--tc: {{ $tint }}; --ink: {{ $ink }}">
-                    <svg viewBox="0 0 150 100" fill="none" aria-hidden="true">
+                <div class="sc-top" style="--tc: {{ $tint }}">
+                    <div class="sc-name">
+                        <h3 title="{{ $exam->exam_name }}">{{ $exam->exam_name }}</h3>
+                        <p>{{ collect([$exam->term, $examTypes[$exam->exam_type] ?? $exam->exam_type])->filter()->implode(' · ') ?: '—' }}</p>
+                    </div>
+                    <svg viewBox="38 6 106 92" fill="none" aria-hidden="true">
                         <rect x="44" y="12" width="66" height="84" rx="6" fill="#fff" stroke="#dfe7e4" transform="rotate(-6 77 54)" />
                         <rect x="46" y="10" width="66" height="86" rx="6" fill="#fff" stroke="#dfe7e4" />
                         <rect x="54" y="19" width="30" height="5" rx="2.5" fill="{{ $ink }}" /><circle cx="101" cy="22" r="6" fill="{{ $ink }}" opacity=".18" />
@@ -32,36 +35,27 @@
                         @endforeach
                         <g transform="rotate(38 122 66)"><rect x="118" y="36" width="8" height="46" rx="1.5" fill="#f7b500" /><rect x="118" y="33" width="8" height="7" rx="2" fill="#ef8a8a" /><path d="M118 82h8l-4 9z" fill="#f3d9b1" /><path d="M120.7 88l1.3 3 1.3-3z" fill="#2b2b2b" /></g>
                     </svg>
-                    @if ($exam->start_date)
-                        <span class="ec-day" aria-hidden="true"><i>{{ $exam->start_date->format('M') }}</i>{{ $exam->start_date->format('d') }}</span>
-                    @endif
                 </div>
-                <div class="sc-head">
-                    <div class="sc-name">
-                        <h3 title="{{ $exam->exam_name }}">{{ $exam->exam_name }}</h3>
-                        <p>{{ collect([$exam->term, $examTypes[$exam->exam_type] ?? $exam->exam_type])->filter()->implode(' · ') ?: '—' }}</p>
-                    </div>
-                    <button type="button" wire:click.stop="onTogglePublish({{ $exam->id }})" title="{{ $exam->is_published ? 'Click to unpublish' : 'Click to publish' }}"
-                        class="ec-status" style="color: {{ $ink }}">{{ ucfirst($status) }}</button>
-                </div>
-                <div class="tc-times">
+                <div class="sc-figs">
                     <div>Starts <b>{{ $exam->start_date?->format('d M Y') ?? '—' }}</b></div>
                     <div>Ends <b>{{ $exam->end_date?->format('d M Y') ?? '—' }}</b></div>
                 </div>
-                <div class="tc-seats">
+                <div class="sc-info">
                     @if ($graded)
                         <p>Marked by <b>grades</b></p>
                     @else
                         <p>Passing / Total <b>{{ $exam->passing_marks ?? '—' }} / {{ $exam->total_marks ?? '—' }}</b></p>
                     @endif
                     @if ($pass !== null)
-                        <div class="tc-bar" title="{{ $pass }}% to pass"><i style="width: {{ $pass }}%"></i></div>
+                        <div class="sc-bar" title="{{ $pass }}% to pass"><i style="width: {{ $pass }}%"></i></div>
                     @endif
                 </div>
                 <div class="sc-acts" wire:click.stop>
                     <button type="button" wire:click.stop="onViewExam({{ $exam->id }})" class="sc-btn sc-view" title="View" aria-label="View"><x-icon name="eye" /></button>
                     <button type="button" wire:click.stop="onEditExam({{ $exam->id }})" class="sc-btn sc-edit" title="Edit" aria-label="Edit"><x-icon name="pencil-square" /></button>
                     <button type="button" wire:click.stop="onDeleteExam({{ $exam->id }})" class="sc-btn sc-del" title="Delete" aria-label="Delete"><x-icon name="trash" /></button>
+                    <button type="button" wire:click.stop="onTogglePublish({{ $exam->id }})" title="{{ $exam->is_published ? 'Click to unpublish' : 'Click to publish' }}"
+                        class="sc-status" style="color: {{ $ink }}">{{ ucfirst($status) }}</button>
                 </div>
             </article>
         @endforeach

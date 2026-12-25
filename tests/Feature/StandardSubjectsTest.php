@@ -631,8 +631,10 @@ class StandardSubjectsTest extends TestCase
         $html = $page->html();
         $this->assertStringNotContainsString("showTab('section')", $html);   // no tabs
         $this->assertStringNotContainsString('Filter by', $html);            // no filter band
-        // The card (2026-11-26): code and students small on the right, no Order; the
-        // class teacher, then the subjects; a line, then round buttons.
+        // The card (2026-12-25): the name beside a blackboard with the class on it;
+        // code and students, no Order; the class teacher, then the subjects; a
+        // line, then round buttons.
+        $this->assertMatchesRegularExpression('/<text[^>]*>2<\/text>/', $html);
         $this->assertStringContainsString('class="sc-meta"', $html);
         $this->assertStringNotContainsString('class="sc-figs"', $html);
         $this->assertStringNotContainsString('>Order<', $html);
