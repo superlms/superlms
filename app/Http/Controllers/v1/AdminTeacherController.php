@@ -285,7 +285,8 @@ class AdminTeacherController extends ApiController
     {
         return [
             'name'             => 'required|string|max:255',
-            'email'            => 'required|email|max:191',
+            // Optional: a teacher signs in with the username.
+            'email'            => 'nullable|email|max:191',
             // What they sign in with — an email may be shared, this may not.
             // Left out by an app from before usernames: one is made from the name.
             'username'         => ['nullable', 'string', 'regex:' . Usernames::REGEX],
@@ -370,7 +371,7 @@ class AdminTeacherController extends ApiController
             $teacher = new User();
             $userData = [
                 'name'            => $request->name,
-                'email'           => $request->email,
+                'email'           => (string) $request->email,
                 'username'        => Usernames::normalize($request->username),
                 'mobile_number'   => $request->mobile,
                 'role'            => 'teacher',
@@ -455,7 +456,7 @@ class AdminTeacherController extends ApiController
         try {
             $userData = [
                 'name'          => $request->name,
-                'email'         => $request->email,
+                'email'         => (string) $request->email,
                 'username'      => Usernames::normalize($request->username),
                 'mobile_number' => $request->mobile,
                 'is_active'     => $request->boolean('is_active'),
@@ -545,7 +546,7 @@ class AdminTeacherController extends ApiController
         $key = config('services.zeptomail.teacher_password_template_key');
         // A school on SMS: the login goes by SMS only (WelcomeSms), on adding
         // and on a changed email alike.
-        if (!$key || \App\Services\WelcomeSms::on($orgId)) return;
+        if (!$key || !$teacher->email || \App\Services\WelcomeSms::on($orgId)) return;
         $schoolName = Organization::find($orgId)?->name ?? 'School';
         dispatch(function () use ($key, $teacher, $plainPassword, $schoolName) {
             try {

@@ -15,8 +15,8 @@ use Tests\TestCase;
 
 /**
  * Exams page: a new exam starts published, the form has no Description, the
- * list reads name over term with Passing / Total in one column, dates on one
- * line, plain-text status and no Year; Exam Papers with an exam and a class
+ * list is a card for each exam (2026-12-25) — name over term, start and end,
+ * Passing / Total, plain-text status and no Year; Exam Papers with an exam and a class
  * picked list every subject of the class — its paper with View / Download /
  * Edit / Delete, or Add — where Add and Edit take a PDF (up to 2 MB) straight
  * from the file picker, and a deleted paper leaves its subject in the list;
@@ -125,12 +125,12 @@ class ExamPapersBoardTest extends TestCase
         $this->assertStringContainsString('33 / 100', $html);                           // passing first, then total
         $this->assertStringNotContainsString('>Year</th>', $html);
         $this->assertStringNotContainsString('Old note', $html);                       // description not under the name
-        $this->assertMatchesRegularExpression('/Half Yearly<\/p>\s*(<!--\[if BLOCK\]><!\[endif\]-->)?\s*<p class="text-xs text-gray-400 mt-0.5">Term-1<\/p>/', $html);
-        $this->assertStringContainsString('02 Nov 2026 → 12 Nov 2026', $html);         // the dates on one line
+        $this->assertMatchesRegularExpression('/Half Yearly<\/h3>\s*<p>Term-1 · /', $html);
+        $this->assertMatchesRegularExpression('/Starts <b>02 Nov 2026<\/b>.*?Ends <b>12 Nov 2026<\/b>/s', $html);
         $this->assertStringNotContainsString('rounded-full uppercase tracking-wide', $html); // no status chip
-        $this->assertMatchesRegularExpression('/class="text-sm text-gray-700 hover:text-gray-900">\s*Published\s*<\/button>/', $html);
+        $this->assertMatchesRegularExpression('/wire:click.stop="onTogglePublish\(\d+\)"[^>]*class="ec-status"[^>]*>Published<\/button>/', $html);
         $this->assertStringNotContainsString('wire:model.live="filterAcademicYear"', $html);   // no Year filter
-        $this->assertMatchesRegularExpression('/wire:click="onViewExam\(\d+\)" title="View"\s*class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"/', $html);
+        $this->assertMatchesRegularExpression('/<article class="sc-card go"[^>]*wire:click="onViewExam\(\d+\)"/', $html);
         $this->assertStringNotContainsString('rounded-md border border-gray-200 text-gray-500', $html);
         $page->set('search', 'Half');
         $this->assertMatchesRegularExpression('/wire:click="clearExamFilters"\s*class="inline-flex/', $page->html()); // Clear beside the fields

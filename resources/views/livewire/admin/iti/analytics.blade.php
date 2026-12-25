@@ -1,15 +1,29 @@
-@php $tilesAccent = 'teal'; @endphp
+@php
+    // The KPI cards are Home's (dash-kpi, 2026-12-25): the figure, its last 12 months, and its change.
+    $series = $stats['series'];
+    $trend  = fn (string $k) => \App\Support\DashboardChart::trend((float) end($series[$k]), (float) $series[$k][count($series[$k]) - 2]);
+    $count  = $stats['total'] + $stats['completed'];
+@endphp
 <div class="space-y-5">
-    @include('livewire.super-admin.partials.analytics-tiles', ['cols' => 'grid-cols-2 lg:grid-cols-4', 'big' => true, 'items' => [
-        ['Students', number_format($stats['total']), 'studying now', 'text-gray-900'],
-        ['1st Year', number_format($stats['years'][1]['students']), 'students', 'text-gray-900'],
-        ['2nd Year', number_format($stats['years'][2]['students']), 'students', 'text-gray-900'],
-        ['Completed', number_format($stats['completed']), 'students', 'text-gray-900'],
-        ['Total Fee', $inr($stats['fee']), 'of all students', 'text-gray-900'],
-        ['Collected', $inr($stats['collected']), $stats['rate'] . '% of the total', 'text-emerald-600'],
-        ['Balance', $inr($stats['balance']), 'still to come in', 'text-rose-600'],
-        ['This Month', $inr($stats['thisMonth']), $inr($stats['today']) . ' today', 'text-gray-900'],
-    ]])
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        @foreach ([
+            ['Students', number_format($stats['total']), 'users', 'students', 'studying now'],
+            ['1st Year', number_format($stats['years'][1]['students']), 'academic-cap', 'year1', $inr($stats['years'][1]['balance']) . ' of its fee is due'],
+            ['2nd Year', number_format($stats['years'][2]['students']), 'academic-cap', 'year2', $inr($stats['years'][2]['balance']) . ' of its fee is due'],
+            ['Completed', number_format($stats['completed']), 'check-badge', 'completed', 'of ' . number_format($count) . ' ' . \Illuminate\Support\Str::plural('student', $count)],
+            ['Total Fee', $inr($stats['fee']), 'banknotes', 'fee', 'of all students'],
+            ['Collected', $inr($stats['collected']), 'wallet', 'collected', $stats['rate'] . '% of the total'],
+            ['Balance', $inr($stats['balance']), 'clock', 'balance', 'still to come in'],
+            ['This Month', $inr($stats['thisMonth']), 'calendar-days', 'months', $inr($stats['today']) . ' today'],
+        ] as [$name, $value, $icon, $key, $sub])
+            @include('livewire.super-admin.partials.dash-kpi', [
+                'label' => $name, 'value' => $value, 'icon' => $icon, 'color' => 'teal',
+                'series' => $series[$key], 'trend' => $key === 'balance' ? null : $trend($key),
+                // A rising balance is no good news: it shows no green arrow, only what it was.
+                'flat' => $key !== 'balance', 'compare' => 'vs last month', 'sub' => $sub,
+            ])
+        @endforeach
+    </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div class="sa-card p-5 lg:col-span-2 min-w-0">

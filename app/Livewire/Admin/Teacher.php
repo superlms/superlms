@@ -347,9 +347,12 @@ class Teacher extends Component
 
     public function onSave(): void
     {
+        // Email is optional: a teacher signs in with the username.
+        $this->teacherEmail = trim((string) $this->teacherEmail);
+
         $rules = [
             'teacherName'      => 'required|string|max:50|regex:/^[A-Za-z ]+$/',
-            'teacherEmail'     => 'required|email:rfc|max:191',
+            'teacherEmail'     => 'nullable|email:rfc|max:191',
             'teacherUsername'  => ['required', 'string', 'regex:' . Usernames::REGEX],
             'teacherMobile'    => 'required|digits:10',
             'dob'              => 'required|date|before:today',

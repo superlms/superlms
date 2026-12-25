@@ -184,7 +184,7 @@
                                 </td>
                                 <td class="px-4 py-3">
                                     <span class="text-sm text-gray-600 truncate block max-w-[200px]"
-                                        title="{{ $teacher->user?->email ?? '' }}">{{ $teacher->user?->email ?? '—' }}</span>
+                                        title="{{ $teacher->user?->email ?? '' }}">{{ $teacher->user?->email ?: '—' }}</span>
                                 </td>
                                 {{-- Class this teacher is class-teacher of, as the Students list
                                      shows a class: plain text, the section's last letter after it (Class 8-A).
@@ -326,7 +326,7 @@
                             @if ($teacher->user?->username)
                                 <p class="text-xs text-gray-500 truncate">{{ $teacher->user->username }}</p>
                             @endif
-                            <p class="text-xs text-gray-400">{{ $teacher->user?->email ?? '—' }}</p>
+                            <p class="text-xs text-gray-400">{{ $teacher->user?->email ?: '—' }}</p>
                         </div>
                         @if ($teacher->user?->is_active)
                             <span
@@ -441,7 +441,7 @@
                     <div class="min-w-0">
                         <h2 class="text-lg font-semibold text-gray-900 truncate">{{ $viewData['user']->name ?? ($viewModalTitle ?: 'Teacher Details') }}</h2>
                         <p class="text-xs text-gray-500 mt-0.5 truncate">
-                            {{ $viewData['user']->email ?? '' }} · {{ ($viewData['user']->is_active ?? false) ? 'Active' : 'Inactive' }}
+                            {{ ($viewData['user']->email ?? '') !== '' ? $viewData['user']->email . ' · ' : '' }}{{ ($viewData['user']->is_active ?? false) ? 'Active' : 'Inactive' }}
                         </p>
                     </div>
                     <button wire:click="closeViewModal" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0">

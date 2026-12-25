@@ -112,6 +112,9 @@ class Transport extends Component
     public array $availableDrivers = [];
     public array $vehicleTypes = ['Bus', 'Mini Bus', 'Van', 'Auto', 'Car', 'Other'];
 
+    /** The colour behind each type's drawing on the cards. */
+    public const VEHICLE_TINTS = ['Bus' => '#fff4d1', 'Mini Bus' => '#dcf5f0', 'Van' => '#e1edff', 'Auto' => '#e6f6e4', 'Car' => '#ffe6e4'];
+
     protected $listeners = ['refresh-transport' => '$refresh'];
 
     public function mount(): void

@@ -1,16 +1,8 @@
 {{-- School Admin → More → ITI (App\Livewire\Admin\Iti): Analytics, Students,
-     Fees and Master Data, as chips under the header in Fee's look. --}}
+     Fees and Master Data, as About App's tabs under the header (2026-12-25). --}}
 <div class="min-h-screen bg-gray-50">
     @include('livewire.super-admin.partials.home-skin')
     @include('livewire.super-admin.partials.dash-styles')
-    <style>
-        /* The header is the page's own colour; its title and filter rows are white, the chips sit between them (as on Fee). */
-        .iti-head { background-color: inherit; }
-        .iti-head > .iti-chips.sa-skin { background: transparent; }
-        .iti-chips { padding: 14px 24px; }
-        .iti-chips .an-chip { cursor: pointer; }
-        @media (max-width: 639px) { .iti-chips { padding: 12px 14px; } }
-    </style>
     @php
         $inr    = fn ($v) => '₹' . number_format((float) $v, fmod((float) $v, 1) ? 2 : 0);
         $label  = 'block text-xs font-semibold text-gray-600 mb-1';
@@ -24,8 +16,8 @@
     @endphp
 
     {{-- ══════════ HEADER ══════════ --}}
-    <div class="iti-head sticky top-0 z-30">
-        <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div class="bg-white border-b border-gray-200 sticky top-0 z-30">
+        <div class="px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <h1 class="text-lg sm:text-xl font-bold text-gray-900">ITI</h1>
             <div class="flex flex-wrap items-center gap-2">
                 @if (in_array($tab, ['students', 'fees'], true))
@@ -45,17 +37,20 @@
             </div>
         </div>
 
-        <nav class="sa-skin an-chips iti-chips" aria-label="ITI sections">
-            @foreach (\App\Livewire\Admin\Iti::TABS as $key => [$title, $icon])
-                <button type="button" wire:key="iti-chip-{{ $key }}" wire:click="showTab('{{ $key }}')"
-                    class="an-chip {{ $tab === $key ? 'on' : '' }}" aria-pressed="{{ $tab === $key ? 'true' : 'false' }}">
-                    <x-icon name="{{ $icon }}" /> {{ $title }}
-                </button>
-            @endforeach
-        </nav>
+        <div class="border-t border-gray-200 px-3 sm:px-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <nav class="flex gap-1 min-w-max" aria-label="ITI sections">
+                @foreach (\App\Livewire\Admin\Iti::TABS as $key => [$title, $icon])
+                    <button type="button" wire:key="iti-tab-btn-{{ $key }}" wire:click="showTab('{{ $key }}')" aria-pressed="{{ $tab === $key ? 'true' : 'false' }}"
+                        class="py-3 sm:py-3.5 px-3 sm:px-5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap
+                               {{ $tab === $key ? 'border-blue-500 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300' }}">
+                        {{ $title }}
+                    </button>
+                @endforeach
+            </nav>
+        </div>
 
         @if (in_array($tab, ['students', 'fees'], true))
-            <div class="border-t border-b border-gray-200 bg-gray-50 px-4 sm:px-6 py-3">
+            <div class="border-t border-gray-200 bg-gray-50 px-4 sm:px-6 py-3">
                 <div class="flex flex-wrap items-center gap-3">
                     <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search name, father, mobile, reg. / PNR no."
                         class="{{ $filter }} w-64 max-w-full">

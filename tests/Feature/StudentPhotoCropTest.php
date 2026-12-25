@@ -307,6 +307,16 @@ class StudentPhotoCropTest extends TestCase
         return Storage::disk('s3')->get(ltrim(str_replace('/storage/', '/', (string) parse_url($url, PHP_URL_PATH)), '/'));
     }
 
+    public function test_an_edit_needs_no_email(): void
+    {
+        $d = $this->student();
+
+        $res = $this->update($d->id, ['email' => null]);
+
+        $this->assertSame(200, $res->getStatusCode(), json_encode($res->getData(true)));
+        $this->assertSame('', User::find($d->user_id)->email);   // users.email takes no NULL
+    }
+
     public function test_a_new_photo_with_a_square_is_saved_cut(): void
     {
         $d = $this->student(['image' => null]);

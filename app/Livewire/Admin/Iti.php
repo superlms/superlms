@@ -814,6 +814,17 @@ class Iti extends Component
         $recent = $this->payments()->where('payment_date', '>=', $from->toDateString())->get(['amount', 'payment_date']);
         $months = collect(range(0, 11))->map(fn ($i) => $from->copy()->addMonths($i));
 
+        // The cards' sparklines: how each figure stood at the end of the last 12
+        // months. A student counts from the day of admission (else the day added).
+        $upTo   = fn ($rows, callable $on, ?callable $of = null) => $months->map(function (Carbon $m) use ($rows, $on, $of) {
+            $in = $rows->filter(fn ($r) => $on($r) && $on($r)->lte($m->copy()->endOfMonth()));
+
+            return $of ? (float) $in->sum($of) : $in->count();
+        })->all();
+        $joined = fn ($s) => $s->admission_date ? Carbon::parse($s->admission_date) : $s->created_at;
+        $feeUp  = $upTo(ItiStudentFee::where('organization_id', $orgId)->get(['amount', 'created_at']), fn ($r) => $r->created_at, fn ($r) => (float) $r->amount);
+        $paidUp = $upTo($this->payments()->get(['amount', 'payment_date']), fn ($p) => $p->payment_date, fn ($p) => (float) $p->amount);
+
         $charged  = $students->filter(fn ($s) => $s->fee_total > 0);
         $total    = (float) $owed->sum();
         $received = (float) $paid->sum();
@@ -832,6 +843,16 @@ class Iti extends Component
             'months'    => [
                 'labels' => $months->map(fn (Carbon $m) => $m->format('M'))->all(),
                 'values' => $months->map(fn (Carbon $m) => (float) $recent->filter(fn ($p) => $p->payment_date->isSameMonth($m))->sum('amount'))->all(),
+            ],
+            'series'    => [
+                'students'  => $upTo($active, $joined),
+                'year1'     => $upTo($active->where('year', 1), $joined),
+                'year2'     => $upTo($active->where('year', 2), $joined),
+                'completed' => $upTo($students->where('status', 'completed'), $joined),
+                'fee'       => $feeUp,
+                'collected' => $paidUp,
+                'balance'   => array_map(fn ($f, $p) => max(0, $f - $p), $feeUp, $paidUp),
+                'months'    => $months->map(fn (Carbon $m) => (float) $recent->filter(fn ($p) => $p->payment_date->isSameMonth($m))->sum('amount'))->all(),
             ],
             'standing'  => [
                 'full' => $charged->filter(fn ($s) => $s->fee_paid >= $s->fee_total)->count(),

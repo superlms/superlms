@@ -6,10 +6,13 @@
 <div class="sa-skin sk-full sk-ql flex flex-col" data-no-empty-art x-data="{ q: '' }">
     @include('livewire.super-admin.partials.home-skin')
     <style>
-        /* Three rows of six in the user's order (2026-11-25): on a wide screen
-           each tile stays on its own row even when a school lacks a module.
-           A search, or a narrow screen, packs them in that order instead. */
-        @media (min-width: 768px) { .more-tiles:not(.is-filtering) > .sk-tile { grid-row: var(--row); } }
+        /* On a wide screen every row is filled edge to edge, however many tiles
+           the school has (More::perRow, 2026-12-25): each tile is one part of
+           its row's --cols. A search, or a narrow screen, uses the plain grid. */
+        @media (min-width: 768px) {
+            .more-tiles:not(.is-filtering) { display: flex; flex-wrap: wrap; }
+            .more-tiles:not(.is-filtering) > .sk-tile { flex: 1 1 calc((100% - (var(--cols) - 1) * 12px) / var(--cols) - 1px); min-width: 0; }
+        }
     </style>
 
     {{-- ─── Header row ─── --}}
@@ -39,7 +42,7 @@
                 @php $tints = [['#dff3ee', '#0f766e'], ['#dde9fb', '#2563eb'], ['#e9e2fb', '#7c3aed'], ['#f8edd0', '#b45309'], ['#f6dcd8', '#c2410c'], ['#e3efdc', '#4d7c0f']]; @endphp
                 @foreach ($items as $i => $item)
                     @php [$tint, $ink] = $tints[$i % count($tints)]; @endphp
-                    <a href="{{ route($item['route'], ['organization' => $organization]) }}" wire:key="more-{{ $item['route'] }}" class="sk-tile" style="--i: {{ $i }}; --row: {{ $item['row'] ?? 'auto' }}; --tint: {{ $tint }}; --ink: {{ $ink }};"
+                    <a href="{{ route($item['route'], ['organization' => $organization]) }}" wire:key="more-{{ $item['route'] }}" class="sk-tile" style="--i: {{ $i }}; --cols: {{ $item['cols'] ?? 6 }}; --tint: {{ $tint }}; --ink: {{ $ink }};"
                         x-show="!q || {{ \Illuminate\Support\Js::from(mb_strtolower($item['title'])) }}.includes(q.trim().toLowerCase())">
                         <span class="sk-tile-ic"><x-icon name="{{ $item['icon'] }}" /></span>
                         <span>{{ $item['title'] }}</span>

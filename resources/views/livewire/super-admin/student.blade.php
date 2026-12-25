@@ -439,7 +439,7 @@
                                     @error($p . 'Name')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                                 </div>
                                 <div>
-                                    <label class="{{ $saLb }}">Email <span class="text-red-500">*</span></label>
+                                    <label class="{{ $saLb }}">Email</label>
                                     <input wire:model.defer="{{ $p }}Email" type="email" placeholder="student@example.com"
                                         class="{{ $saIn }} @error($p . 'Email') border-red-400 @enderror">
                                     @error($p . 'Email')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror

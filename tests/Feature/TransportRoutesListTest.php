@@ -15,10 +15,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Transport → Routes: a row for every vehicle of a route, each on its own — the
- * vehicle type under the route's name, the vehicle number under the driver's, a
- * Drop column after Pickup, the 11-month total under the monthly fare, the
- * status as the dot in Actions, 25 routes a page — and the filter bar's Clear.
+ * Transport → Routes: a card for every vehicle of a route (2026-12-25; a table
+ * row before), each on its own — a drawing of its vehicle, the monthly fare and
+ * its 11-month total, the driver, pickup and drop, riders against seats, the
+ * status as the dot in the actions, 25 routes a page — and the filter's Clear.
  */
 class TransportRoutesListTest extends TestCase
 {
@@ -105,21 +105,21 @@ class TransportRoutesListTest extends TestCase
         ]);
     }
 
-    /** The routes table, cut out of the page. */
+    /** The routes' cards, cut out of the page. */
     private function table(string $html): string
     {
-        $from = strpos($html, '<table');
+        $from = strpos($html, '<article');
 
-        return substr($html, $from, strpos($html, '</table>') - $from);
+        return substr($html, $from, strrpos($html, '</article>') - $from + 10);
     }
 
-    /** One route's row, cut out of the table, as plain text. */
+    /** One route's card, as plain text. */
     private function rowText(string $table, int $id): string
     {
         $from = strpos($table, 'wire:key="route-' . $id . '"');
         $this->assertNotFalse($from, "No row for route {$id}.");
         $row = substr($table, $from);
-        $row = substr($row, strpos($row, '>') + 1, strpos($row, '</tr>') - strpos($row, '>') - 1);
+        $row = substr($row, strpos($row, '>') + 1, strpos($row, '</article>') - strpos($row, '>') - 1);
 
         return trim(preg_replace('/\s+/', ' ', strip_tags($row)));
     }
@@ -149,26 +149,27 @@ class TransportRoutesListTest extends TestCase
     }
 
     #[DataProvider('pages')]
-    public function test_each_vehicle_of_a_route_is_a_row_of_its_own(string $pageClass): void
+    public function test_each_vehicle_of_a_route_is_a_card_of_its_own(string $pageClass): void
     {
         [$bus, $van, $ravi] = $this->busAndVan();
 
         $html = Livewire::test($pageClass)->html();
         $table = $this->table($html);
 
-        // Columns: no Vehicle Type, Vehicle No., Annual, Seats or Status of their own; Drop after Pickup.
-        preg_match_all('/<th\s[^>]*>(.*?)<\/th>/s', $table, $m);
-        $this->assertSame(['Route', 'Driver', 'Pickup', 'Drop', 'Monthly', 'Students', 'Actions'], array_map('trim', $m[1]));
+        // Each with its vehicle's own drawing.
+        $this->assertStringNotContainsString('<table', $html);
+        $this->assertStringContainsString('aria-label="Bus"', $table);
+        $this->assertStringContainsString('aria-label="Van"', $table);
 
-        // Two rows for the one route, each with its own vehicle, driver and riders.
+        // Two cards for the one route, each with its own vehicle, driver and riders.
         $this->assertSame(2, substr_count($table, 'wire:key="route-'));
-        $this->assertSame('Sector 12 Bus Ravi UP14 AB 1234 07:30 14:00 ₹1,200 ₹13,200 · 11 months 2', $this->rowText($table, $bus->id));
-        $this->assertSame('Sector 12 Van S Sonu UP14 CD 5678 07:30 14:00 ₹1,200 ₹13,200 · 11 months 1', $this->rowText($table, $van->id));
+        $this->assertSame('Bus Sector 12 Running ₹1,200 / month ₹13,200 · 11 months Ravi UP14 AB 1234 Pickup 07:30 Drop 14:00 2 students of 40 seats', $this->rowText($table, $bus->id));
+        $this->assertSame('Van Sector 12 Running ₹1,200 / month ₹13,200 · 11 months S Sonu UP14 CD 5678 Pickup 07:30 Drop 14:00 1 student of 40 seats', $this->rowText($table, $van->id));
         $this->assertStringNotContainsString('Bus, Van', $table);
         $this->assertStringNotContainsString('bg-indigo-50', $table);
 
         // The driver's photo opens large; the header counts them as two routes.
-        $this->assertStringContainsString('wire:click="showDriverPhoto(' . $ravi . ')"', $table);
+        $this->assertStringContainsString('wire:click.stop="showDriverPhoto(' . $ravi . ')"', $table);
         $this->assertMatchesRegularExpression('/Routes: <strong class="text-blue-600">2<\/strong>/', $html);
     }
 
@@ -182,7 +183,7 @@ class TransportRoutesListTest extends TestCase
 
         // The status dot switches the one row.
         $table = $this->table($page->html());
-        $this->assertStringContainsString('wire:click="toggleRouteRowStatus(' . $van->id . ')"', $table);
+        $this->assertStringContainsString('wire:click.stop="toggleRouteRowStatus(' . $van->id . ')"', $table);
         $this->assertStringNotContainsString('bg-emerald-100', $table);
         $page->call('toggleRouteRowStatus', $van->id)->call('toggleRouteRowStatus', $other->id);
         $this->assertFalse((bool) $van->fresh()->is_active);

@@ -485,12 +485,14 @@ class Student extends Component
 
     public function saveEditStudent(): void
     {
+        $this->editEmail = trim($this->editEmail);
+
         // Validation mirrors the admin Edit Student form exactly, plus the school select.
         $this->validate([
             'editOrgId'            => 'required|integer|exists:organizations,id',
             'editName'             => 'required|string|max:50',
             // Brothers and sisters may share an address; the admission number tells them apart.
-            'editEmail'            => 'required|email:rfc|max:191',
+            'editEmail'            => 'nullable|email:rfc|max:191',
             'editMobile'           => 'required|string|digits:10',
             'editGender'           => 'required|string|in:male,female,other',
             'editDob'              => 'required|date|before:today',
@@ -562,7 +564,7 @@ class Student extends Component
             'full_name'               => $this->editName,
             'father_name'             => $this->editFatherName,
             'mother_name'             => $this->editMotherName ?: null,
-            'email'                   => $this->editEmail,
+            'email'                   => $this->editEmail ?: null,
             'dob'                     => $this->editDob,
             'gender'                  => $this->editGender,
             'religion'                => $this->editReligion ?: null,
@@ -599,7 +601,7 @@ class Student extends Component
         // admin module: the password they already have when we can recover it,
         // a freshly set one when we can't. Not for a school on SMS: its logins
         // go by SMS only (WelcomeSms).
-        if ($oldEmail && strcasecmp($oldEmail, $this->editEmail) !== 0 && !\App\Services\WelcomeSms::on((int) $this->editOrgId)) {
+        if ($oldEmail && $this->editEmail !== '' && strcasecmp($oldEmail, $this->editEmail) !== 0 && !\App\Services\WelcomeSms::on((int) $this->editOrgId)) {
             try {
                 $templateKey = config('services.zeptomail.student_password_template_key');
                 if ($templateKey) {
@@ -855,11 +857,14 @@ class Student extends Component
 
     public function saveNewStudent(): void
     {
+        // Email is optional: a student signs in with the admission number.
+        $this->addEmail = trim($this->addEmail);
+
         // Validation mirrors the admin Add Student form exactly, plus the school select.
         $this->validate([
             'addOrgId'           => 'required|integer|exists:organizations,id',
             'addName'            => 'required|string|max:50',
-            'addEmail'           => 'required|email:rfc|max:191',
+            'addEmail'           => 'nullable|email:rfc|max:191',
             'addMobile'          => 'required|string|digits:10',
             'addGender'          => 'required|string|in:male,female,other',
             'addDob'             => 'required|date|before:today',
@@ -946,7 +951,7 @@ class Student extends Component
                     'full_name'               => $this->addName,
                     'father_name'             => $this->addFatherName,
                     'mother_name'             => $this->addMotherName ?: null,
-                    'email'                   => $this->addEmail,
+                    'email'                   => $this->addEmail ?: null,
                     'dob'                     => $this->addDob,
                     'gender'                  => $this->addGender,
                     'religion'                => $this->addReligion ?: null,
@@ -990,6 +995,8 @@ class Student extends Component
             $templateKey = config('services.zeptomail.student_password_template_key');
             if (\App\Services\WelcomeSms::on((int) $org->id)) {
                 // A school on SMS: no email — the SMS below is the welcome.
+            } elseif ($this->addEmail === '') {
+                // None given: nothing to send. WhatsApp below still goes.
             } elseif ($templateKey) {
                 ZeptoMailService::sendTemplate($templateKey, $this->addEmail, $this->addName, [
                     'password'         => $plainPassword,

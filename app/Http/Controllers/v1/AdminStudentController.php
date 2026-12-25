@@ -237,7 +237,8 @@ class AdminStudentController extends ApiController
     {
         return [
             'name'            => 'required|string|max:255',
-            'email'           => 'required|email|max:50',
+            // Optional: a student signs in with the admission number.
+            'email'           => 'nullable|email|max:50',
             'mobile'          => 'required|string|digits:10',
             'dob'             => 'required|date|before:today',
             'gender'          => 'required|string|in:male,female,other',
@@ -290,7 +291,7 @@ class AdminStudentController extends ApiController
 
             $userData = [
                 'name'            => $request->name,
-                'email'           => $request->email,
+                'email'           => (string) $request->email,
                 'mobile_number'   => $request->mobile,
                 'role'            => 'user',
                 'is_active'       => $request->boolean('is_active'),
@@ -396,7 +397,7 @@ class AdminStudentController extends ApiController
         try {
             $userData = [
                 'name'          => $request->name,
-                'email'         => $request->email,
+                'email'         => (string) $request->email,
                 'mobile_number' => $request->mobile,
                 'is_active'     => $request->boolean('is_active'),
             ];
@@ -515,7 +516,7 @@ class AdminStudentController extends ApiController
     {
         $key = config('services.zeptomail.student_password_template_key');
         // A school on SMS: the welcome goes by SMS only (WelcomeSms).
-        if (!$key || \App\Services\WelcomeSms::on($orgId)) return;
+        if (!$key || !$student->email || \App\Services\WelcomeSms::on($orgId)) return;
         $schoolName = Organization::find($orgId)?->name ?? 'School';
         dispatch(function () use ($key, $student, $plainPassword, $admissionNo, $schoolName) {
             try {

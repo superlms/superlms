@@ -323,12 +323,14 @@ class Teacher extends Component
 
     public function saveEditTeacher(): void
     {
+        $this->editEmail = trim($this->editEmail);
+
         // Validation mirrors the admin Edit Teacher form exactly, plus the school select.
         $this->validate([
             'editOrgId'            => 'required|integer|exists:organizations,id',
             'editName'             => 'required|string|max:50|regex:/^[A-Za-z ]+$/',
             // Two teachers may share an address; the username tells them apart.
-            'editEmail'            => 'required|email:rfc|max:191',
+            'editEmail'            => 'nullable|email:rfc|max:191',
             'editMobile'           => 'required|digits:10',
             'editDob'              => 'required|date|before:today',
             'editGender'           => 'required|string|in:male,female,other',
@@ -414,7 +416,7 @@ class Teacher extends Component
         // Email changed → re-send credentials to the NEW address with the
         // SAME (unchanged) password, exactly like the admin module. Not for a
         // school on SMS: its logins go by SMS only (WelcomeSms).
-        if ($oldEmail && strcasecmp($oldEmail, $this->editEmail) !== 0 && !\App\Services\WelcomeSms::on((int) $this->editOrgId)) {
+        if ($oldEmail && $this->editEmail !== '' && strcasecmp($oldEmail, $this->editEmail) !== 0 && !\App\Services\WelcomeSms::on((int) $this->editOrgId)) {
             try {
                 $templateKey = config('services.zeptomail.teacher_password_template_key');
                 if ($templateKey) {
@@ -528,11 +530,14 @@ class Teacher extends Component
 
     public function saveNewTeacher(): void
     {
+        // Email is optional: a teacher signs in with the username.
+        $this->addEmail = trim($this->addEmail);
+
         // Validation mirrors the admin Add Teacher form exactly, plus the school select.
         $this->validate([
             'addOrgId'            => 'required|integer|exists:organizations,id',
             'addName'             => 'required|string|max:50|regex:/^[A-Za-z ]+$/',
-            'addEmail'            => 'required|email:rfc|max:191',
+            'addEmail'            => 'nullable|email:rfc|max:191',
             'addMobile'           => 'required|digits:10',
             'addDob'              => 'required|date|before:today',
             'addGender'           => 'required|string|in:male,female,other',
@@ -608,6 +613,8 @@ class Teacher extends Component
             $templateKey = config('services.zeptomail.teacher_password_template_key');
             if (\App\Services\WelcomeSms::on((int) $org->id)) {
                 // A school on SMS: no email — the SMS below is the welcome.
+            } elseif ($this->addEmail === '') {
+                // None given: nothing to send. WhatsApp below still goes.
             } elseif ($templateKey) {
                 ZeptoMailService::sendTemplate($templateKey, $this->addEmail, $this->addName, [
                     'password'      => $plainPassword,

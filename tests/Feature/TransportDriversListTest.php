@@ -105,16 +105,16 @@ class TransportDriversListTest extends TestCase
         ]);
     }
 
-    /** The drivers table, cut out of the page. */
+    /** The drivers' cards, cut out of the page. */
     private function table(string $html): string
     {
-        $from = strpos($html, '<table');
+        $from = strpos($html, '<article');
 
-        return substr($html, $from, strpos($html, '</table>') - $from);
+        return substr($html, $from, strrpos($html, '</article>') - $from);
     }
 
     #[DataProvider('pages')]
-    public function test_a_driver_row_reads_as_asked(string $pageClass): void
+    public function test_a_driver_card_holds_all_of_the_driver(string $pageClass): void
     {
         $ravi = $this->driver('Ravi', [
             'image' => 'https://cdn.test/ravi.jpg', 'phone' => '9876543210', 'license_no' => 'DL-0420',
@@ -124,25 +124,19 @@ class TransportDriversListTest extends TestCase
         $this->route('Rampur', 'Van', $ravi->id);
 
         $table = $this->table(Livewire::test($pageClass)->set('activeTab', 'drivers')->html());
-        $gap = '(?:\s|<!--.*?-->)*';
+        $text = trim(preg_replace('/\s+/', ' ', strip_tags($table)));
 
-        // Columns: a number first; no Vehicle, Exp or Status of their own.
-        preg_match_all('/<th\s[^>]*>(.*?)<\/th>/s', $table, $m);
-        $this->assertSame(['S.No', 'Driver', 'Mobile', 'License', 'Routes', 'Actions'], array_map('trim', $m[1]));
-        $this->assertMatchesRegularExpression('/<td class="px-4 py-3 text-gray-500 font-medium">1<\/td>/', $table);
+        // The number, then the driver; the drawing is the first route's vehicle.
+        $this->assertStringStartsWith('1 Ravi UP14 AB 1234 Mobile 9876543210 Experience 7 years License: DL-0420 Routes: ', substr($text, strpos($text, '1 Ravi')));
+        $this->assertMatchesRegularExpression('/aria-label="(Bus|Van)"/', $table);
 
-        // The photo opens large; the vehicle number is under the name.
-        $this->assertStringContainsString('wire:click="showDriverPhoto(' . $ravi->id . ')"', $table);
-        $this->assertMatchesRegularExpression('/Ravi<\/p>' . $gap . '<p class="text-xs text-gray-400 truncate">UP14 AB 1234<\/p>/s', $table);
+        // The photo opens large; no email on the card.
+        $this->assertStringContainsString('wire:click.stop="showDriverPhoto(' . $ravi->id . ')"', $table);
         $this->assertStringNotContainsString('ravi@d.test', $table);
 
-        $this->assertStringContainsString('9876543210', $table);
-        $this->assertStringContainsString('DL-0420', $table);
-
-        // The routes as plain text, no tags; the experience is not listed.
+        // The routes as plain text, no tags.
         $this->assertMatchesRegularExpression('/Sector 12 · Bus, Rampur · Van|Rampur · Van, Sector 12 · Bus/u', $table);
         $this->assertStringNotContainsString('bg-blue-50 text-blue-700', $table);
-        $this->assertStringNotContainsString('7y', $table);
     }
 
     #[DataProvider('pages')]
@@ -156,8 +150,8 @@ class TransportDriversListTest extends TestCase
         $table = $this->table($page->html());
 
         $this->assertSame(2, substr_count($table, 'wire:key="driver-'));
-        $this->assertMatchesRegularExpression('/font-medium">11<\/td>/', $table);
-        $this->assertMatchesRegularExpression('/font-medium">12<\/td>/', $table);
+        $this->assertMatchesRegularExpression('/tc-chip">11<\/span>/', $table);
+        $this->assertMatchesRegularExpression('/tc-chip">12<\/span>/', $table);
     }
 
     #[DataProvider('pages')]
@@ -212,7 +206,7 @@ class TransportDriversListTest extends TestCase
 
         $page = Livewire::test($pageClass)->set('activeTab', 'drivers');
         $table = $this->table($page->html());
-        $this->assertStringContainsString('wire:click="toggleDriverStatus(' . $ravi->id . ')"', $table);
+        $this->assertStringContainsString('wire:click.stop="toggleDriverStatus(' . $ravi->id . ')"', $table);
         $this->assertStringContainsString('bg-green-500', $table);
         $this->assertStringNotContainsString('bg-emerald-100', $table);
 
