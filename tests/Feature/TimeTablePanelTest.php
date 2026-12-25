@@ -86,6 +86,16 @@ class TimeTablePanelTest extends TestCase
             $t->timestamps();
         });
 
+        Schema::create('teacher_subjects', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('teacher_detail_id');
+            $t->unsignedBigInteger('subject_id');
+            $t->unsignedBigInteger('standard_id')->nullable();
+            $t->unsignedBigInteger('section_id')->nullable();
+            $t->unsignedBigInteger('organization_id');
+            $t->timestamps();
+        });
+
         Schema::create('timetable_periods', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('organization_id');
@@ -586,9 +596,9 @@ class TimeTablePanelTest extends TestCase
         $this->assertStringContainsString('2 periods · Monday to Saturday', $text);
         $this->assertStringContainsString('Period Monday Tuesday Wednesday Thursday Friday Saturday', $text);
         // A row a period of the school's day, a cell a day: the subject and the
-        // teacher as plain text (2026-11-27: no photos, no colours); the lunch break across the week.
+        // teacher as text; the lunch break across the week.
         $this->assertStringContainsString('Period 1 09:00 – 09:45 Hindi Ravi Hindi Ravi Hindi Ravi S Maths Sonu S Maths Sonu — '
-            . 'Period 2 09:45 – 10:30 — — — — — — 10:30 – 11:00 Lunch break '
+            . 'Period 2 09:45 – 10:30 — — — — — — Lunch break, 10:30 – 11:00 '
             . 'Period 3 11:00 – 11:45 — — — S Maths Sonu — —', $text);
         // The teacher's photo beside the two lines (initials without one).
         $this->assertSame(3, substr_count($card, '<img class="tt-avi" src="https://cdn.example/ravi.jpg"'));
@@ -621,7 +631,7 @@ class TimeTablePanelTest extends TestCase
         // One card for the teacher's week, the class beside each subject.
         $this->assertStringContainsString('Sonu 3 periods a week · Monday to Saturday', $text);
         $this->assertStringContainsString('Period 1 09:00 – 09:45 Free Free Free Maths Class 5 · A Maths Class 5 · A Free', $text);
-        $this->assertStringContainsString('Lunch break Period 3 11:00 – 11:45 Hindi Class 6 · A Free', $text);
+        $this->assertStringContainsString('Lunch break, 10:30 – 11:00 Period 3 11:00 – 11:45 Hindi Class 6 · A Free', $text);
         $this->assertSame(1, substr_count($html, 'data-tt-week'));
         // Editing a class's timetable is the Class View's: none on the teacher's card.
         $this->assertStringNotContainsString('wire:click="onEditSection(', $html);
@@ -650,7 +660,44 @@ class TimeTablePanelTest extends TestCase
         return Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '1');
     }
 
-    public function test_edit_keeps_the_week_with_a_dropdown_for_each_subject_and_teacher(): void
+    /** What the editing panel works from: its cells by key, the subjects, the teachers, who teaches what, who is where. */
+    private function editor(string $html): array
+    {
+        $this->assertSame(1, preg_match('/data-tt-editor data-tt="([^"]*)"/', $html, $m));
+        $d = json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
+        $this->assertIsArray($d);
+        $d['cells'] = array_column($d['cells'], null, 'key');
+        // Every cell of the panel's data has its button on the page, and no other.
+        preg_match_all('/data-tt-cell="([^"]+)"/', $html, $b);
+        $this->assertEqualsCanonicalizing(array_keys($d['cells']), $b[1]);
+        return $d;
+    }
+
+    public function test_the_panel_lists_who_teaches_the_subject_and_keeps_what_is_picked_until_save(): void
+    {
+        $this->day();
+        // Sonu is given Hindi (Teachers → Subjects); Ravi takes Class 6's own "HINDI" in its timetable.
+        DB::table('subjects')->insert(['id' => 9, 'organization_id' => $this->org, 'name' => 'HINDI']);
+        DB::table('teacher_subjects')->insert(['teacher_detail_id' => 2, 'subject_id' => 1, 'organization_id' => $this->org]);
+        $this->period(4, 1, 9, 6, '09:00', '09:45', 2);
+        // Another school's teacher of Hindi is not one of them.
+        DB::table('teacher_subjects')->insert(['teacher_detail_id' => 77, 'subject_id' => 1, 'organization_id' => 99]);
+        DB::table('users')->where('id', 1)->update(['image' => 'https://cdn.example/ravi.jpg']);
+
+        $html = $this->week()->call('startEditing')->html();
+        $d    = $this->editor($html);
+        $this->assertEqualsCanonicalizing([1, 2], $d['teaches'][1]);
+        $this->assertSame([], $d['teaches'][2]);
+        $this->assertSame(['Ravi' => 'https://cdn.example/ravi.jpg', 'Sonu' => null], array_column($d['teachers'], 'image', 'name'));
+        $this->assertSame(\App\Support\SubjectIcons::color('Hindi'), $d['subjects'][0]['color']);
+        // A day at a time, so the next empty period is the one below.
+        $this->assertSame(['1|09:00|09:45', '1|09:45|10:30', '1|11:00|11:45', '2|09:00|09:45'], array_slice(array_keys($d['cells']), 0, 4));
+        $this->assertSame('Monday · Period 2', $d['cells']['1|09:45|10:30']['name']);
+        // A refresh of the page leaves the panel, and what is picked in it, alone.
+        $this->assertStringContainsString('wire:ignore data-tt-editor', $html);
+    }
+
+    public function test_edit_keeps_the_week_with_a_panel_for_each_subject_and_teacher(): void
     {
         $this->day();
         $this->period(1, 1, 1, 1);   // A: Hindi with Ravi, Monday period 1
@@ -659,11 +706,13 @@ class TimeTablePanelTest extends TestCase
         $html = $page->html();
         $this->assertStringNotContainsString('Edit Timetable</h2>', $html);   // no slide-in panel
         $this->assertStringContainsString('data-tt-week', $html);
-        // 3 periods × 6 days, a subject and a teacher dropdown each.
-        $this->assertSame(18, substr_count($html, 'class="tt-pick is-sub"'));
-        $this->assertSame(18, substr_count($html, 'class="tt-pick is-who"'));
-        $this->assertMatchesRegularExpression('/aria-label="Subject, Mon, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Hindi<\/option>/s', $html);
-        $this->assertMatchesRegularExpression('/aria-label="Teacher, Mon, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Ravi<\/option>/s', $html);
+        // 3 periods × 6 days, each with the subject and the teacher it has.
+        $d = $this->editor($html);
+        $this->assertCount(18, $d['cells']);
+        $this->assertSame([1, 1], [$d['cells']['1|09:00|09:45']['s'], $d['cells']['1|09:00|09:45']['t']]);
+        $this->assertSame([0, 0], [$d['cells']['2|09:00|09:45']['s'], $d['cells']['2|09:00|09:45']['t']]);
+        $this->assertSame(['Hindi', 'Maths'], array_column($d['subjects'], 'name'));
+        $this->assertSame(['Ravi', 'Sonu'], array_column($d['teachers'], 'name'));
         $this->assertStringContainsString('Save', $this->text($html));
         $page->call('cancelEditing')->assertSet('editing', false);
     }
@@ -708,11 +757,11 @@ class TimeTablePanelTest extends TestCase
         $page->set('pickClass', '1')->assertSet('pickSection', '')->set('pickSection', '2')->call('openPicked')
             ->assertSet('showPick', false)->assertSet('editing', true)->assertSet('filterClass', '1')->assertSet('filterSection', '2');
 
-        // The empty week, every cell a pair of dropdowns.
+        // The empty week, every cell to fill.
         $html = $page->html();
         $this->assertStringContainsString('Class 5 · B</h3>', $html);
         $this->assertStringContainsString('New timetable', $html);
-        $this->assertSame(18, substr_count($html, 'class="tt-pick is-sub"'));
+        $this->assertCount(18, $this->editor($html)['cells']);
 
         $page->call('saveCells', ['1|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1'], '2|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '2']])
             ->assertReturned(true)->assertSet('editing', true);
@@ -720,7 +769,7 @@ class TimeTablePanelTest extends TestCase
 
         // Cancelled before anything is saved: back to "no timetable yet".
         $empty = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '3')->call('startEditing')->assertSet('editing', true);
-        $this->assertStringContainsString('class="tt-pick is-sub"', $empty->html());
+        $this->assertStringContainsString('data-tt-editor', $empty->html());
         $this->assertStringContainsString('No timetable entries yet.', $empty->call('cancelEditing')->html());
     }
 
@@ -747,7 +796,7 @@ class TimeTablePanelTest extends TestCase
         $html = $page->html();
         $this->assertStringContainsString('Class 6 · A</h3>', $html);
         $this->assertSame('tt-week-c2-4-weekly', $this->weekKey($html));
-        $this->assertSame(0, preg_match('/<option value="\d+"\s+selected/', $html));
+        $this->assertSame([0], array_values(array_unique(array_merge(array_column($this->editor($html)['cells'], 's'), array_column($this->editor($html)['cells'], 't')))));
 
         // The same section in the other type is a fresh card too; the same section and type keeps its card.
         $this->assertSame('tt-week-c2-4-simple', $this->weekKey($page->call('startCreate')->set('pickLayout', 'simple')->call('openPicked')->html()));
@@ -781,7 +830,7 @@ class TimeTablePanelTest extends TestCase
         $none = $editC();
         $this->assertSame([], $names($none));
         $this->assertStringContainsString('No subjects in this section yet', $none->html());
-        $this->assertStringNotContainsString('>English</option>', $none->html());
+        $this->assertSame([], $this->editor($none->html())['subjects']);
     }
 
     public function test_create_timetable_without_periods_asks_for_them_first(): void
@@ -797,10 +846,11 @@ class TimeTablePanelTest extends TestCase
         $this->period(2, 2, 2, 3);                        // Sonu: Class 5 B, Wednesday period 1
         $this->period(1, 1, 2, 1);                        // A: Maths with Ravi, Monday period 1
 
-        $html = $this->week()->call('startEditing')->html();
-        // In the dropdown: Ravi busy in Class 6 · A on Tuesday (cannot be picked); Sonu with B on Wednesday (can).
-        $this->assertMatchesRegularExpression('/aria-label="Teacher, Tue, Period 1".*?<option value="1"\s+disabled>Ravi — busy: Class 6 · A<\/option>/s', $html);
-        $this->assertMatchesRegularExpression('/aria-label="Teacher, Wed, Period 1".*?<option value="2"\s*>Sonu — with Sec B<\/option>/s', $html);
+        $d = $this->editor($this->week()->call('startEditing')->html());
+        // In the panel: Ravi busy in Class 6 · A on Tuesday (cannot be picked); Sonu with B on Wednesday (can).
+        $this->assertSame([1 => ['clash' => 'Class 6 · A']], $d['where']['2|09:00|09:45']);
+        $this->assertSame([2 => ['with' => 'B']], $d['where']['3|09:00|09:45']);
+        $this->assertCount(2, $d['where']);
 
         // Ravi on Tuesday period 1 is refused; Sonu on Wednesday period 1 is saved.
         $this->week()->call('startEditing')->call('saveCells', ['2|09:00|09:45' => ['subject_id' => '1', 'teacher_id' => '1']])->assertReturned(false)->assertSet('editing', true);
@@ -841,16 +891,14 @@ class TimeTablePanelTest extends TestCase
         $page->set('pickClass', '1')->set('pickSection', '2')->set('pickLayout', 'simple')->call('openPicked')
             ->assertSet('editing', true)->assertSet('editLayout', 'simple')->assertSet('filterSection', '2');
 
-        // Period | Subject | Teacher: a subject and a teacher dropdown a period — no days.
+        // A card a period to fill — no days.
         $html = $page->html();
         $card = $this->text(substr($html, strpos($html, 'Class 5 · B</h3>')));
         $this->assertStringContainsString('New simple timetable', $card);
-        $this->assertStringContainsString('Period Subject Teacher Period 1 09:00 – 09:45', $card);
+        $this->assertStringContainsString('Period 1 09:00 – 09:45 Add subject Period 2', $card);
         $this->assertStringNotContainsString('Monday', $card);
         $this->assertStringContainsString('aria-label="Simple timetable"', $html);
-        $this->assertSame(3, substr_count($html, 'class="tt-pick is-sub"'));
-        $this->assertSame(3, substr_count($html, 'class="tt-pick is-who"'));
-        $this->assertStringContainsString('aria-label="Subject, Period 1"', $html);
+        $this->assertSame(['0|09:00|09:45', '0|09:45|10:30', '0|11:00|11:45'], array_keys($this->editor($html)['cells']));
         $this->assertStringNotContainsString('wire:click="toggleFilterDay(1)"', $html);   // no days to pick
 
         // Saved: each period on every day, Monday to Saturday; the section is Simple.
@@ -865,7 +913,10 @@ class TimeTablePanelTest extends TestCase
         $html = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '2')->set('filterDays', [3])->html();
         $text = $this->text(substr($html, strpos($html, 'Class 5 · B</h3>')));
         $this->assertStringContainsString('2 periods · Simple — the same every day, Monday to Saturday', $text);
-        $this->assertStringContainsString('Period Subject Teacher Period 1 09:00 – 09:45 Hindi R Ravi Period 2 09:45 – 10:30 Maths S Sonu 10:30 – 11:00 Lunch break Period 3 11:00 – 11:45 — —', $text);
+        $this->assertStringContainsString('Period 1 09:00 – 09:45 Hindi R Ravi Period 2 09:45 – 10:30 Maths S Sonu Lunch break, 10:30 – 11:00 Period 3 11:00 – 11:45 Free', $text);
+        // A card a period, each with its subject's icon in its own colour.
+        $this->assertSame(3, substr_count($html, 'class="tt-card"'));
+        $this->assertStringContainsString('--c: ' . \App\Support\SubjectIcons::color('Hindi'), $html);
         // The teacher's week has the class every day.
         $teacher = $this->text(Livewire::test(TimeTable::class)->call('setViewMode', 'teacher')->set('filterTeacher', '1')->html());
         $this->assertStringContainsString('Ravi 6 periods a week', $teacher);
@@ -879,7 +930,7 @@ class TimeTablePanelTest extends TestCase
 
         // Edit (the pencil) opens it as it is: Simple.
         $page = $this->week()->call('startEditing')->assertSet('editLayout', 'simple');
-        $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Ravi<\/option>/s', $page->html());
+        $this->assertSame(1, $this->editor($page->html())['cells']['0|09:00|09:45']['t']);
 
         // Sonu takes period 1: on all six days.
         $page->call('saveCells', ['0|09:00|09:45' => ['teacher_id' => '2']])->assertReturned(true)->assertSet('editing', true);
@@ -892,7 +943,7 @@ class TimeTablePanelTest extends TestCase
         // Ravi is in Class 6 · A on Tuesday at period 2: busy, cannot be picked, and the save is refused.
         $this->period(4, 1, 1, 2, '09:45', '10:30', 2);
         $html = $this->week()->call('startEditing')->html();
-        $this->assertMatchesRegularExpression('/aria-label="Teacher, Period 2".*?<option value="1"\s+disabled>Ravi — busy: Class 6 · A<\/option>/s', $html);
+        $this->assertSame([1 => ['clash' => 'Class 6 · A']], $this->editor($html)['where']['0|09:45|10:30']);
         $this->week()->call('startEditing')->call('saveCells', ['0|09:45|10:30' => ['subject_id' => '2', 'teacher_id' => '1']])->assertReturned(false)->assertSet('editing', true);
         $this->assertCount(6, $this->periods(1));
 
@@ -922,7 +973,7 @@ class TimeTablePanelTest extends TestCase
         // Opened as Simple: what it has on most days, and a word that Save evens it out.
         $page->call('openPicked')->assertSet('editLayout', 'simple');
         $html = $page->html();
-        $this->assertMatchesRegularExpression('/aria-label="Subject, Period 1" data-was="1".*?<option value="1"\s+selected\s*>Hindi<\/option>/s', $html);
+        $this->assertSame(1, $this->editor($html)['cells']['0|09:00|09:45']['s']);
         $this->assertStringContainsString('Save makes each period the same on all six days', $this->text($html));
         // Save works with nothing picked: the switch to Simple is to be saved.
         $this->assertStringContainsString('data-pending="1"', $html);
@@ -933,12 +984,12 @@ class TimeTablePanelTest extends TestCase
         $this->assertSame([1], $this->simpleSections());
         // Still on the grid, and Save dull until the next change.
         $this->assertStringContainsString('data-pending="0"', $page->html());
-        $this->assertStringContainsString('class="tt-pick is-sub"', $page->html());
+        $this->assertStringContainsString('data-tt-editor', $page->html());
 
         // Back to Weekly: picked with the section now, and nothing in it changes.
         $back = Livewire::test(TimeTable::class)->set('filterClass', '1')->set('filterSection', '1')->call('startCreate')->assertSet('pickLayout', 'simple');
         $back->set('pickLayout', 'weekly')->call('openPicked')->assertSet('editLayout', 'weekly');
-        $this->assertSame(18, substr_count($back->html(), 'class="tt-pick is-sub"'));
+        $this->assertCount(18, $this->editor($back->html())['cells']);
         $back->call('saveCells', [])->assertReturned(true)->assertSet('editing', true);
         $this->assertSame([], $this->simpleSections());
         $this->assertSame($this->everyDay(1, 1, '09:00', '09:45'), $this->periods(1));

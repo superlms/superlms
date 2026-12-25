@@ -5,91 +5,188 @@
     <style>
         [x-cloak]{display:none !important;}
 
-        /* The week (2026-11-26): Period | Monday … Saturday, a row a period.
-           Since 2026-11-27 (user's asks) plain: white cells, small text, none
-           of it bold, no colours; in Class View the teacher's photo (initials
-           without one) with the subject and the teacher's name beside it,
-           centred on it. The rows grow to fill the window (--tt-rows). */
-        .tt-grid { display: grid; grid-template-columns: var(--tt-cols); grid-template-rows: var(--tt-rows, none); background: #fff; }
-        /* With a week on screen (md+): the page is the window's height and,
-           flex all the way down, the card, its scroll box and the grid take
-           up what is left under the header — so the rows (--tt-rows) share
-           it and nothing is left blank. All in this style (no utility
+        /* The timetable on screen (redesigned 2026-12-25, user's ask): clean white cards that
+           always fit the window. Everything a card says stays together in it — the text grows
+           with the card, so on a big monitor the subject and the teacher are never at two ends
+           of the screen. Simple = a card a period; Weekly and Teacher View = one sheet.
+           On md+ the page is the window's height and, flex all the way down, the cards (or the
+           sheet's rows) share what is left under the header. All in this style (no utility
            classes), so it never waits on the site's stylesheet. */
+        .tt-weekcard { --tl: #0f766e; --ln: #e8eeec; --mu: #697a74; --in: #0c2620; --sf: #eef7f5; color: var(--in); display: flex; flex-direction: column; min-width: 0; }
+        .tt-weekcard svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
         @media (min-width: 768px) {
             .tt-page.tt-fill { height: 100vh; height: 100dvh; min-height: 30rem; display: flex; flex-direction: column; }
             .tt-fill > .tt-head { flex: none; }
             .tt-fill > .tt-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
             .tt-fill > .tt-body > .tt-weekcard { flex: 1 1 0; min-height: 0; }
-            .tt-fill .tt-box { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+            .tt-fill :is(.tt-show, .tt-ed) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+            .tt-fill .tt-work { flex: 1 1 0; min-height: 0; }
+            .tt-fill :is(.tt-box, .tt-cardbox) { flex: 1 1 0; min-height: 0; }
+            .tt-fill .tt-box { display: flex; flex-direction: column; overflow-y: auto; }
             .tt-fill .tt-box > .tt-grid { flex: 1 0 auto; }
+            .tt-fill .tt-cardbox { display: grid; overflow-y: auto; }
         }
-        /* Save: dull while there is nothing new to save (2026-12-20). */
-        .tt-save:disabled { opacity: .45; cursor: not-allowed; box-shadow: none !important; transform: none !important; }
+
+        /* Title and actions */
+        .tt-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
+        .tt-title { margin-right: auto; min-width: 0; display: flex; align-items: center; gap: 11px; }
+        .tt-title h3, .tt-bar .tt-title h3 { font-size: 18px; font-weight: 700; line-height: 24px; letter-spacing: -.01em; }
+        .tt-title p { font-size: 13px; line-height: 18px; color: var(--mu); }
+        .tt-ed .tt-title { display: block; }
+        .tt-do { display: flex; align-items: center; gap: 6px; }
+        .tt-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #52655e; transition: background-color .15s, color .15s; }
+        .tt-ic svg { width: 18px; height: 18px; }
+        .tt-ic:hover { background: #e6f1ee; color: var(--tl); }
+        .tt-ic.is-del:hover { background: #fdecec; color: #dc2626; }
+        .tt-btn { border: 1px solid #d9e2df; background: #fff; border-radius: 999px; padding: 7px 17px; font-size: 13.5px; font-weight: 500; line-height: 20px; white-space: nowrap; transition: background-color .15s, opacity .15s; }
+        .tt-btn:hover { background: #f4f8f7; }
+        .tt-btn.is-main { background: var(--tl); border-color: var(--tl); color: #fff; font-weight: 600; }
+        .tt-btn.is-main:hover { background: #0b5f59; }
+        .tt-btn.is-main:disabled { opacity: .4; cursor: not-allowed; }
+        .tt-btn.is-soft { background: var(--sf); border-color: transparent; color: var(--tl); }
+        .tt-weekcard button:focus-visible, .tt-weekcard a:focus-visible { outline: 2px solid var(--tl); outline-offset: 2px; }
+
+        /* Simple: a card a period. --n cards a row (a morning of four is one row), the rows sharing the height. */
+        .tt-cardbox { container-type: inline-size; min-width: 0; }
+        .tt-fill .tt-cardbox { container-type: size; }
+        .tt-cards { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px; }
+        .tt-card { container-type: size; min-height: 148px; min-width: 0; display: block; text-align: left; background: #fff; border: 1px solid var(--ln); border-radius: 20px; transition: border-color .18s, box-shadow .18s; }
+        .tt-card-in { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 10px clamp(13px, 8cqmin, 40px); }
+        .tt-card-top { display: flex; align-items: center; gap: clamp(9px, 5cqmin, 18px); min-width: 0; }
+        .tt-tile { width: 32px; height: 32px; flex: none; border-radius: 30%; display: grid; place-items: center; color: var(--c, #7c8794); background: #f1f5f4; background: color-mix(in srgb, var(--c, #7c8794) 13%, #fff); transition: background-color .2s, color .2s; }
+        .tt-tile svg { width: 58%; height: 58%; }
+        .tt-tile.is-none { background: var(--sf); color: var(--tl); }
+        .tt-card .tt-tile { width: clamp(36px, 23cqmin, 88px); height: clamp(36px, 23cqmin, 88px); }
+        .tt-when { min-width: 0; font-size: clamp(12.5px, 6.6cqmin, 21px); line-height: 1.35; color: var(--mu); font-variant-numeric: tabular-nums; }
+        .tt-when b, .tt-when span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-when b { font-weight: 500; color: #2b433b; }
+        .tt-name { display: block; margin-top: clamp(7px, 7.5cqmin, 34px); font-size: clamp(16px, 10.5cqmin, 38px); font-weight: 600; line-height: 1.5; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-by { display: flex; align-items: center; gap: 8px; margin-top: clamp(4px, 3cqmin, 14px); min-height: 1.4em; font-size: clamp(13px, 7cqmin, 23px); line-height: 1.4; color: var(--mu); min-width: 0; }
+        .tt-by > span:last-child { min-width: 0; }
+        .tt-by > span:last-child, .tt-by p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-card .tt-avi { width: clamp(24px, 13cqmin, 46px); height: clamp(24px, 13cqmin, 46px); font-size: clamp(9.5px, 4.6cqmin, 16px); }
+        .tt-days { font-size: 12px; line-height: 16px; color: #95a39e; }
+        .tt-break { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; color: var(--mu); font-size: 13px; line-height: 18px; }
+        .tt-break::before, .tt-break::after { content: ''; flex: 1; border-top: 1px dashed #d3deda; }
+        @container (min-width: 600px) {
+            .tt-cards { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-template-rows: var(--rows); min-height: 100%; }
+            .tt-card { min-height: 0; }
+        }
+        button.tt-card:hover { border-color: #b4d6ce; }
+        .tt-card.is-new { background: #fbfdfc; border-style: dashed; border-color: #cddad6; }
+        .tt-card.is-new .tt-name { color: var(--tl); font-weight: 500; }
+        .tt-card.is-on, button.tt-card.is-on:hover { border-color: var(--tl); border-style: solid; box-shadow: 0 0 0 1px var(--tl), 0 12px 24px -18px rgba(15,118,110,.7); }
+        .tt-card.is-half .tt-by, .tt-cell.is-half .tt-who { color: #b45309; }
+
+        /* The sheet: Period | Monday … Saturday, a row a period */
+        .tt-sheet { background: #fff; border: 1px solid var(--ln); border-radius: 20px; overflow-x: auto; container-type: inline-size; min-width: 0; }
+        .tt-grid { display: grid; grid-template-columns: var(--tt-cols); grid-template-rows: var(--tt-rows, none); }
         .tt-row { display: contents; }
-        .tt-h { padding: 7px 10px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #95a39e;
-            background: #fff; border-bottom: 1px solid #eef1f0; white-space: nowrap; }
-        .tt-h + .tt-h { border-left: 1px solid #f0f3f2; }
-        .tt-h.is-today { color: #0f766e; }
-        .tt-time { display: flex; flex-direction: column; justify-content: center; min-height: 42px; padding: 3px 10px; border-bottom: 1px solid #f0f3f2; min-width: 0; }
-        .tt-no { font-size: 11px; font-weight: 500; line-height: 14px; color: #95a39e; }
-        .tt-tm { font-size: 12px; font-weight: 400; line-height: 16px; color: #2b433b; font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .tt-slot { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 42px; padding: 3px 10px; min-width: 0;
-            background: #fff; border-bottom: 1px solid #f0f3f2; border-left: 1px solid #f0f3f2; }
-        .tt-c { min-width: 0; }
-        .tt-c.has-av { display: flex; align-items: center; gap: 8px; }
+        .tt-h { padding: 10px 12px; font-size: clamp(12.5px, .8cqi, 17px); line-height: 1.4; font-weight: 600; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tt-h.is-today { color: var(--tl); background: var(--sf); }
+        .tt-row > :first-child { padding-left: 18px; }
+        .tt-time { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 3px 8px; border-top: 1px solid var(--ln); min-width: 0; }
+        .tt-no { font-size: clamp(12.5px, .82cqi, 17px); font-weight: 600; line-height: 1.35; }
+        .tt-tm { font-size: clamp(11.5px, .72cqi, 15px); line-height: 1.35; color: var(--mu); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .tt-slot { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-height: 44px; padding: 3px 12px; min-width: 0; border-top: 1px solid var(--ln); }
+        .tt-slot.is-today { background: var(--sf); }
+        .tt-c { min-width: 0; display: flex; align-items: center; gap: 10px; }
         .tt-txt { min-width: 0; }
-        .tt-avi { width: 28px; height: 28px; flex: none; border-radius: 999px; object-fit: cover; background: #f1f4f3; box-shadow: 0 0 0 1px rgba(12,38,32,.08); }
-        .tt-avi.is-ini { display: grid; place-items: center; font-size: 10px; font-weight: 500; color: #5f716b; letter-spacing: -.02em; }
+        .tt-avi { width: 30px; height: 30px; flex: none; border-radius: 50%; object-fit: cover; background: #eaf3f1; }
+        .tt-avi.is-ini { display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: var(--tl); }
+        /* In the week a photo needs a wide screen; before that the two lines are enough. */
+        .tt-slot .tt-avi { display: none; }
+        @container (min-width: 1300px) { .tt-slot .tt-avi { display: grid; width: clamp(28px, 1.9cqi, 42px); height: clamp(28px, 1.9cqi, 42px); } .tt-slot img.tt-avi { display: block; } }
         .tt-sub, .tt-who, .tt-clash { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tt-sub { font-size: 12px; font-weight: 400; line-height: 16px; color: #0c2620; }
-        .tt-who { font-size: 11px; font-weight: 400; line-height: 15px; color: #6b7c76; }
-        .tt-with { color: #95a39e; }
-        .tt-clash { font-size: 10.5px; font-weight: 500; line-height: 14px; color: #dc2626; }
-        .tt-free { font-size: 12px; color: #c3ccc9; }
-        .tt-lunch .tt-time, .tt-lunch-bar { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
-        .tt-lunch-bar { grid-column: 2 / -1; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 600;
-            letter-spacing: .1em; text-transform: uppercase; color: #95a39e; border-bottom: 1px solid #f0f3f2; border-left: 1px solid #f0f3f2; }
-        .tt-grid > .tt-row:last-child > * { border-bottom: 0; }
-        /* Editing: the subject and the teacher each a dropdown that reads as
-           the text, with its arrow after it; what was changed reads teal. */
-        #main-scroll select.tt-pick { display: block; width: calc(100% + 6px); max-width: none; margin: 0 -6px 0 -4px; padding: 0 18px 0 4px;
-            -webkit-appearance: none; appearance: none; border: 0 !important; border-radius: 5px !important; box-shadow: none !important; outline: 0;
-            background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%235f716b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 3px center / 12px;
-            cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-        #main-scroll select.tt-pick:hover, #main-scroll select.tt-pick:focus { background-color: #f3f6f5; }
-        .tt-slot:has(> select.tt-pick) { gap: 2px; }
-        #main-scroll select.tt-pick.is-sub { height: 17px; font-size: 12px; font-weight: 400; line-height: 17px; color: #0c2620; }
-        #main-scroll select.tt-pick.is-who { height: 16px; font-size: 11px; font-weight: 400; line-height: 16px; color: #6b7c76; }
-        #main-scroll select.tt-pick:has(option:checked[value=""]) { color: #aab5b1; }
-        #main-scroll select.tt-pick.is-changed { color: #0f766e; }
-        #main-scroll select.tt-pick option { color: #0c2620; font-weight: 400; }
+        .tt-sub { font-size: clamp(13px, .92cqi, 20px); font-weight: 600; line-height: 1.45; }
+        .tt-who { font-size: clamp(12px, .8cqi, 17px); line-height: 1.35; color: var(--mu); }
+        .tt-clash { font-size: 11.5px; font-weight: 500; line-height: 1.35; color: #dc2626; }
+        .tt-free { color: #a3b1ac; }
+        .tt-slot .tt-free { font-size: 13px; }
+        .tt-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 3px; background: var(--c, #7c8794); }
+        .tt-lunch-bar { grid-column: 1 / -1; padding: 4px; text-align: center; font-size: 12.5px; line-height: 18px; color: var(--mu); background: #f7faf9; border-top: 1px solid var(--ln); }
 
-        /* Simple (2026-12-17): the periods alone — Period | Subject | Teacher,
-           the same every day. Wider cells, so the text a size up; a dropdown
-           no wider than its words need. */
-        .tt-simple .tt-sub { font-size: 13px; line-height: 18px; }
-        .tt-days { font-size: 10.5px; line-height: 14px; color: #95a39e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #main-scroll .tt-simple select.tt-pick { width: 100%; max-width: 340px; margin: 0 0 0 -4px; height: 20px; font-size: 13px; line-height: 20px; }
-        #main-scroll .tt-simple select.tt-pick.is-who { color: #0c2620; }
-        #main-scroll .tt-simple select.tt-pick.is-changed { color: #0f766e; }
+        /* Weekly, being filled in: each cell a button, soft and round, with no box until it is picked. */
+        .tt-grid.is-edit .tt-slot { padding: 3px; }
+        .tt-cell { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; text-align: left; padding: 0 9px; border-radius: 11px; transition: background-color .15s, box-shadow .15s; }
+        .tt-cell > span { display: block; max-width: 100%; }
+        .tt-cell:hover { background: #f1f6f5; }
+        .tt-cell.is-new { align-items: center; color: #a9bab5; }
+        .tt-cell.is-new .tt-sub { font-size: 18px; font-weight: 400; line-height: 1; }
+        .tt-cell.is-new .tt-who { display: none; }
+        .tt-cell.is-new:hover { color: var(--tl); }
+        .tt-cell.is-changed { background: #f3faf8; }
+        .tt-cell.is-on, .tt-cell.is-on:hover { background: #fff; box-shadow: 0 0 0 2px var(--tl); color: var(--in); }
 
-        /* Create Timetable's box: Weekly or Simple, two cards in a frame whose
-           name sits in its border like the boxes above it. */
-        .tt-typeset { margin: 0; padding: 10px 10px 10px; border: 1px solid #d6dedb; border-radius: 14px; min-width: 0; }
-        .tt-typeset > legend { margin-left: .5rem; padding: 0 .375rem; font-size: .75rem; font-weight: 600; line-height: 1.2; color: #6b7280; }
-        .tt-types { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-        .tt-type { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; row-gap: 3px; align-items: center;
-            padding: 9px 11px; border: 1px solid #e3e9e7; border-radius: 10px; background: #fff; cursor: pointer; transition: border-color .15s, background-color .15s; }
-        .tt-type:hover { border-color: #b8c9c3; }
-        .tt-type > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-        .tt-type-ic { width: 16px; height: 16px; color: #6b7c76; }
-        .tt-type-t { font-size: 13.5px; font-weight: 600; line-height: 18px; color: #0c2620; }
-        .tt-type-h { grid-column: 1 / -1; font-size: 11.5px; line-height: 15px; color: #6b7c76; }
-        .tt-type:has(> input:checked) { border-color: #0f766e; background: #effaf7; box-shadow: inset 0 0 0 1px #0f766e; }
-        .tt-type:has(> input:checked) :is(.tt-type-t, .tt-type-ic) { color: #0f766e; }
-        .tt-type:has(> input:focus-visible) { outline: 2px solid #b1e6db; outline-offset: 2px; }
-        .tt-type-note { margin-top: 8px; font-size: 11.5px; line-height: 16px; color: #b45309; }
+        /* The panel beside it */
+        .tt-work { display: flex; gap: 16px; min-width: 0; }
+        .tt-work > :is(.tt-cardbox, .tt-sheet) { flex: 1 1 0; }
+        .tt-side { flex: none; width: clamp(310px, 25vw, 430px); display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid var(--ln); border-radius: 20px; padding: 16px; }
+        .tt-side-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .tt-side-head h4 { font-size: 16px; font-weight: 600; line-height: 22px; }
+        .tt-side-head p { font-size: 13px; line-height: 18px; color: var(--mu); font-variant-numeric: tabular-nums; }
+        .tt-x { display: none; width: 34px; height: 34px; border-radius: 50%; place-items: center; color: var(--mu); background: #f3f7f6; }
+        .tt-x svg { width: 16px; height: 16px; }
+        .tt-parts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 10px; }
+        .tt-part { min-width: 0; text-align: left; border-radius: 13px; background: #f4f8f7; padding: 7px 12px 8px; transition: background-color .15s, box-shadow .15s; }
+        .tt-part small { display: block; font-size: 12px; line-height: 16px; color: var(--mu); }
+        .tt-part span { display: block; font-size: 14px; font-weight: 600; line-height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-part span.is-none { font-weight: 400; color: #8c9b96; }
+        .tt-part.is-on { background: #fff; box-shadow: 0 0 0 2px var(--tl); }
+        .tt-find { display: flex; align-items: center; gap: 9px; padding: 0 13px; border-radius: 13px; background: #f4f8f7; color: var(--mu); }
+        .tt-find svg { width: 17px; height: 17px; flex: none; }
+        #main-scroll .tt-find input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0; font-size: 14.5px; color: var(--in); }
+        .tt-list { flex: 1 1 0; min-height: 150px; overflow-y: auto; margin: 8px -6px 0; padding: 0 6px; scrollbar-width: thin; scrollbar-color: #d5dfdc transparent; }
+        .tt-group { padding: 9px 8px 4px; font-size: 12.5px; line-height: 17px; color: var(--mu); }
+        .tt-opt { width: 100%; display: flex; align-items: center; gap: 11px; padding: 6px 8px; border-radius: 12px; text-align: left; font-size: 14px; line-height: 20px; }
+        .tt-opt.is-at, .tt-opt:not(:disabled):hover { background: #f1f6f5; }
+        .tt-opt.is-on { color: var(--tl); font-weight: 600; }
+        .tt-opt:disabled { cursor: not-allowed; color: #8c9b96; }
+        .tt-opt:disabled .tt-avi { opacity: .55; }
+        .tt-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-opt small { flex: none; max-width: 48%; font-size: 12px; font-weight: 400; color: var(--mu); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tt-opt small.is-busy { color: #b45309; }
+        .tt-tick { width: 17px; height: 17px; flex: none; }
+        .tt-side-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 10px; }
+        .tt-side-foot p { flex: 1 1 100%; font-size: 12.5px; line-height: 17px; color: var(--mu); }
+        .tt-shade { display: none; }
+        @media (max-width: 1023px) {
+            .tt-work { display: flex; flex-direction: column; }
+            .tt-x { display: grid; }
+            .tt-shade { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(12,38,32,.32); }
+            .tt-side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; width: auto; max-width: 560px; margin: 0 auto; height: min(78dvh, 620px); border-radius: 24px 24px 0 0; border: 0;
+                padding-bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateY(105%); visibility: hidden; transition: transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s .26s; }
+            .tt-side.is-open { transform: none; visibility: visible; transition: transform .26s cubic-bezier(.2,.8,.2,1); }
+            #main-scroll .tt-find input { font-size: 16px; }
+        }
+        /* A tablet has the sidebar beside it: the sheet keeps to the right of it. */
+        @media (min-width: 768px) and (max-width: 1023px) { .tt-side { left: auto; right: 16px; margin: 0; width: min(480px, 60vw); } }
+        @media (max-width: 767px) { .tt-work > :is(.tt-cardbox, .tt-sheet) { flex: none; } .tt-lunch-bar { text-align: left; padding-left: 18px; } }
+        @media (prefers-reduced-motion: reduce) { .tt-weekcard *, .tt-new * { transition: none !important; } }
+
+        /* Create Timetable's box: the class, the section and the type, each a tap. */
+        .tt-new { --tl: #0f766e; background: #fff; border-radius: 26px; box-shadow: 0 30px 70px -24px rgba(12,38,32,.45); width: 100%; max-width: 500px; max-height: 100%; overflow-y: auto; padding: 24px; color: #0c2620; }
+        .tt-new h3 { font-size: 19px; font-weight: 700; line-height: 26px; letter-spacing: -.01em; }
+        .tt-new fieldset { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+        .tt-new legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 500; line-height: 18px; color: #697a74; }
+        .tt-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; max-height: 232px; overflow-y: auto; padding: 2px; margin: -2px; }
+        .tt-chips label { position: relative; cursor: pointer; min-width: 0; }
+        .tt-new input[type="radio"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+        .tt-chips span { display: block; padding: 9px 8px; border-radius: 12px; background: #f4f8f7; text-align: center; font-size: 13.5px; font-weight: 500; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color .15s, color .15s; }
+        .tt-chips label:hover span { background: #e6f1ee; }
+        .tt-chips input:checked + span { background: var(--tl); color: #fff; }
+        .tt-new input:focus-visible + :is(span, svg) { outline: 2px solid var(--tl); outline-offset: 2px; }
+        .tt-types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .tt-type { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; align-items: center; padding: 13px 15px; border: 1px solid #dfe7e4; border-radius: 16px; cursor: pointer; transition: border-color .15s, background-color .15s; }
+        .tt-type:hover { border-color: #b4d6ce; }
+        .tt-type-ic { width: 17px; height: 17px; color: #697a74; }
+        .tt-type-t { font-size: 14.5px; font-weight: 600; line-height: 20px; }
+        .tt-type-h { grid-column: 1 / -1; font-size: 13px; line-height: 17px; color: #697a74; }
+        .tt-type:has(> input:checked) { border-color: var(--tl); background: #eef7f5; box-shadow: inset 0 0 0 1px var(--tl); }
+        .tt-type:has(> input:checked) .tt-type-ic { color: var(--tl); }
+        .tt-type-note { margin-top: 9px; font-size: 12.5px; line-height: 17px; color: #b45309; }
+        .tt-new-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+        .tt-new .tt-btn.is-main { padding-inline: 24px; }
     </style>
 
     {{-- ══════════════════════════════════════════════════
@@ -342,11 +439,11 @@
                  class at that time too: "with B" after the name. One who is in
                  another class then: that class in red under it (a clash).
 
-                 Edit keeps this screen — no panel: each cell's subject and
-                 teacher become dropdowns (the arrow after them); what is picked
-                 is kept in the page and saved together with Save. A teacher in
-                 another class at that time is listed as busy and cannot be
-                 picked; one in another section of this class is listed "with".
+                 Since 2026-12-25 (user's ask): clean cards that fit the window
+                 — Simple a card a period, Weekly and Teacher View one sheet.
+                 Edit keeps this screen: timetable-editor, the same cards (or
+                 sheet) with one panel beside them to pick the subject and
+                 search the teacher in; saved together with Save.
             ══════════════════════════════════════════════════ --}}
             @php
                 $byTeacher = $viewMode === 'teacher';
@@ -359,6 +456,24 @@
                 // Simple (2026-12-17): the periods alone, the same every day.
                 $isSimple  = !$byTeacher && ($week['layout'] ?? 'weekly') === 'simple';
                 $daysLabel = count($wkDays) === count($daysOfWeek) ? 'Monday to Saturday' : collect($wkDays)->map(fn ($d) => $daysOfWeek[$d])->implode(', ');
+                // The subject's own icon and colour (SubjectIcons), drawn in the tile's colour.
+                $icon      = \App\Support\SubjectIcons::class;
+                $glyph     = fn (?string $name) => $name === null ? '<path d="M5 12h14"/>' : str_replace('#ffffff', 'currentColor', $icon::glyph($name));
+                // Simple's cards: as many a row as the longer half of the day (four at the
+                // most, so 4 + 4 is two rows); every row takes its share of the height.
+                $halves = [0];
+                foreach ($week['rows'] as $r) {
+                    if ($r['type'] === 'lunch') $halves[] = 0; else $halves[count($halves) - 1]++;
+                }
+                $longest = max($halves);
+                $ttCols  = $longest <= 4 ? max(3, $longest) : (in_array($longest, [5, 6, 9], true) ? 3 : 4);
+                if ($isSimple) {
+                    $ttRows = collect($halves)->map(fn ($n) => $n ? implode(' ', array_fill(0, (int) ceil($n / $ttCols), 'minmax(116px, 1fr)')) : '')->filter()->implode(' auto ');
+                    if ($halves[0] === 0 && count($halves) > 1) $ttRows = 'auto ' . $ttRows;
+                } else {
+                    // The heading row, then each period sharing the height left; the lunch break as tall as its line.
+                    $ttRows = 'auto ' . collect($week['rows'])->map(fn ($r) => $r['type'] === 'lunch' ? 'auto' : 'minmax(44px, 1fr)')->implode(' ');
+                }
                 $orgId     = auth()->user()->organization_id;
                 $ttPdfUrl  = $byTeacher
                     ? route('admin.timetable.teacher.pdf', ['organization' => $orgId, 'teacher' => $filterTeacher])
@@ -372,48 +487,27 @@
                  kept and its dropdowns, already picked in, kept the last class's
                  subjects and teachers on the new one (Create Timetable right
                  after a save); the page's unsaved picks (edits) start empty too. --}}
-            <div class="tt-weekcard bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col" data-tt-week
-                wire:key="tt-week-{{ $byTeacher ? 't' . $filterTeacher : 'c' . $filterClass . '-' . $filterSection . '-' . ($week['layout'] ?? 'weekly') }}"
-                x-data="{
-                    edits: {}, busy: false,
-                    get n() { return Object.keys(this.edits).length },
-                    pick(key, field, el) {
-                        const e = Object.assign({}, this.edits[key] || {});
-                        if (el.value === el.dataset.was) delete e[field]; else e[field] = el.value;
-                        if (Object.keys(e).length) this.edits[key] = e; else delete this.edits[key];
-                        el.classList.toggle('is-changed', el.value !== el.dataset.was);
-                    },
-                    save() {
-                        if (this.busy) return;
-                        this.busy = true;
-                        this.$wire.saveCells(this.edits).then(ok => { if (ok) this.edits = {} }).finally(() => this.busy = false);
-                    },
-                }">
-                {{-- Card header: the class · section (or the teacher) and the actions, on one line --}}
-                <div class="flex-none flex items-center justify-between gap-3 px-4 sm:px-5 py-2 min-h-[44px] border-b border-gray-100">
-                    <div class="min-w-0 flex items-center gap-3">
+            <div class="tt-weekcard" data-tt-week
+                wire:key="tt-week-{{ $byTeacher ? 't' . $filterTeacher : 'c' . $filterClass . '-' . $filterSection . '-' . ($week['layout'] ?? 'weekly') }}">
+                @if ($isEditing)
+                    @include('livewire.admin._partials.timetable-editor')
+                @else
+                <div class="tt-show" wire:key="tt-show">
+                {{-- The class · section (or the teacher) and the actions, on one line --}}
+                <div class="tt-bar">
+                    <div class="tt-title">
                         @if ($byTeacher)
                             @if ($week['teacher_image'])
-                                <img src="{{ $week['teacher_image'] }}" alt="" class="w-7 h-7 rounded-full object-cover border border-gray-200 flex-shrink-0">
+                                <img src="{{ $week['teacher_image'] }}" alt="" class="tt-avi" style="width: 38px; height: 38px">
                             @else
-                                <span class="w-7 h-7 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center text-[11px] font-bold flex-shrink-0">{{ $initials($week['teacher']) }}</span>
+                                <span class="tt-avi is-ini" style="width: 38px; height: 38px; font-size: 13px">{{ $initials($week['teacher']) }}</span>
                             @endif
                         @endif
-                        <div class="min-w-0 flex items-baseline gap-2">
-                            <h3 class="text-sm font-semibold text-gray-900 truncate">{{ $byTeacher ? $week['teacher'] : $week['standard'] . ' · ' . $week['section'] }}</h3>
-                            <p class="text-xs text-gray-400 truncate">
-                                @if ($isEditing && empty($editSubjects))
-                                    No subjects in this section yet — add them under Classes → Subjects, then pick them here
-                                @elseif ($isSimple && $isEditing && $week['lessons'] === 0)
-                                    New simple timetable — pick a subject and a teacher for each period, the same every day, then Save
-                                @elseif ($isSimple && $isEditing)
-                                    Simple — the same every day{{ $week['mixed'] ? '; Save makes each period the same on all six days' : '' }}. Pick from a period's arrow, then Save
-                                @elseif ($isSimple)
+                        <div class="min-w-0">
+                            <h3 class="truncate">{{ $byTeacher ? $week['teacher'] : $week['standard'] . ' · ' . $week['section'] }}</h3>
+                            <p class="truncate">
+                                @if ($isSimple)
                                     {{ $week['count'] }} period{{ $week['count'] === 1 ? '' : 's' }} · Simple — the same every day, Monday to Saturday
-                                @elseif ($isEditing && $week['lessons'] === 0)
-                                    New timetable — pick a subject and a teacher in each cell, then Save
-                                @elseif ($isEditing)
-                                    Editing — pick a subject or a teacher from a cell's arrow, then Save
                                 @elseif ($byTeacher)
                                     {{ $week['lessons'] }} period{{ $week['lessons'] === 1 ? '' : 's' }} a week · {{ $daysLabel }}
                                 @else
@@ -422,171 +516,84 @@
                             </p>
                         </div>
                     </div>
-                    @if ($isEditing)
-                    <div class="flex items-center gap-2 flex-shrink-0">
-                        <button type="button" wire:click="cancelEditing" x-on:click="edits = {}"
-                            class="px-3 py-1 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
-                        {{-- Dull while there is nothing new to save — on opening, and again
-                             right after a save — until a cell is changed (2026-12-20). A
-                             timetable opened in the other type has its switch to save. --}}
-                        <button type="button" x-on:click="save()" class="tt-save px-4 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
-                            data-pending="{{ $layoutPending && $week['lessons'] > 0 ? '1' : '0' }}"
-                            x-bind:disabled="busy || (!n && $el.dataset.pending !== '1')">
-                            <span x-text="busy ? 'Saving…' : (n ? 'Save (' + n + ')' : 'Save')">Save</span>
-                        </button>
-                    </div>
-                    @else
-                    <div class="flex items-center gap-1 flex-shrink-0">
+                    <div class="tt-do">
                         @unless ($byTeacher)
-                            <button type="button" wire:click="startEditing" x-on:click="edits = {}" title="Edit"
-                                class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                </svg>
+                            <button type="button" wire:click="startEditing" title="Edit" aria-label="Edit" class="tt-ic">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>
                             </button>
                         @endunless
-                        <a href="{{ $ttPdfUrl }}" target="_blank" title="Download"
-                            class="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
-                            </svg>
+                        <a href="{{ $ttPdfUrl }}" target="_blank" title="Download" aria-label="Download" class="tt-ic">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5l5 5 5-5M4 20h16"/></svg>
                         </a>
-                        <a href="{{ $ttCardPrintUrl }}" target="_blank" title="Print"
-                            class="p-1.5 text-gray-500 hover:bg-gray-100 rounded-lg transition-colors">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-                            </svg>
+                        <a href="{{ $ttCardPrintUrl }}" target="_blank" title="Print" aria-label="Print" class="tt-ic">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/></svg>
                         </a>
                         @unless ($byTeacher)
-                            <button wire:click="onDeleteSection({{ $week['standard_id'] }}, {{ $week['section_id'] }})" title="Delete entire section timetable"
-                                class="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
+                            <button type="button" wire:click="onDeleteSection({{ $week['standard_id'] }}, {{ $week['section_id'] }})" title="Delete entire section timetable" aria-label="Delete entire section timetable" class="tt-ic is-del">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>
                             </button>
                         @endunless
                     </div>
-                    @endif
                 </div>
 
                 @if ($isSimple)
-                {{-- Simple: Period | Subject | Teacher — what each period has every
-                     day. Editing: the subject and the teacher each a dropdown, as in
-                     the week; a teacher in another class at that time on any day is
-                     busy and cannot be picked. --}}
-                @php
-                    $ttRows = 'auto ' . collect($week['rows'])->map(fn ($r) => $r['type'] === 'lunch' ? 'auto' : 'minmax(42px, 1fr)')->implode(' ');
-                    // Where else a teacher is at a period, on the days given (all of them while editing).
-                    $atOn = function (string $slotKey, int $teacherId, array $days) use ($elsewhere) {
-                        $at = ['with' => [], 'clash' => []];
-                        foreach ($days as $d) {
-                            foreach (['with', 'clash'] as $kind) {
-                                foreach ($elsewhere[$d][$slotKey][$teacherId][$kind] ?? [] as $label) $at[$kind][$label] = $label;
-                            }
-                        }
-                        return $at;
-                    };
-                @endphp
-                <div class="tt-box overflow-x-auto">
-                    <div class="tt-grid tt-simple" role="table" aria-label="Simple timetable"
-                        style="--tt-cols: 104px minmax(0, 1fr) minmax(0, 1fr); --tt-rows: {{ $ttRows }}; min-width: 504px">
-                        <div class="tt-row" role="row">
-                            <div class="tt-h" role="columnheader">Period</div>
-                            <div class="tt-h" role="columnheader">Subject</div>
-                            <div class="tt-h" role="columnheader">Teacher</div>
-                        </div>
+                {{-- Simple: a card a period — what it has every day. --}}
+                <div class="tt-cardbox">
+                    <div class="tt-cards" role="list" aria-label="Simple timetable" style="--n: {{ $ttCols }}; --rows: {{ $ttRows }}">
                         @foreach ($week['rows'] as $r)
                             @if ($r['type'] === 'lunch')
-                                <div class="tt-row tt-lunch" role="row" wire:key="tt-lunch">
-                                    <div class="tt-time" role="rowheader">
-                                        <span class="tt-tm" title="{{ $clock($r['start']) }} – {{ $clock($r['end']) }}">{{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span>
-                                    </div>
-                                    <div class="tt-lunch-bar" role="cell">Lunch break</div>
-                                </div>
+                                <div class="tt-break" wire:key="tt-lunch"><span>Lunch break, {{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span></div>
                             @else
                                 @php
                                     $slotKey = $r['start'] . '|' . $r['end'];
                                     $cur     = $r['one'] ?? null;
+                                    $at      = ['with' => [], 'clash' => []];
+                                    foreach ($cur['days'] ?? [] as $d) {
+                                        foreach (['with', 'clash'] as $kind) {
+                                            foreach ($elsewhere[$d][$slotKey][$cur['teacher_id']][$kind] ?? [] as $label) $at[$kind][$label] = $label;
+                                        }
+                                    }
+                                    $only = !$cur || $cur['every'] ? '' : collect($cur['days'])->map(fn ($d) => $daysOfWeek[$d] ?? $d)->implode(', ') . ' only';
                                 @endphp
-                                <div class="tt-row" role="row" wire:key="tt-srow-{{ $r['start'] }}-{{ $r['end'] }}">
-                                    <div class="tt-time" role="rowheader">
-                                        <span class="tt-no">{{ $r['no'] ? 'Period ' . $r['no'] : 'Period –' }}</span>
-                                        <span class="tt-tm" title="{{ $clock($r['start']) }} – {{ $clock($r['end']) }}">{{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span>
-                                    </div>
-                                    @if ($isEditing)
-                                        @php
-                                            $cellKey = '0|' . $slotKey;
-                                            $where   = $r['no'] ? 'Period ' . $r['no'] : $r['start'] . ' – ' . $r['end'];
-                                        @endphp
-                                        <div class="tt-slot" role="cell" wire:key="tt-sedit-sub-{{ $cellKey }}">
-                                            <select class="tt-pick is-sub" aria-label="Subject, {{ $where }}" data-was="{{ $cur['subject_id'] ?? '' }}"
-                                                x-on:change="pick('{{ $cellKey }}', 'subject_id', $el)">
-                                                <option value="">No subject</option>
-                                                @foreach ($editSubjects as $s)
-                                                    <option value="{{ $s['id'] }}" @selected($cur && $cur['subject_id'] === $s['id'])>{{ $s['name'] }}</option>
-                                                @endforeach
-                                            </select>
+                                <div class="tt-card" role="listitem" wire:key="tt-card-{{ $r['start'] }}-{{ $r['end'] }}">
+                                    <div class="tt-card-in">
+                                        <div class="tt-card-top">
+                                            <span class="tt-tile" @if ($cur) style="--c: {{ $icon::color($cur['subject']) }}" @endif>
+                                                <svg viewBox="0 0 24 24" aria-hidden="true">{!! $glyph($cur['subject'] ?? null) !!}</svg>
+                                            </span>
+                                            <div class="tt-when" title="{{ $clock($r['start']) }} – {{ $clock($r['end']) }}"><b>{{ $r['no'] ? 'Period ' . $r['no'] : 'Period –' }}</b> <span>{{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span></div>
                                         </div>
-                                        <div class="tt-slot" role="cell" wire:key="tt-sedit-who-{{ $cellKey }}">
-                                            <select class="tt-pick is-who" aria-label="Teacher, {{ $where }}" data-was="{{ $cur['teacher_id'] ?? '' }}"
-                                                x-on:change="pick('{{ $cellKey }}', 'teacher_id', $el)">
-                                                <option value="">No teacher</option>
-                                                @foreach ($editTeachers as $t)
-                                                    @php
-                                                        $at    = $atOn($slotKey, $t['id'], $wkDays);
-                                                        $mine  = $cur && $cur['teacher_id'] === $t['id'];
-                                                        $label = $t['name'] . (!empty($at['clash']) ? ' — busy: ' . implode(', ', $at['clash'])
-                                                            : (!empty($at['with']) ? ' — with Sec ' . implode(', ', $at['with']) : ''));
-                                                    @endphp
-                                                    <option value="{{ $t['id'] }}" @selected($mine) @disabled(!empty($at['clash']) && !$mine)>{{ $label }}</option>
-                                                @endforeach
-                                            </select>
-                                        </div>
-                                    @elseif ($cur)
-                                        @php
-                                            $at    = $atOn($slotKey, $cur['teacher_id'], $cur['days']);
-                                            $only  = $cur['every'] ? '' : collect($cur['days'])->map(fn ($d) => $daysOfWeek[$d] ?? $d)->implode(', ') . ' only';
-                                        @endphp
-                                        <div class="tt-slot" role="cell">
-                                            <p class="tt-sub" title="{{ $cur['subject'] }}">{{ $cur['subject'] }}</p>
-                                            @if ($only)
-                                                <p class="tt-days" title="Not the same every day yet">{{ $only }}</p>
-                                            @endif
-                                        </div>
-                                        <div class="tt-slot" role="cell">
-                                            <div class="tt-c has-av">
+                                        @if ($cur)
+                                            <p class="tt-name" title="{{ $cur['subject'] }}">{{ $cur['subject'] }}</p>
+                                            <div class="tt-by">
                                                 @if ($cur['image'])
                                                     <img class="tt-avi" src="{{ $cur['image'] }}" alt="" loading="lazy">
                                                 @else
                                                     <span class="tt-avi is-ini" aria-hidden="true">{{ $initials($cur['teacher']) }}</span>
                                                 @endif
-                                                <div class="tt-txt">
-                                                    <p class="tt-sub" title="{{ $cur['teacher'] }}{{ !empty($at['with']) ? ' — also takes Section ' . implode(', ', $at['with']) . ' of this class at this time' : '' }}">{{ $cur['teacher'] }}@if (!empty($at['with']))<span class="tt-with"> · with {{ implode(', ', $at['with']) }}</span>@endif</p>
-                                                    @if (!empty($at['clash']))
-                                                        <p class="tt-clash" title="{{ $cur['teacher'] }} is also in {{ implode(', ', $at['clash']) }} at this time">Also in {{ implode(', ', $at['clash']) }}</p>
-                                                    @endif
-                                                </div>
+                                                <span title="{{ $cur['teacher'] }}{{ $at['with'] ? ' — also takes Section ' . implode(', ', $at['with']) . ' of this class at this time' : '' }}">{{ $cur['teacher'] }}{{ $at['with'] ? ' · with ' . implode(', ', $at['with']) : '' }}</span>
                                             </div>
-                                        </div>
-                                    @else
-                                        <div class="tt-slot" role="cell"><span class="tt-free">—</span></div>
-                                        <div class="tt-slot" role="cell"><span class="tt-free">—</span></div>
-                                    @endif
+                                            @if ($at['clash'])
+                                                <p class="tt-clash" title="{{ $cur['teacher'] }} is also in {{ implode(', ', $at['clash']) }} at this time">Also in {{ implode(', ', $at['clash']) }}</p>
+                                            @endif
+                                            @if ($only)
+                                                <p class="tt-days" title="Not the same every day yet">{{ $only }}</p>
+                                            @endif
+                                        @else
+                                            <p class="tt-name tt-free">Free</p>
+                                            <div class="tt-by"></div>
+                                        @endif
+                                    </div>
                                 </div>
                             @endif
                         @endforeach
                     </div>
                 </div>
                 @else
-                {{-- The grid: Period | Monday … Saturday --}}
-                @php
-                    // The heading row, then each period sharing the height left (at least
-                    // 42px); the lunch break as tall as its line.
-                    $ttRows = 'auto ' . collect($week['rows'])->map(fn ($r) => $r['type'] === 'lunch' ? 'auto' : 'minmax(42px, 1fr)')->implode(' ');
-                @endphp
-                <div class="tt-box overflow-x-auto">
+                {{-- The sheet: Period | Monday … Saturday --}}
+                <div class="tt-sheet tt-box">
                     <div class="tt-grid" role="table" aria-label="Weekly timetable"
-                        style="--tt-cols: 104px repeat({{ count($wkDays) }}, minmax(0, 1fr)); --tt-rows: {{ $ttRows }}; min-width: {{ 104 + count($wkDays) * 132 }}px">
+                        style="--tt-cols: minmax(104px, .6fr) repeat({{ count($wkDays) }}, minmax(0, 1fr)); --tt-rows: {{ $ttRows }}; min-width: {{ 104 + count($wkDays) * 128 }}px">
                         <div class="tt-row" role="row">
                             <div class="tt-h" role="columnheader">Period</div>
                             @foreach ($wkDays as $d)
@@ -595,12 +602,7 @@
                         </div>
                         @foreach ($week['rows'] as $r)
                             @if ($r['type'] === 'lunch')
-                                <div class="tt-row tt-lunch" role="row" wire:key="tt-lunch">
-                                    <div class="tt-time" role="rowheader">
-                                        <span class="tt-tm" title="{{ $clock($r['start']) }} – {{ $clock($r['end']) }}">{{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span>
-                                    </div>
-                                    <div class="tt-lunch-bar" role="cell">Lunch break</div>
-                                </div>
+                                <div class="tt-lunch-bar" wire:key="tt-lunch">Lunch break, {{ $hm($r['start']) }} – {{ $hm($r['end']) }}</div>
                             @else
                                 @php $slotKey = $r['start'] . '|' . $r['end']; @endphp
                                 <div class="tt-row" role="row" wire:key="tt-row-{{ $r['start'] }}-{{ $r['end'] }}">
@@ -609,72 +611,44 @@
                                         <span class="tt-tm" title="{{ $clock($r['start']) }} – {{ $clock($r['end']) }}">{{ $hm($r['start']) }} – {{ $hm($r['end']) }}</span>
                                     </div>
                                     @foreach ($wkDays as $d)
-                                        @if ($isEditing)
-                                            @php
-                                                $cellKey = $d . '|' . $slotKey;
-                                                $cur     = ($r['cells'][$d] ?? [])[0] ?? null;
-                                                $where   = $daysOfWeek[$d] . ', ' . ($r['no'] ? 'Period ' . $r['no'] : $r['start'] . ' – ' . $r['end']);
-                                            @endphp
-                                            <div class="tt-slot" role="cell" wire:key="tt-edit-{{ $cellKey }}">
-                                                <select class="tt-pick is-sub" aria-label="Subject, {{ $where }}" data-was="{{ $cur['subject_id'] ?? '' }}"
-                                                    x-on:change="pick('{{ $cellKey }}', 'subject_id', $el)">
-                                                    <option value="">No subject</option>
-                                                    @foreach ($editSubjects as $s)
-                                                        <option value="{{ $s['id'] }}" @selected($cur && $cur['subject_id'] === $s['id'])>{{ $s['name'] }}</option>
-                                                    @endforeach
-                                                </select>
-                                                <select class="tt-pick is-who" aria-label="Teacher, {{ $where }}" data-was="{{ $cur['teacher_id'] ?? '' }}"
-                                                    x-on:change="pick('{{ $cellKey }}', 'teacher_id', $el)">
-                                                    <option value="">No teacher</option>
-                                                    @foreach ($editTeachers as $t)
-                                                        @php
-                                                            $at    = $elsewhere[$d][$slotKey][$t['id']] ?? [];
-                                                            $mine  = $cur && $cur['teacher_id'] === $t['id'];
-                                                            $label = $t['name'] . (!empty($at['clash']) ? ' — busy: ' . implode(', ', $at['clash'])
-                                                                : (!empty($at['with']) ? ' — with Sec ' . implode(', ', $at['with']) : ''));
-                                                        @endphp
-                                                        <option value="{{ $t['id'] }}" @selected($mine) @disabled(!empty($at['clash']) && !$mine)>{{ $label }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-                                        @else
-                                            <div class="tt-slot" role="cell">
-                                                @forelse ($r['cells'][$d] ?? [] as $c)
-                                                    @php
-                                                        $at    = $byTeacher ? [] : ($elsewhere[$d][$slotKey][$c['teacher_id']] ?? []);
-                                                        $clash = $byTeacher ? ($c['clash'] ? [$c['class']] : []) : array_values($at['clash'] ?? []);
-                                                    @endphp
-                                                    <div class="tt-c {{ $byTeacher ? '' : 'has-av' }}">
-                                                        @unless ($byTeacher)
-                                                            {{-- The teacher's photo (initials without one); the two lines centred beside it. --}}
-                                                            @if ($c['image'])
-                                                                <img class="tt-avi" src="{{ $c['image'] }}" alt="" loading="lazy">
-                                                            @else
-                                                                <span class="tt-avi is-ini" aria-hidden="true">{{ $initials($c['teacher']) }}</span>
-                                                            @endif
-                                                        @endunless
-                                                        <div class="tt-txt">
-                                                            <p class="tt-sub" title="{{ $c['subject'] }}">{{ $c['subject'] }}</p>
-                                                            @if ($byTeacher)
-                                                                <p class="tt-who" title="{{ $c['class'] }}">{{ $c['class'] }}</p>
-                                                            @else
-                                                                <p class="tt-who" title="{{ $c['teacher'] }}{{ !empty($at['with']) ? ' — also takes Section ' . implode(', ', $at['with']) . ' of this class at this time' : '' }}">{{ $c['teacher'] }}@if (!empty($at['with']))<span class="tt-with"> · with {{ implode(', ', $at['with']) }}</span>@endif</p>
-                                                            @endif
-                                                            @if ($clash)
-                                                                <p class="tt-clash" title="{{ $byTeacher ? 'Two classes at the same time' : $c['teacher'] . ' is also in ' . implode(', ', $clash) . ' at this time' }}">{{ $byTeacher ? 'Clash: two classes at once' : 'Also in ' . implode(', ', $clash) }}</p>
-                                                            @endif
-                                                        </div>
+                                        <div class="tt-slot {{ $d === $today ? 'is-today' : '' }}" role="cell">
+                                            @forelse ($r['cells'][$d] ?? [] as $c)
+                                                @php
+                                                    $at    = $byTeacher ? [] : ($elsewhere[$d][$slotKey][$c['teacher_id']] ?? []);
+                                                    $clash = $byTeacher ? ($c['clash'] ? [$c['class']] : []) : array_values($at['clash'] ?? []);
+                                                @endphp
+                                                <div class="tt-c">
+                                                    @unless ($byTeacher)
+                                                        {{-- The teacher's photo (initials without one), on a wide screen. --}}
+                                                        @if ($c['image'])
+                                                            <img class="tt-avi" src="{{ $c['image'] }}" alt="" loading="lazy">
+                                                        @else
+                                                            <span class="tt-avi is-ini" aria-hidden="true">{{ $initials($c['teacher']) }}</span>
+                                                        @endif
+                                                    @endunless
+                                                    <div class="tt-txt">
+                                                        <p class="tt-sub" title="{{ $c['subject'] }}"><i class="tt-dot" style="--c: {{ $icon::color($c['subject']) }}"></i>{{ $c['subject'] }}</p>
+                                                        @if ($byTeacher)
+                                                            <p class="tt-who" title="{{ $c['class'] }}">{{ $c['class'] }}</p>
+                                                        @else
+                                                            <p class="tt-who" title="{{ $c['teacher'] }}{{ !empty($at['with']) ? ' — also takes Section ' . implode(', ', $at['with']) . ' of this class at this time' : '' }}">{{ $c['teacher'] }}{{ !empty($at['with']) ? ' · with ' . implode(', ', $at['with']) : '' }}</p>
+                                                        @endif
+                                                        @if ($clash)
+                                                            <p class="tt-clash" title="{{ $byTeacher ? 'Two classes at the same time' : $c['teacher'] . ' is also in ' . implode(', ', $clash) . ' at this time' }}">{{ $byTeacher ? 'Clash: two classes at once' : 'Also in ' . implode(', ', $clash) }}</p>
+                                                        @endif
                                                     </div>
-                                                @empty
-                                                    <span class="tt-free">{{ $byTeacher ? 'Free' : '—' }}</span>
-                                                @endforelse
-                                            </div>
-                                        @endif
+                                                </div>
+                                            @empty
+                                                <span class="tt-free">{{ $byTeacher ? 'Free' : '—' }}</span>
+                                            @endforelse
+                                        </div>
                                     @endforeach
                                 </div>
                             @endif
                         @endforeach
                     </div>
+                </div>
+                @endif
                 </div>
                 @endif
             </div>
@@ -1069,54 +1043,53 @@
         <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="New timetable"
             x-data x-on:keydown.escape.window="$wire.closePick()" data-tt-pick>
             <div class="absolute inset-0 bg-black/30 backdrop-blur-[1.5px]" wire:click="closePick"></div>
-            <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-                <h3 class="text-base font-semibold text-gray-900">New Timetable</h3>
-                <p class="text-xs text-gray-500 mt-0.5">Pick the class, the section and the type — it opens to fill in.</p>
-                <div class="mt-5 space-y-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1.5">Class</label>
-                        <select wire:model.live="pickClass" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
-                            <option value="">Select Class</option>
-                            @foreach ($standards as $std)
-                                <option value="{{ $std->id }}">{{ $std->name }}</option>
-                            @endforeach
-                        </select>
+            <div class="tt-new relative">
+                <h3>New Timetable</h3>
+                {{-- Each class a tap; a class with one section has it picked by itself (updatedPickClass). --}}
+                <fieldset>
+                    <legend>Class</legend>
+                    <div class="tt-chips">
+                        @foreach ($standards as $std)
+                            <label wire:key="tt-pick-c-{{ $std->id }}" title="{{ $std->name }}"><input type="radio" name="tt-pick-class" value="{{ $std->id }}" wire:model.live="pickClass" @checked((string) $std->id === (string) $pickClass)><span>{{ $std->name }}</span></label>
+                        @endforeach
                     </div>
-                    <div data-sole-section-wrap>
-                        <label class="block text-sm font-medium text-gray-700 mb-1.5">Section</label>
-                        <select data-sole-section wire:model.live="pickSection" @disabled(!$pickClass) class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
-                            <option value="">Select Section</option>
-                            @foreach ($pickSections as $sec)
-                                <option value="{{ $sec['id'] }}">{{ $sec['name'] }}</option>
-                            @endforeach
-                        </select>
+                </fieldset>
+                @if (count($pickSections) > 1)
+                <fieldset wire:key="tt-pick-sections-{{ $pickClass }}">
+                    <legend>Section</legend>
+                    <div class="tt-chips">
+                        @foreach ($pickSections as $sec)
+                            <label wire:key="tt-pick-s-{{ $sec['id'] }}" title="{{ $sec['name'] }}"><input type="radio" name="tt-pick-section" value="{{ $sec['id'] }}" wire:model.live="pickSection" @checked((string) $sec['id'] === (string) $pickSection)><span>{{ $sec['name'] }}</span></label>
+                        @endforeach
                     </div>
-                    {{-- Weekly or Simple (user's ask of 2026-12-17). --}}
-                    <fieldset class="tt-typeset" data-tt-type>
-                        <legend>Timetable type</legend>
-                        <div class="tt-types">
-                            <label class="tt-type">
-                                <input type="radio" name="tt-pick-layout" value="weekly" wire:model.live="pickLayout" @checked($pickLayout !== 'simple')>
-                                <svg class="tt-type-ic" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                                <span class="tt-type-t">Weekly</span>
-                                <span class="tt-type-h">Monday to Saturday, each day its own</span>
-                            </label>
-                            <label class="tt-type">
-                                <input type="radio" name="tt-pick-layout" value="simple" wire:model.live="pickLayout" @checked($pickLayout === 'simple')>
-                                <svg class="tt-type-ic" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
-                                <span class="tt-type-t">Simple</span>
-                                <span class="tt-type-h">Periods only — the same every day</span>
-                            </label>
-                        </div>
-                        @if ($pickNote)
-                            <p class="tt-type-note">{{ $pickNote }}</p>
-                        @endif
-                    </fieldset>
-                </div>
-                <div class="flex items-center justify-end gap-2 mt-6">
-                    <button type="button" wire:click="closePick" class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
-                    <button type="button" wire:click="openPicked" @disabled(!$pickClass || !$pickSection)
-                        class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50">Open</button>
+                </fieldset>
+                @elseif ($pickClass && !count($pickSections))
+                    <p class="tt-type-note">This class has no section yet. Add one under Classes first.</p>
+                @endif
+                {{-- Weekly or Simple (user's ask of 2026-12-17). --}}
+                <fieldset data-tt-type>
+                    <legend>Type</legend>
+                    <div class="tt-types">
+                        <label class="tt-type">
+                            <input type="radio" name="tt-pick-layout" value="weekly" wire:model.live="pickLayout" @checked($pickLayout !== 'simple')>
+                            <svg class="tt-type-ic" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            <span class="tt-type-t">Weekly</span>
+                            <span class="tt-type-h">Monday to Saturday, each day its own</span>
+                        </label>
+                        <label class="tt-type">
+                            <input type="radio" name="tt-pick-layout" value="simple" wire:model.live="pickLayout" @checked($pickLayout === 'simple')>
+                            <svg class="tt-type-ic" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                            <span class="tt-type-t">Simple</span>
+                            <span class="tt-type-h">Periods only — the same every day</span>
+                        </label>
+                    </div>
+                    @if ($pickNote)
+                        <p class="tt-type-note">{{ $pickNote }}</p>
+                    @endif
+                </fieldset>
+                <div class="tt-new-foot">
+                    <button type="button" wire:click="closePick" class="tt-btn">Cancel</button>
+                    <button type="button" wire:click="openPicked" @disabled(!$pickClass || !$pickSection) class="tt-btn is-main">Start</button>
                 </div>
             </div>
         </div>

@@ -10,6 +10,7 @@ use App\Models\Student\SectionSubject;
 use App\Models\Student\Standard;
 use App\Models\Student\Subject;
 use App\Models\Teacher\TeacherDetail;
+use App\Models\Teacher\TeacherSubject;
 use App\Services\TeacherPushNotifier;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use WireUi\Traits\WireUiActions;
 use App\Support\NameOrder;
+use App\Support\SubjectIcons;
 
 class TimeTable extends Component
 {
@@ -124,7 +126,7 @@ class TimeTable extends Component
             ->where('is_active', true)
             ->inClassOrder()
             ->get();
-        $this->allTeachers = TeacherDetail::with('user:id,name,email,is_active')
+        $this->allTeachers = TeacherDetail::with('user:id,name,email,image,is_active')
             ->where('organization_id', $org)
             ->whereHas('user', fn($q) => $q->where('is_active', 1))
             ->tap(fn ($q) => NameOrder::teachers($q))
@@ -1234,7 +1236,7 @@ class TimeTable extends Component
     }
 
     // ─── Edit in the week itself ─────────────────────────────────────────
-    /** Edit: the week stays on screen, each cell's subject and teacher a dropdown. */
+    /** Edit: the timetable stays on screen, each period filled from the panel beside it (timetable-editor). */
     public function startEditing(): void
     {
         if ($this->viewMode !== 'class' || !$this->filterClass || !$this->filterSection) return;
@@ -1802,13 +1804,13 @@ class TimeTable extends Component
             $elsewhere = $this->teachersElsewhere($week['rows'], $week['days'], (int) $this->filterClass, (int) $this->filterSection);
             if ($this->editing) {
                 $editSubjects = collect($this->subjectsFor((int) $this->filterClass, (int) $this->filterSection))->keyBy('id');
-                $editTeachers = collect($this->allTeachers)->mapWithKeys(fn ($t) => [(int) $t->id => ['id' => (int) $t->id, 'name' => $t->user?->name ?? '—']]);
+                $editTeachers = collect($this->allTeachers)->mapWithKeys(fn ($t) => [(int) $t->id => ['id' => (int) $t->id, 'name' => $t->user?->name ?? '—', 'image' => $t->user?->image ?: null]]);
                 // A subject or teacher the class has now but that is not on the lists (taken off since) stays pickable.
                 foreach ($week['rows'] as $r) {
                     foreach ($r['cells'] as $cells) {
                         foreach ($cells as $c) {
                             $editSubjects->put($c['subject_id'], $editSubjects->get($c['subject_id']) ?? ['id' => $c['subject_id'], 'name' => $c['subject']]);
-                            $editTeachers->put($c['teacher_id'], $editTeachers->get($c['teacher_id']) ?? ['id' => $c['teacher_id'], 'name' => $c['teacher']]);
+                            $editTeachers->put($c['teacher_id'], $editTeachers->get($c['teacher_id']) ?? ['id' => $c['teacher_id'], 'name' => $c['teacher'], 'image' => $c['image']]);
                         }
                     }
                 }
@@ -1832,6 +1834,7 @@ class TimeTable extends Component
             'elsewhere'    => $elsewhere,
             'editSubjects' => $editSubjects,
             'editTeachers' => $editTeachers,
+            'editor'       => $week && $this->editing ? $this->editorData($week, $elsewhere, $editSubjects, $editTeachers) : null,
             // Save has something to do with no cell changed: a timetable opened in
             // the other type (Weekly ↔ Simple) is saved as that type.
             'layoutPending' => $this->editing && $this->viewMode === 'class' && $this->filterSection && $this->editLayout !== ''
@@ -1839,6 +1842,90 @@ class TimeTable extends Component
             'ttLayout'     => $layout,
             'pickNote'     => $this->showPick ? $this->pickNote() : '',
         ]);
+    }
+
+    /**
+     * What the editing panel works from (timetable-editor, 2026-12-25), sent to
+     * the page once: each cell with the subject and the teacher it has now
+     * (0 = none), the subjects with their icon, the teachers, who teaches which
+     * subject, and where else a teacher is at a cell's time. The cells' keys
+     * are the ones saveCells() takes: 'day|HH:MM|HH:MM', day 0 for Simple.
+     */
+    private function editorData(array $week, array $elsewhere, array $subjects, array $teachers): array
+    {
+        $simple = $week['layout'] === TimetableLayout::SIMPLE;
+        $clock  = fn ($t) => \Carbon\Carbon::parse($t)->format('h:i');
+        $cells  = [];
+        $where  = [];
+
+        // A day at a time, so "the next empty period" goes down the day.
+        foreach ($simple ? [0] : $week['days'] as $day) {
+            foreach ($week['rows'] as $r) {
+                if ($r['type'] !== 'period') continue;
+                $slot = $r['start'] . '|' . $r['end'];
+                $key  = $day . '|' . $slot;
+                $now  = $simple ? ($r['one'] ?? null) : (($r['cells'][$day] ?? [])[0] ?? null);
+                $name = $r['no'] ? 'Period ' . $r['no'] : 'Own time';
+                $cells[] = [
+                    'key'  => $key,
+                    'slot' => $slot,
+                    'day'  => $simple ? '' : $this->daysOfWeek[$day],
+                    'name' => $simple ? $name : $this->daysOfWeekFull[$day] . ' · ' . $name,
+                    'time' => $clock($r['start']) . ' – ' . $clock($r['end']) . ($simple ? ', every day' : ''),
+                    's'    => (int) ($now['subject_id'] ?? 0),
+                    't'    => (int) ($now['teacher_id'] ?? 0),
+                ];
+                // A Simple period is every day's: busy on any of them is busy.
+                $at = [];
+                foreach ($simple ? $week['days'] : [$day] as $d) {
+                    foreach ($elsewhere[$d][$slot] ?? [] as $teacher => $kinds) {
+                        foreach (['with', 'clash'] as $kind) {
+                            foreach ($kinds[$kind] ?? [] as $label) $at[$teacher][$kind][$label] = $label;
+                        }
+                    }
+                }
+                foreach ($at as $teacher => $kinds) {
+                    $where[$key][$teacher] = array_map(fn ($labels) => implode(', ', $labels), $kinds);
+                }
+            }
+        }
+
+        return [
+            'cells'    => $cells,
+            'subjects' => array_map(fn ($s) => $s + [
+                'color' => SubjectIcons::color($s['name']),
+                'glyph' => str_replace('#ffffff', 'currentColor', SubjectIcons::glyph($s['name'])),
+            ], $subjects),
+            'teachers' => $teachers,
+            'teaches'  => $this->teachersOfSubjects($subjects),
+            'where'    => $where,
+        ];
+    }
+
+    /**
+     * Who teaches each of these subjects: [subject id => [teacher id, …]] — the
+     * teachers it is given to (Teachers → Subjects) and those who already take
+     * it in some timetable. Compared by name, as each class may have its own
+     * "Hindi". Only the order of the panel's list: anyone free can be picked.
+     */
+    private function teachersOfSubjects(array $subjects): array
+    {
+        if (!$subjects) return [];
+
+        $org   = Auth::user()->organization_id;
+        $key   = fn ($name) => SubjectIcons::normalize($name) ?: mb_strtolower(trim((string) $name));
+        $names = Subject::where('organization_id', $org)->pluck('name', 'id')->map($key);
+
+        $by = [];
+        foreach ([TeacherSubject::class, TeacherTimeTable::class] as $model) {
+            foreach ($model::where('organization_id', $org)->distinct()->get(['teacher_detail_id', 'subject_id']) as $row) {
+                if (isset($names[$row->subject_id])) $by[$names[$row->subject_id]][(int) $row->teacher_detail_id] = true;
+            }
+        }
+
+        $out = [];
+        foreach ($subjects as $s) $out[$s['id']] = array_keys($by[$key($s['name'])] ?? []);
+        return $out;
     }
 
     /**
