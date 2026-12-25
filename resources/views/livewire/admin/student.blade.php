@@ -1019,7 +1019,7 @@
                     @endif
 
                     {{-- Attendance, marks and fee, overall — "-" where there is nothing yet --}}
-                    {{-- The arrow opens that screen on this student (2026-12-25) — not where the school has the module off --}}
+                    {{-- The arrow, blue and right after the figure (inline: the list theme turns blue text teal), opens that screen on this student (2026-12-25) — not where the school has the module off --}}
                     @php
                         $sumOrg  = auth()->user()?->organization;
                         $sumLink = fn (string $route, array $query) => $stuDet && $sumOrg && \App\Support\ModuleAccess::allows($sumOrg, $route)
@@ -1034,11 +1034,11 @@
                         ] as [$label, $key, $link])
                             <div class="grid grid-cols-3 gap-3 text-sm">
                                 <span class="text-xs text-gray-400 uppercase tracking-wider">{{ $label }}</span>
-                                <span class="col-span-2 flex items-start justify-between gap-3 text-gray-800 font-medium">
+                                <span class="col-span-2 flex items-start gap-1 text-gray-800 font-medium">
                                     <span class="min-w-0">{{ $viewData['summary'][$key] ?? '-' }}</span>
                                     @if ($link)
                                         <a href="{{ $link }}" title="Open {{ $label }}" aria-label="Open {{ $label }} of {{ $stuUser->name ?? 'this student' }}"
-                                            class="w-7 h-7 -my-1 flex items-center justify-center rounded-md text-gray-400 hover:text-teal-700 hover:bg-gray-100 flex-shrink-0">
+                                            class="w-7 h-7 -my-1 flex items-center justify-center rounded-md hover:bg-blue-50 flex-shrink-0" style="color: #2563eb">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M9 7h8v8" /></svg>
                                         </a>
                                     @endif
