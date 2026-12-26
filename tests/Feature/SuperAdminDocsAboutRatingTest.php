@@ -137,8 +137,8 @@ class SuperAdminDocsAboutRatingTest extends TestCase
 
         $html = Livewire::test(Rating::class)->html();
 
-        $this->assertStringContainsString('<img src="https://example.com/sunrise.png" alt="" class="w-9 h-9 rounded-full object-cover', $html);
-        $this->assertStringContainsString('<span class="text-xs font-semibold text-indigo-600">G</span>', $html);
+        $this->assertStringContainsString('<img class="sc-face" style="cursor: inherit" src="https://example.com/sunrise.png" alt="">', $html);
+        $this->assertStringContainsString('<span class="sc-face" aria-hidden="true">G</span>', $html);
         $this->assertStringNotContainsString('M11.48 3.499', $html); // the star icon is gone from the list
 
         // A comment sent from a school's panel is saved as JSON: it reads as it
@@ -149,7 +149,7 @@ class SuperAdminDocsAboutRatingTest extends TestCase
         $blank = DB::table('rate_lms')->insertGetId(['organization_id' => 2, 'feedback' => null, 'rating' => 3, 'status' => 1,
             'created_at' => now(), 'updated_at' => now()]);
         $page = Livewire::test(Rating::class);
-        foreach (['<p class="text-xs text-gray-400 truncate">' . $typed . '</p>', '>Good app.</p>', '>No feedback written</p>'] as $see) {
+        foreach (['<p class="rv-text ">' . $typed . '</p>', '>Good app.</p>', '>No feedback written</p>'] as $see) {
             $this->assertStringContainsString($see, $page->html(), $see);
         }
         $open = $page->call('viewReview', $id)->html();
@@ -157,5 +157,37 @@ class SuperAdminDocsAboutRatingTest extends TestCase
         $this->assertStringNotContainsString('\n', strip_tags($open));
         $this->assertStringNotContainsString('\u', strip_tags($open));
         $this->assertStringContainsString('whitespace-pre-line leading-relaxed">—</p>', $page->call('viewReview', $blank)->html());
+    }
+
+    /** Cards, three to a row and nine to a page (2026-12-26). */
+    public function test_school_reviews_are_cards_nine_to_a_page_and_a_filter_goes_back_to_the_first(): void
+    {
+        Schema::create('rate_lms', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id')->nullable();
+            $t->text('feedback')->nullable();
+            $t->unsignedTinyInteger('rating');
+            $t->unsignedTinyInteger('status')->default(1);
+            $t->timestamps();
+        });
+        foreach (range(1, 11) as $n) {
+            DB::table('organizations')->insert(['id' => $n, 'name' => "School $n"]);
+            DB::table('rate_lms')->insert(['organization_id' => $n, 'feedback' => json_encode("Review $n"), 'rating' => $n === 11 ? 3 : 5,
+                'status' => 1, 'created_at' => now()->subDays($n), 'updated_at' => now()]);
+        }
+
+        $page = Livewire::test(Rating::class);
+        $this->assertSame(9, substr_count($page->html(), '<article class="sc-card'));
+        $this->assertStringContainsString('class="sc-grid rv-grid"', $page->html());
+        $this->assertStringNotContainsString('<table', $page->html());
+
+        $page->call('gotoPage', 2);
+        $this->assertSame(2, substr_count($page->html(), '<article class="sc-card'));
+        $page->set('ratingFilter', '3');
+        $this->assertSame(1, substr_count($page->html(), '<article class="sc-card'));
+        $page->assertSee('School 11');
+
+        $page->call('updateStatus', 11, 3);
+        $this->assertSame(3, (int) DB::table('rate_lms')->where('id', 11)->value('status'));
     }
 }

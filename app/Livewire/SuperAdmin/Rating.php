@@ -22,6 +22,9 @@ class Rating extends Component
     const STATUS_PENDING = 2;
     const STATUS_ARCHIVED = 3;
 
+    // Three rows of three cards on a page.
+    const PER_PAGE = 9;
+
     public function getStatuses()
     {
         return [
@@ -51,6 +54,14 @@ class Rating extends Component
             ->format('d M Y, h:i A');
     }
 
+    // A filter starts from the first page: page 2 of a shorter list is empty.
+    public function updated($property)
+    {
+        if (in_array($property, ['search', 'statusFilter', 'ratingFilter'], true)) {
+            $this->resetPage();
+        }
+    }
+
     public function render()
     {
         $reviews = RateLms::with('organization')
@@ -66,7 +77,7 @@ class Rating extends Component
                 $query->where('rating', $this->ratingFilter);
             })
             ->latest()
-            ->paginate(25);
+            ->paginate(self::PER_PAGE);
 
         $stats = [
             'total_reviews' => RateLms::count(),

@@ -73,90 +73,70 @@
     </div>
 
     {{-- ══════════════════════════════════════════════════
-         BODY — Review list
+         BODY — Review cards
     ══════════════════════════════════════════════════ --}}
     <div class="p-4 sm:p-6">
-        {{-- The list in the school panel's Enquiries style: one table — S.No, the
-             review (its icon, the school, under it the feedback on one line
-             cut short with …, then, small, the stars, the school's email, when
-             and the status) and the actions (View, and the status switch). A
-             click on the row opens the review. --}}
+        {{-- The reviews as cards in the look of the school panel's class cards
+             (2026-12-26), three to a row and nine to a page: the school's logo,
+             name and email; the stars and the date; the feedback, three lines at
+             most; View and the status switch. A click on a card opens it. --}}
         @if ($reviews->count())
-            <div class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full table-fixed">
-                        <thead class="bg-gray-50 border-b border-gray-200">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider w-16">S.No</th>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Review</th>
-                                <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider w-44">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            @foreach ($reviews as $index => $review)
-                                @php
-                                    $statusTone = $review->status == 1 ? 'text-emerald-600' : ($review->status == 2 ? 'text-amber-600' : 'text-gray-500');
-                                @endphp
-                                <tr wire:key="review-{{ $review->id }}" wire:click="viewReview({{ $review->id }})"
-                                    class="hover:bg-gray-50/70 transition-colors cursor-pointer">
-
-                                    {{-- S.No --}}
-                                    <td class="px-4 py-3">
-                                        <span class="text-sm text-gray-500 font-medium">{{ $reviews->firstItem() + $index }}</span>
-                                    </td>
-
-                                    {{-- Review --}}
-                                    <td class="px-4 py-3">
-                                        <div class="flex items-center gap-3 min-w-0">
-                                            {{-- The school's logo, as the Schools list shows it (its initial when it has none). --}}
-                                            @if ($review->organization?->logo)
-                                                <img src="{{ $review->organization->logo }}" alt="" class="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0">
-                                            @else
-                                                <div class="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                                                    <span class="text-xs font-semibold text-indigo-600">{{ strtoupper(substr($review->organization?->name ?? 'S', 0, 1)) }}</span>
-                                                </div>
-                                            @endif
-                                            <div class="min-w-0">
-                                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $review->organization?->name ?? '—' }}</p>
-                                                <p class="text-xs text-gray-400 truncate">{{ \App\Models\Admin\RateLms::words($review->feedback) ?: 'No feedback written' }}</p>
-                                                <p class="text-[11px] text-gray-400 truncate mt-0.5">
-                                                    <span class="text-yellow-500">{{ str_repeat('★', (int) $review->rating) }}</span><span class="text-gray-300">{{ str_repeat('★', max(0, 5 - (int) $review->rating)) }}</span>
-                                                    {{ $review->rating }}/5
-                                                    @if ($review->organization?->email)
-                                                        <span class="mx-1 text-gray-300">·</span>{{ $review->organization->email }}
-                                                    @endif
-                                                    <span class="mx-1 text-gray-300">·</span>
-                                                    {{ \Carbon\Carbon::parse($review->created_at)->timezone('Asia/Kolkata')->format('D, d M Y · g:i A') }}
-                                                    <span class="mx-1 text-gray-300">·</span>
-                                                    <span class="{{ $statusTone }}">{{ $this->getStatusLabel($review->status) }}</span>
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </td>
-
-                                    {{-- Actions --}}
-                                    <td class="px-4 py-3" onclick="event.stopPropagation()">
-                                        <div class="flex items-center justify-center gap-1.5">
-                                            <button wire:click="viewReview({{ $review->id }})" title="View"
-                                                class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                </svg>
-                                            </button>
-                                            <select wire:change="updateStatus({{ $review->id }}, $event.target.value)" title="Status"
-                                                class="text-xs border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-700 focus:ring-1 focus:ring-blue-500">
-                                                <option value="1" {{ $review->status == 1 ? 'selected' : '' }}>Active</option>
-                                                <option value="2" {{ $review->status == 2 ? 'selected' : '' }}>Pending</option>
-                                                <option value="3" {{ $review->status == 3 ? 'selected' : '' }}>Archived</option>
-                                            </select>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
+            @include('livewire.admin._partials.class-card-styles')
+            @once
+            <style>
+                @media (min-width: 1024px) { .sc-grid.rv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+                .rv-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px 0; font-size: 11.5px; line-height: 17px; color: #6b7c76; white-space: nowrap; }
+                .rv-stars { font-size: 14px; letter-spacing: 1px; color: #eab308; } .rv-stars i { font-style: normal; color: #dfe6e3; }
+                .rv-line b { margin-left: 5px; font-size: 12px; font-weight: 600; color: #2b433b; }
+                .rv-text { margin: 5px 12px 9px; min-height: 54px; font-size: 12.5px; line-height: 18px; color: #4b5f58; overflow-wrap: anywhere;
+                    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+                .rv-text.none { color: #9aa8a3; }
+                .rv-status { margin-left: auto; display: flex; align-items: center; }
+            </style>
+            @endonce
+            <div class="sc-grid rv-grid">
+                @foreach ($reviews as $review)
+                    @php
+                        $school = $review->organization?->name ?? '—';
+                        $words = \App\Models\Admin\RateLms::words($review->feedback);
+                        $stars = max(0, min(5, (int) $review->rating));
+                        $dot = $review->status == 1 ? 'bg-green-500' : ($review->status == 2 ? 'bg-amber-400' : 'bg-gray-400');
+                    @endphp
+                    <article class="sc-card go" wire:key="review-{{ $review->id }}" wire:click="viewReview({{ $review->id }})">
+                        <div class="sc-top">
+                            {{-- The school's logo, its initial when it has none. --}}
+                            @if ($review->organization?->logo)
+                                <img class="sc-face" style="cursor: inherit" src="{{ $review->organization->logo }}" alt="">
+                            @else
+                                <span class="sc-face" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->organization?->name ?? 'S', 0, 1)) }}</span>
+                            @endif
+                            <div class="sc-name">
+                                <h3 title="{{ $school }}">{{ $school }}</h3>
+                                @if ($review->organization?->email)
+                                    <p title="{{ $review->organization->email }}">{{ $review->organization->email }}</p>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="rv-line">
+                            <span><span class="rv-stars" aria-hidden="true">{{ str_repeat('★', $stars) }}<i>{{ str_repeat('★', 5 - $stars) }}</i></span><b>{{ $review->rating }}/5</b></span>
+                            <span>{{ \Carbon\Carbon::parse($review->created_at)->timezone('Asia/Kolkata')->format('d M Y · g:i A') }}</span>
+                        </div>
+                        <p class="rv-text {{ $words === '' ? 'none' : '' }}">{{ $words ?: 'No feedback written' }}</p>
+                        <div class="sc-acts" onclick="event.stopPropagation()">
+                            <span class="sc-no" title="S.No">{{ $reviews->firstItem() + $loop->index }}</span>
+                            <button type="button" wire:click="viewReview({{ $review->id }})" class="sc-btn sc-view" title="View" aria-label="View"><x-icon name="eye" /></button>
+                            <div class="rv-status">
+                                <span class="sc-dot {{ $dot }}"></span>
+                                <select wire:change="updateStatus({{ $review->id }}, $event.target.value)" title="Status" aria-label="Status"
+                                    class="text-xs border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-700 focus:ring-1 focus:ring-blue-500">
+                                    <option value="1" {{ $review->status == 1 ? 'selected' : '' }}>Active</option>
+                                    <option value="2" {{ $review->status == 2 ? 'selected' : '' }}>Pending</option>
+                                    <option value="3" {{ $review->status == 3 ? 'selected' : '' }}>Archived</option>
+                                </select>
+                            </div>
+                        </div>
+                    </article>
+                @endforeach
             </div>
         @else
             <div class="text-center py-20 bg-white rounded-xl border border-gray-200">
