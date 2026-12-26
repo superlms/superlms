@@ -1,5 +1,5 @@
 {{-- The small cards of Classes, Sections, Subjects, Transport's Routes and
-     Drivers, Exams, Lists and More (2026-12-25): four to a row, and low enough that a
+     Drivers, Exams and Lists (2026-12-25): four to a row, and low enough that a
      1366 × 768 laptop shows three rows of classes, or two of the others,
      without a scroll. A tinted top with the name on the left and a drawing on
      the right (.sc-top — the theme's own light teal on every card), the details, then the actions. --}}
@@ -17,6 +17,8 @@
 
     .sc-top { display: flex; align-items: center; gap: 8px; height: 62px; padding: 0 9px 0 12px; min-width: 0; flex: none; background: linear-gradient(100deg, #fff 10%, #effaf7 78%); }
     .sc-top > svg { flex: none; height: 52px; width: auto; align-self: flex-end; margin-bottom: 3px; transition: transform .4s cubic-bezier(.2,.7,.2,1); }
+    /* Transport's routes and drivers: a smaller vehicle, more room for the name (2026-12-26). */
+    .sc-top.sc-veh > svg { height: 36px; align-self: center; margin-bottom: 0; }
     .sc-card:hover .sc-top > svg { transform: translateX(-3px); }
     .sc-off .sc-top > svg { filter: grayscale(1); opacity: .55; }
     .sc-no { flex: none; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 8px; background: #effaf7; color: #0f766e;
@@ -61,7 +63,7 @@
     /* The riders on a route's card: a link in the text's own look. */
     .sc-link { font: inherit; color: #0f766e; cursor: pointer; } .sc-link b { color: inherit; } .sc-link:hover { text-decoration: underline; text-underline-offset: 2px; }
     .sc-link:focus-visible { outline: 2px solid #b1e6db; outline-offset: 2px; border-radius: 4px; }
-    /* A card that is itself one link or button (tile-card: Lists and More). */
+    /* A card that is itself one link or button (tile-card: Lists). */
     a.sc-card, button.sc-card { width: 100%; text-align: left; text-decoration: none; padding: 0; cursor: pointer; }
     a.sc-card:focus-visible, button.sc-card:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
     .sc-two { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 34px; box-sizing: content-box; padding-bottom: 0; margin-bottom: 8px; }

@@ -28,23 +28,28 @@ class AdminMoreTilesTest extends TestCase
         $html = view('livewire.admin.more', ['items' => $more->items, 'organization' => 9])->render();
         // All one size (2026-12-25): the grid places them, no row has a width of its own.
         $this->assertStringNotContainsString('--cols', $html);
-        $this->assertSame(19, substr_count($html, 'class="sc-card go more-card"'));
+        $this->assertSame(19, substr_count($html, 'class="sk-tile"'));
         $this->assertStringNotContainsString('>Profile<', $html);
     }
 
-    public function test_each_is_a_transport_style_card_with_its_own_drawing(): void
+    public function test_each_is_a_tile_in_the_quick_links_look(): void
     {
         $more = new More();
         $more->mount();
         $html = view('livewire.admin.more', ['items' => $more->items, 'organization' => 9])->render();
 
-        $this->assertSame(19, substr_count($html, 'class="sc-card go more-card"'));
-        $this->assertStringNotContainsString('sk-tile-ic"', $html);
-        $this->assertCount(19, array_unique(array_column($more->items, 'art')));
-        $blank = view('livewire.admin._partials.tile-art', ['art' => 'no such drawing'])->render();
-        foreach ($more->items as $item) {
-            $this->assertNotSame('', $item['desc']);
-            $this->assertNotSame($blank, view('livewire.admin._partials.tile-art', ['art' => $item['art']])->render(), $item['title']);
+        $this->assertSame(19, substr_count($html, 'class="sk-tile"'));
+        $this->assertSame(19, substr_count($html, 'class="sk-tile-ic"'));
+        $this->assertStringNotContainsString('sc-card', $html);
+    }
+
+    /** Transport's vehicles are drawn in the platform's teal, whatever the type (2026-12-26). */
+    public function test_every_vehicle_is_in_the_platform_colour(): void
+    {
+        foreach (['Bus', 'Mini Bus', 'Van', 'Auto', 'Car', null] as $type) {
+            $svg = view('livewire.admin._partials.vehicle-art', ['type' => $type])->render();
+            $this->assertStringContainsString('#0d9488', $svg);
+            $this->assertDoesNotMatchRegularExpression('/#(f7b500|3b82f6|23975a|ef5b5b|8b7bd8|e5484d)/', $svg);
         }
     }
 }

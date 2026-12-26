@@ -1,4 +1,4 @@
-{{-- The inside of a card that opens something — Lists' types and More's screens
+{{-- The inside of a card that opens something — Lists' types
      (2026-12-25) — in the look of Transport's cards: the name beside its
      drawing on a tinted top, then the line with the arrow. The caller draws the
      .sc-card itself (a link or a button) and includes class-card-styles.
