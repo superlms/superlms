@@ -46,13 +46,18 @@ class StaffBiometric
         return (bool) app($key);
     }
 
-    /** @return array{late_after: string, half_after: string, weekly_off: string, auto_absent: bool} */
+    /** @return array{punch_in: string, punch_out: string, late_after: string, half_after: string, weekly_offs: list<int>, auto_absent: bool} */
     public static function settings(): array
     {
+        $late = Platform::get('payroll_late_after') ?? '10:00';
+
         return [
-            'late_after'  => Platform::get('payroll_late_after') ?? '10:00',
+            'punch_in'    => Platform::get('payroll_punch_in') ?? $late,
+            'punch_out'   => Platform::get('payroll_punch_out') ?? '18:00',
+            'late_after'  => $late,
             'half_after'  => Platform::get('payroll_half_after') ?? '12:00',
-            'weekly_off'  => Platform::get('payroll_weekly_off') ?? '0',      // 0 Sunday … 6 Saturday, none
+            // Kept as "0,6" (0 Sunday … 6 Saturday), or "none".
+            'weekly_offs' => array_map('intval', array_values(array_filter(explode(',', Platform::get('payroll_weekly_off') ?? '0'), fn ($d) => preg_match('/^[0-6]$/', $d)))),
             'auto_absent' => (Platform::get('payroll_auto_absent') ?? '1') === '1',
         ];
     }
@@ -173,7 +178,7 @@ class StaffBiometric
     {
         $s   = self::settings();
         $day = Carbon::parse($date);
-        if (!self::ready() || !$s['auto_absent'] || (string) $day->dayOfWeek === $s['weekly_off']) {
+        if (!self::ready() || !$s['auto_absent'] || in_array($day->dayOfWeek, $s['weekly_offs'], true)) {
             return 0;
         }
 

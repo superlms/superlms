@@ -24,6 +24,15 @@ class PdfFonts
         'Merriweather Bold' => 'Merriweather-Bold.ttf',
     ];
 
+    /** The website's own faces, only for the PDFs that ask for them (siteCss). */
+    private const SITE_FACES = [
+        'Geist'          => 'Geist-Regular.ttf',
+        'Geist SemiBold' => 'Geist-SemiBold.ttf',
+        'Geist Bold'     => 'Geist-Bold.ttf',
+        'Jakarta Bold'   => 'PlusJakartaSans-Bold.ttf',
+        'Jakarta Heavy'  => 'PlusJakartaSans-ExtraBold.ttf',
+    ];
+
     private static ?string $css = null;
 
     /**
@@ -54,8 +63,19 @@ class PdfFonts
             return self::$css;
         }
 
+        return self::$css = self::embed(self::FACES);
+    }
+
+    /** The website's fonts: Geist for text, Plus Jakarta Sans for headings. */
+    public static function siteCss(): string
+    {
+        return self::embed(self::SITE_FACES);
+    }
+
+    private static function embed(array $faces): string
+    {
         $css = '';
-        foreach (self::FACES as $family => $file) {
+        foreach ($faces as $family => $file) {
             $path = resource_path('fonts/' . $file);
             if (!is_file($path)) {
                 continue;
@@ -65,7 +85,7 @@ class PdfFonts
                 . "src:url(data:font/truetype;charset=utf-8;base64,{$b64}) format('truetype');}\n";
         }
 
-        return self::$css = $css;
+        return $css;
     }
 
     private static ?string $devanagariCss = null;

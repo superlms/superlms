@@ -31,7 +31,7 @@
     .po-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 14px; background: #fff8ec; border: 1px solid #fbe6c2; font-size: 13px; color: #92400e; }
     .po-old button { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
     .po-list { background: #fff; border: 1px solid #e9eeec; border-radius: 16px; overflow-x: auto; }
-    .po-list table { width: 100%; min-width: 860px; border-collapse: collapse; }
+    .po-list table { width: 100%; min-width: 960px; border-collapse: collapse; }
     .po-list th { padding: 11px 12px; font-size: 11.5px; font-weight: 600; color: #8b9893; text-align: left; border-bottom: 1px solid #eef1f0; white-space: nowrap; }
     .po-list td { padding: 11px 12px; font-size: 13px; border-bottom: 1px solid #f3f6f5; vertical-align: middle; font-variant-numeric: tabular-nums; }
     .po-list tbody tr:last-child td { border-bottom: 0; } .po-list tbody tr:hover { background: #fafcfb; }
@@ -104,7 +104,7 @@
     @else
         <div class="po-list">
             <table>
-                <thead><tr><th>Employee</th><th>Paid days</th><th class="n">Earnings</th><th class="n">Deductions</th><th class="n">Net pay</th><th class="n">Paid</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>Employee</th><th>Monthly salary</th><th>Paid days</th><th class="n">Earnings</th><th class="n">Deductions</th><th class="n">Net pay</th><th class="n">Paid</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                     @foreach ($payoutRows as $r)
                         @php $e = $r['emp']; $f = $r['f']; [$text, $tone] = $chips[$r['status']]; @endphp
@@ -115,6 +115,8 @@
                                     <div class="min-w-0"><span class="font-semibold" style="color:#0c2620">{{ $e->name }}</span><small>{{ $e->code }} · {{ $e->designation ?: $typeName($e->type) }}</small></div>
                                 </div>
                             </td>
+                            <td><b style="color:#0c2620">{{ $inr($f['base']) }}</b>
+                                <small><button type="button" wire:click="openRaise({{ $e->id }})" class="font-semibold hover:underline whitespace-nowrap" style="color:#0f766e">Increase / decrease</button></small></td>
                             <td>{{ \App\Support\StaffPayroll::days($f['paid_days']) }} / {{ $f['days'] }}
                                 <small>
                                     @if ($f['stale'])
@@ -144,7 +146,7 @@
                     @endforeach
                 </tbody>
                 <tfoot><tr>
-                    <td colspan="2">Total · {{ $payoutRows->count() }} {{ $payoutRows->count() === 1 ? 'employee' : 'employees' }}</td>
+                    <td colspan="3">Total · {{ $payoutRows->count() }} {{ $payoutRows->count() === 1 ? 'employee' : 'employees' }}</td>
                     <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['gross'])) }}</td>
                     <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['cut'])) }}</td>
                     <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['net'])) }}</td>

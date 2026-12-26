@@ -23,6 +23,8 @@ use Illuminate\Validation\Rule;
  */
 trait RunsPayout
 {
+    use ChangesSalaries;
+
     // ─── Employee form: break-up, deductions, IDs ─────────────────────────────
     public $empHra = '';
     public $empConveyance = '';
@@ -68,7 +70,10 @@ trait RunsPayout
     public string $bioName     = '';
     public string $setLate     = '';
     public string $setHalf     = '';
-    public string $setOff      = '0';
+    public string $setIn       = '';
+    public string $setOut      = '';
+    public array  $setOffs     = ['0'];
+    public        $setLeaves   = 1;
     public bool   $setAbsent   = true;
     public        $setPayDay   = 7;
 
@@ -149,7 +154,9 @@ trait RunsPayout
             return [];
         }
 
-        if ((float) $this->empHra + (float) $this->empConveyance + (float) $this->empSpecial > (float) $this->empSalary) {
+        $own = $this->editEmpId && ($e = SuperAdminEmployee::find($this->editEmpId))
+            ? collect(StaffPayroll::ownHeads($e))->where('kind', 'earning')->sum('amount') : 0;
+        if ((float) $this->empHra + (float) $this->empConveyance + (float) $this->empSpecial + $own > (float) $this->empSalary) {
             throw \Illuminate\Validation\ValidationException::withMessages(['empHra' => 'The allowances together cannot be more than the salary.']);
         }
 
@@ -180,7 +187,7 @@ trait RunsPayout
 
     public function closePayoutPanels(): void
     {
-        $this->showPayout = $this->showPayAll = $this->showExtras = $this->showPaySettings = false;
+        $this->showPayout = $this->showPayAll = $this->showExtras = $this->showPaySettings = $this->showRaise = false;
         $this->poPaymentId = null;
         $this->resetValidation();
     }
@@ -454,6 +461,15 @@ trait RunsPayout
         $this->notification()->success('Worked out again', 'From the salary and attendance as they are now.');
     }
 
+    /** The same from a month's own screen. */
+    public function recalculateMonth(int $empId, string $month): void
+    {
+        if (StaffPayroll::isMonth($month)) {
+            StaffPayroll::release($empId, $month);
+            $this->notification()->success('Worked out again', 'From the salary and attendance as they are now.');
+        }
+    }
+
     // ─── Salary slip ──────────────────────────────────────────────────────────
 
     public function downloadSlip(int $empId, string $month)
@@ -479,7 +495,10 @@ trait RunsPayout
         $s = StaffBiometric::settings();
         $this->setLate   = $s['late_after'];
         $this->setHalf   = $s['half_after'];
-        $this->setOff    = $s['weekly_off'];
+        $this->setIn     = $s['punch_in'];
+        $this->setOut    = $s['punch_out'];
+        $this->setOffs   = array_map('strval', $s['weekly_offs']);
+        $this->setLeaves = StaffPayroll::paidLeaves();
         $this->setAbsent = $s['auto_absent'];
         $this->setPayDay = StaffPayroll::payDay();
         $this->bioSerial = $this->bioName = '';
@@ -489,16 +508,33 @@ trait RunsPayout
     public function savePaySettings(): void
     {
         $this->validate([
-            'setLate'   => 'required|date_format:H:i',
+            'setIn'     => 'required|date_format:H:i',
+            'setOut'    => 'required|date_format:H:i|after:setHalf',
+            'setLate'   => 'required|date_format:H:i|after_or_equal:setIn',
             'setHalf'   => 'required|date_format:H:i|after:setLate',
-            'setOff'    => 'required|in:none,0,1,2,3,4,5,6',
+            'setOffs'   => 'array|max:7',
+            'setOffs.*' => 'in:0,1,2,3,4,5,6',
+            'setLeaves' => 'required|integer|min:0|max:31',
             'setPayDay' => 'required|integer|min:1|max:28',
-        ], ['setHalf.after' => 'Half day has to start after the late time.'],
-            ['setLate' => 'late time', 'setHalf' => 'half-day time', 'setOff' => 'weekly off', 'setPayDay' => 'pay day']);
+        ], ['setHalf.after' => 'Half day has to start after the late time.', 'setLate.after_or_equal' => 'Late cannot start before the punch in time.', 'setOut.after' => 'Punch out has to be after the half-day time.'],
+            ['setLate' => 'late time', 'setHalf' => 'half-day time', 'setIn' => 'punch in time', 'setOut' => 'punch out time', 'setOffs' => 'weekly off', 'setLeaves' => 'paid leaves', 'setPayDay' => 'pay day']);
 
         Platform::set('payroll_late_after', $this->setLate);
         Platform::set('payroll_half_after', $this->setHalf);
-        Platform::set('payroll_weekly_off', $this->setOff);
+        Platform::set('payroll_punch_in', $this->setIn);
+        Platform::set('payroll_punch_out', $this->setOut);
+        $offs = array_map('strval', array_unique(array_map('intval', $this->setOffs)));
+        sort($offs);
+        Platform::set('payroll_weekly_off', $offs ? implode(',', $offs) : 'none');
+        if ((int) $this->setLeaves !== StaffPayroll::paidLeaves()) {
+            // Months already paid keep the figures they were paid on.
+            foreach (SuperAdminSalaryPayment::with('employee')->where('status', 'paid')->where('month', '<', now()->format('Y-m'))->get()->unique(fn ($p) => $p->super_admin_employee_id . '|' . $p->month) as $p) {
+                if ($p->employee && StaffPayroll::isMonth($p->month)) {
+                    StaffPayroll::fix($p->employee, $p->month);
+                }
+            }
+            Platform::set('payroll_paid_leaves', (string) (int) $this->setLeaves);
+        }
         Platform::set('payroll_auto_absent', $this->setAbsent ? '1' : '0');
         Platform::set('payroll_pay_day', (string) (int) $this->setPayDay);
         $this->closePayoutPanels();
@@ -530,12 +566,13 @@ trait RunsPayout
     {
         $out = ['payoutRows' => collect(), 'payoutSum' => [], 'olderDues' => [], 'cardPay' => [], 'poRow' => null, 'poExtras' => collect(), 'payAllRows' => collect(), 'machines' => collect()];
 
+        $out += $this->raiseView();
         if (!StaffPayroll::isMonth($this->payoutMonth)) {
             $this->payoutMonth = now()->subMonthNoOverflow()->format('Y-m');
         }
 
-        if ($this->activeTab === 'employees') {
-            // On each card: the month now payable.
+        if ($this->activeTab === 'salary' && $this->salaryEmpId === '') {
+            // On each person's card before one is picked: the month now payable.
             $out['cardPay'] = StaffPayroll::payout($all, now()->subMonthNoOverflow()->format('Y-m'))->keyBy(fn ($r) => $r['emp']->id)->all();
         }
 

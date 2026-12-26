@@ -135,12 +135,12 @@ class SuperAdminPayrollTest extends TestCase
         $this->mark($asha, '2026-10-03', 'absent');
         $this->mark($asha, '2026-10-04', 'holiday');
 
-        $html = Livewire::test(Payroll::class)->html();
-        $text = $this->text($html);
-
         // A card each since 2026-12-26.
-        $this->assertStringContainsString("Asha Verma Counsellor · Senior Counsellor SL001 Salary ₹31,000 Oct days 1.5 / 3", $text);
-        $this->assertStringContainsString("Mobile: 9876500001", $text);
+        $html = Livewire::test(Payroll::class)->set('activeTab', 'employees')->html();
+        $text = $this->text($html);
+        $this->assertStringContainsString("Asha Verma Senior Counsellor · Counsellor 9876500001", $text);
+        // 12 days gone; an absent is the paid leave, a half day cut: 11.5 of 31.
+        $this->assertStringContainsString("Salary₹31,000 Oct so far₹11,500", $text);
         $this->assertStringNotContainsString('rounded-full font-medium border capitalize', $html);
     }
 
@@ -174,7 +174,7 @@ class SuperAdminPayrollTest extends TestCase
         // The date view lists everyone that day, the unmarked one too.
         $day = $this->text($page->html());
         $this->assertStringContainsString('Monday, 12 Oct 2026', $day);
-        $this->assertStringContainsString('Asha Verma Counsellor On a school visit Present', $day);
+        $this->assertStringContainsString('Asha Verma Counsellor Present On a school visit', $day);
         $this->assertStringContainsString('Neha Singh Team Not marked', $day);
 
         // Everyone on Holiday needs the remark.
@@ -218,7 +218,7 @@ class SuperAdminPayrollTest extends TestCase
 
         // Months from the joining month (August) to this one.
         $this->assertStringContainsString('Salary by month', $text);
-        $this->assertStringContainsString('August 2026 Present 0 · Absent 2 · Half 1 ₹31,000 ₹29,500', $text);
+        $this->assertStringContainsString('August 2026Present 0 · Absent 2 · Half 1 Unpaid ₹29,500 ₹31,000 less ₹1,500 cut', $text);
         $this->assertStringNotContainsString('July 2026', $text);
 
         // A month's screen, and two payments in it.
@@ -230,7 +230,7 @@ class SuperAdminPayrollTest extends TestCase
             ->call('saveSalaryPayment');
 
         $this->assertSame(2, DB::table('super_admin_salary_payments')->where('month', '2026-08')->where('status', 'paid')->count());
-        $this->assertStringContainsString('Total · 2 payments ₹29,500', $this->text($page->html()));
+        $this->assertStringContainsString('Total paid₹29,500', $this->text($page->html()));
     }
 
     public function test_payments_filter_by_type_then_person(): void

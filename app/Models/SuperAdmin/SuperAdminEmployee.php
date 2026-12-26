@@ -32,12 +32,14 @@ class SuperAdminEmployee extends Model
         'pan',
         'uan',
         'biometric_no',
+        'salary_split',
     ];
 
     protected $casts = [
         'salary'       => 'decimal:2',
         'is_active'    => 'boolean',
         'joining_date' => 'date',
+        'salary_split' => 'array',
     ];
 
     /** The Employee ID on cards and salary slips: SL001, SL002 … */

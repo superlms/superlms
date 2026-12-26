@@ -41,9 +41,11 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
             $t->string('key')->primary(); $t->text('value')->nullable(); $t->timestamps();
         });
         (require database_path('migrations/2026_12_26_150000_add_payout_slips_and_machine_to_super_admin_payroll.php'))->up();
+        (require database_path('migrations/2026_12_26_200000_add_split_and_documents_to_super_admin_employees.php'))->up();
+        (require database_path('migrations/2026_12_26_210000_create_super_admin_salary_changes_table.php'))->up();
         cache()->flush();
         Platform::set('payroll_pay_day', '7');
-        foreach (['staff.payroll.ready', 'staff.biometric.ready', 'biometric.tracked'] as $k) {
+        foreach (['staff.payroll.ready', 'staff.biometric.ready', 'biometric.tracked', 'staff.payroll.split', 'staff.payroll.docs', 'staff.payroll.changes'] as $k) {
             $this->app->forgetInstance($k);
         }
     }
@@ -60,7 +62,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
 
     private function plain($page): string
     {
-        return preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', $page->html())));
+        return preg_replace('/\s+/', ' ', strip_tags(str_replace('<', ' <', preg_replace('#<(style|script).*?</\1>#s', '', $page->html()))));
     }
 
     public function test_a_photo_up_to_2_mb_and_the_pay_fields_are_saved(): void
@@ -150,7 +152,198 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         }
     }
 
-    // ── The office's machine ────────────────────────────────────────────────
+    // ── Analytics, split, documents (the second ask of 2026-12-26) ──────────
+
+    public function test_payroll_opens_on_analytics_with_the_payout_tabs_own_figures(): void
+    {
+        $a = $this->emp(['pf' => 1800]);
+        $b = $this->emp(['name' => 'Ravi', 'type' => 'team', 'salary' => 20000]);
+        foreach ([[$a, '2026-08', 28200, '2026-09-05'], [$b, '2026-08', 20000, '2026-09-06'], [$a, '2026-09', 28200, '2026-10-07']] as [$e, $m, $amount, $on]) {
+            DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => $m, 'amount' => $amount, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => $on]);
+        }
+        $page = Livewire::test(Payroll::class)->assertSet('activeTab', 'analytics');
+        $text = $this->plain($page);
+        $s    = \App\Support\StaffPayrollAnalytics::build(SuperAdminEmployee::all());
+
+        $this->assertSame([2, 50000.0, 20000.0, 48200.0], [$s['people']['active'], $s['bill'], $s['left'], $s['net']]);
+        $this->assertSame([28200.0, 48200.0, 2], [(float) $s['thisMonth']->sum('amount'), (float) $s['lastMonth']->sum('amount'), $s['lastMonth']->count()]);
+        $this->assertSame(['5 Sep', '6 Sep', '7 Oct'], $s['charts']['days']['labels']);
+        // Nothing before they joined in April; the running month's 12 of 31 days.
+        $this->assertSame(0.0, $s['months']['salary'][4]);
+        $this->assertSame(round(30000 / 31 * 12) + round(20000 / 31 * 12), $s['soFar']);
+        foreach (['Paid in October 2026 1 payment · ₹28,200', 'Paid in September 2026 2 payments · ₹48,200', 'Salary and Payments', 'To Be Paid September 2026 · ₹20,000'] as $line) {
+            $this->assertStringContainsString($line, $text);
+        }
+        $this->assertStringContainsString("saCharts.define('payroll'", $page->html());
+        SuperAdminEmployee::query()->delete();
+        $this->assertStringContainsString('No employees yet', $this->plain(Livewire::test(Payroll::class)));
+    }
+
+    public function test_every_tab_shows_everyone_before_a_filter(): void
+    {
+        $this->emp();
+        $this->emp(['name' => 'Ravi', 'type' => 'team']);
+        foreach (['employees', 'attendance', 'payout', 'salary', 'documents'] as $tab) {
+            $text = $this->plain(Livewire::test(Payroll::class)->set('activeTab', $tab));
+            $this->assertStringNotContainsString('Use the filter above', $text);
+            $this->assertStringContainsString('Asha Verma', $text, $tab);
+            $this->assertStringContainsString('Ravi', $text, $tab);
+        }
+    }
+
+    public function test_the_split_is_saved_on_view_and_goes_on_the_slip(): void
+    {
+        $e = $this->emp();
+        StaffPayroll::fix($e, '2026-08');       // a slip made, nothing paid
+        StaffPayroll::fix($e, '2026-07');
+        DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-07', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-08-05']);
+
+        $page = Livewire::test(Payroll::class)->call('viewEmployee', $e->id)
+            ->set('split.hra', '9000')->call('addSplitHead', 'earning')->set('splitMore.0.label', 'Medical Allowance')->set('splitMore.0.amount', '25000')
+            ->call('saveSplit')->assertHasErrors('split');
+        $page->set('splitMore.0.amount', '2000')->call('addSplitHead', 'deduction')->call('saveSplit')->assertHasErrors('splitMore.1.label');
+        $page->set('splitMore.1.label', 'ESI')->set('splitMore.1.amount', '200')->call('saveSplit')->assertHasNoErrors();
+
+        $f = StaffPayroll::of($e->fresh(), '2026-08');
+        $this->assertEquals(['Basic Salary' => 19000.0, 'House Rent Allowance' => 9000.0, 'Medical Allowance' => 2000.0], array_column($f['earnings'], 'amount', 'label'));
+        $this->assertSame([['label' => 'ESI', 'amount' => 200.0]], array_map(fn ($x) => ['label' => $x['label'], 'amount' => (float) $x['amount']], $f['deductions']));
+        $this->assertEquals(29800, $f['net']);
+        // July is paid in full: a new deduction does not reopen it.
+        $this->assertEquals(30000, StaffPayroll::of($e->fresh(), '2026-07')['net']);
+
+        // Edit takes the View's place, and the form keeps the split's own heads within the salary.
+        $page->call('openEmpModal', $e->id)->assertSet('showEmpDetailModal', false)->set('empSalary', 10000)->call('saveEmployee')->assertHasErrors('empHra');
+    }
+
+    public function test_a_months_screen_has_its_cards(): void
+    {
+        $e = $this->emp(['bank_name' => 'Sample Bank', 'bank_account_no' => '001234567890']);
+        $this->att($e->id, '2026-09-02', 'absent');
+        $this->att($e->id, '2026-09-03', 'half_day');
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'salary')->set('salaryEmpId', (string) $e->id);
+        $this->assertStringContainsString('Bank Details', $this->plain($page));
+        $page->call('openPayout', $e->id, '2026-09')->set('poDate', '2026-10-06')->call('savePayout');
+        $text = $this->plain($page->call('openSalaryMonth', '2026-09'));
+        foreach (['Attendance 29.5 of 30 days paid', 'Loss of Pay (0.5 days) − ₹500', 'Net pay ₹29,500', 'Last paid on 06 Oct 2026', 'Download Slip', 'Account no. 001234567890'] as $line) {
+            $this->assertStringContainsString($line, $text);
+        }
+        $this->assertStringContainsString('class="absent" title="Absent"', $page->html());
+    }
+
+    public function test_documents_are_kept_for_an_employee_each_with_a_title(): void
+    {
+        Storage::fake('s3');
+        $e = $this->emp();
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'documents')->call('openDocPanel')->assertSet('showDocPanel', false)
+            ->set('docEmpId', (string) $e->id)->call('openDocPanel')->assertSet('showDocPanel', true)
+            ->set('docPick', UploadedFile::fake()->create('aadhaar_card.pdf', 40, 'application/pdf'))
+            ->set('docPick', UploadedFile::fake()->image('pan.jpg'))
+            ->set('docTitles.1', 'PAN Card')->call('saveStaffDocs')->assertHasNoErrors()->assertSet('showDocPanel', false);
+        $rows = DB::table('super_admin_employee_documents')->orderBy('id')->get();
+        $this->assertSame(['Aadhaar card', 'PAN Card'], $rows->pluck('title')->all());
+        Storage::disk('s3')->assertExists($rows[0]->file_path);
+        $this->assertStringContainsString('2 documents', $this->plain($page));
+
+        $page->call('downloadStaffDoc', $rows[1]->id)->assertFileDownloaded('PAN Card.jpg');
+        $page->call('startRenameDoc', $rows[1]->id)->set('renameDocTitle', 'PAN')->call('saveRenameDoc');
+        $this->assertSame('PAN', DB::table('super_admin_employee_documents')->where('id', $rows[1]->id)->value('title'));
+        $page->call('deleteStaffDoc', $rows[1]->id);
+        Storage::disk('s3')->assertMissing($rows[1]->file_path);
+
+        // The person deleted from the View panel: their files go too.
+        $page->call('viewEmployee', $e->id)->call('confirmDeleteEmployee', $e->id)->call('executeDeleteEmployee')->assertSet('showEmpDetailModal', false);
+        Storage::disk('s3')->assertMissing($rows[0]->file_path);
+        $this->assertSame(0, DB::table('super_admin_employee_documents')->count());
+    }
+
+    // ── Settings, increments, today's list, the slip (third ask of 2026-12-26) ──
+
+    public function test_paid_leaves_offs_and_times_are_set_and_paid_months_stay(): void
+    {
+        $e = $this->emp();
+        foreach (['2026-08-03', '2026-08-04', '2026-08-05', '2026-09-01', '2026-09-02', '2026-09-03'] as $d) { $this->att($e->id, $d, 'absent'); }
+        DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-08', 'amount' => 28065, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-09-05']);
+        $this->assertEquals([28065, 28000], [StaffPayroll::of($e, '2026-08')['net'], StaffPayroll::of($e, '2026-09')['net']]);
+
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->call('openPaySettings')->assertSet('setOffs', ['0'])->assertSet('setLeaves', 1)
+            ->set('setOffs', ['0', '6'])->set('setLeaves', 2)->set('setIn', '10:15')->call('savePaySettings')->assertHasErrors('setLate');
+        $page->set('setIn', '09:30')->set('setOut', '11:00')->call('savePaySettings')->assertHasErrors('setOut');
+        $page->set('setOut', '18:30')->call('savePaySettings')->assertHasNoErrors()->assertSet('showPaySettings', false);
+        $s = StaffBiometric::settings();
+        $this->assertSame([[0, 6], '09:30', '18:30'], [$s['weekly_offs'], $s['punch_in'], $s['punch_out']]);
+
+        // Two absents free now; August, paid on one, keeps its figures and is not called changed.
+        $aug = StaffPayroll::of($e, '2026-08');
+        $this->assertEquals([28065, 29000, false], [$aug['net'], StaffPayroll::of($e, '2026-09')['net'], $aug['stale']]);
+
+        $page->call('openPaySettings')->set('setOffs', [])->call('savePaySettings')->assertHasNoErrors();
+        $this->assertSame([], StaffBiometric::settings()['weekly_offs']);
+    }
+
+    public function test_an_increment_starts_from_its_month_and_can_be_undone(): void
+    {
+        $e = $this->emp();
+        DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-08', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-09-05']);
+        StaffPayroll::fix($e, '2026-09');          // a slip given, not paid
+
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->call('openRaise', $e->id)->assertSet('rsFrom', '2026-09');
+        $page->set('rsFrom', '2026-08')->set('rsValue', 10)->call('saveRaise')->assertHasErrors('rsFrom');      // paid already
+        $page->set('rsFrom', '2026-09')->set('rsBy', 'percent')->assertSee('₹33,000')->call('saveRaise')->assertHasNoErrors()->assertSet('showRaise', false);
+        $net = fn ($m) => (float) StaffPayroll::of($e->fresh(), $m)['net'];
+        $this->assertSame([30000.0, 30000.0, 33000.0, 33000.0], [$net('2026-07'), $net('2026-08'), $net('2026-09'), $net('2026-10')]);
+
+        $page->call('openRaise', $e->id)->set('rsKind', 'decrement')->set('rsValue', 40000)->call('saveRaise')->assertHasErrors('rsValue');
+        $page->set('rsValue', 3000)->set('rsFrom', '2026-10')->call('saveRaise')->assertHasNoErrors();
+        $this->assertSame([30000.0, 33000.0, 30000.0], [$net('2026-08'), $net('2026-09'), $net('2026-10')]);
+
+        [$first, $last] = DB::table('super_admin_salary_changes')->orderBy('id')->pluck('id')->all();
+        $page->call('undoRaise', $first);
+        $this->assertEquals(30000, $e->fresh()->salary);
+        $page->call('undoRaise', $last);
+        $this->assertSame([33000.0, 33000.0], [$net('2026-09'), $net('2026-10')]);
+        $page->call('undoRaise', $first);
+        $this->assertSame([30000.0, 30000.0], [$net('2026-09'), $net('2026-10')]);
+    }
+
+    public function test_attendance_opens_on_today_with_machine_times_and_a_dash_by_hand(): void
+    {
+        $a = $this->emp(['biometric_no' => 1]);
+        $b = $this->emp(['name' => 'Ravi']);
+        $this->emp(['name' => 'Zoya']);
+        Carbon::setTestNow('2026-10-12 19:00:00');
+        $dev = StaffBiometricDevice::create(['serial_number' => 'M1']);
+        StaffBiometric::receive($dev, "1\t2026-10-12 10:20:00\n1\t2026-10-12 17:10:00\n");
+        $this->att($b->id, '2026-10-12', 'present');
+
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'attendance');
+        $text = $this->plain($page);
+        $this->assertStringContainsString('Monday, 12 Oct 2026', $text);
+        $this->assertStringContainsString('Asha Verma Management Present 10:20 AM Late 05:10 PM Left early', $text);
+        $this->assertStringContainsString('Ravi Management Present — —', $text);
+        $this->assertStringContainsString('Zoya Management Not marked — —', $text);
+        $this->assertStringContainsString('Zoya Management Weekly off — —', $this->plain($page->set('attendanceDate', '2026-10-11')));
+    }
+
+    public function test_the_slip_starts_with_the_platform_and_shows_what_was_paid(): void
+    {
+        $e = $this->emp();
+        $html = function () use ($e) {
+            $seen = null;
+            \Illuminate\Support\Facades\View::composer('pdf.super-admin.salary-slip', function ($v) use (&$seen) { $seen = $v->getData(); });
+            StaffPayroll::slip($e, '2026-09');
+            return preg_replace('/\s+/', ' ', strip_tags(str_replace('<', ' <', preg_replace('#<style.*?</style>#s', '', view('pdf.super-admin.salary-slip', ['fontCss' => ''] + $seen)->render()))));
+        };
+        Platform::set('company_cin', 'U80301UP2021PTC123456');
+        Platform::set('company_website', 'https://superlms.in');
+        $this->assertStringContainsString('Net Pay (not paid yet)', $html());
+        DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-09', 'amount' => 20000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-10-05']);
+        $text = $html();
+        $this->assertMatchesRegularExpression('/SuperLMS Super Learnings Private Limited CIN: U80301UP2021PTC123456 .*@.* \| .*\| superlms\.in Salary Slip for September 2026/', $text);
+        $this->assertStringContainsString('₹ 20,000.00', $text);
+        $this->assertStringContainsString('Balance to be paid 10,000.00', $text);
+    }
+
+    // ── The office's machine
 
     private function fk(string $code, string $body, string $serial = 'OFFICE1')
     {
@@ -161,7 +354,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
     {
         $e = $this->emp(['biometric_no' => 5]);
         Livewire::test(Payroll::class)->call('openPaySettings')->set('bioSerial', 'office1')->call('addMachine')->assertHasNoErrors()
-            ->set('setLate', '09:30')->set('setHalf', '11:00')->call('savePaySettings')->assertHasNoErrors();
+            ->set('setIn', '09:00')->set('setLate', '09:30')->set('setHalf', '11:00')->call('savePaySettings')->assertHasNoErrors();
 
         // It asks for work: the time is set, and nothing else is ever sent.
         $first = $this->fk('receive_cmd', BiometricFk::frame(['fk_time' => '20261012100000']));

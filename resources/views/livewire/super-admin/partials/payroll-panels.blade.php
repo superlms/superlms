@@ -4,17 +4,18 @@
     $box   = 'w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
     $lab   = 'block text-sm font-medium text-gray-700 mb-1.5';
     $inr   = fn ($v) => '₹' . number_format((float) $v, 0);
-    $panel = $showPayout && $poRow ? 'pay' : ($showPayAll ? 'all' : ($showExtras && $poRow ? 'extras' : ($showPaySettings ? 'settings' : null)));
+    $panel = $showPayout && $poRow ? 'pay' : ($showPayAll ? 'all' : ($showExtras && $poRow ? 'extras' : ($showPaySettings ? 'settings' : ($showRaise && $rsEmp ? 'raise' : null))));
     $poLabel = $poMonth !== '' ? \Carbon\Carbon::parse($poMonth . '-01')->format('F Y') : '';
 @endphp
 @if ($panel)
+    @include('livewire.super-admin.partials.payroll-styles')
     <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data @keydown.escape.window="$wire.closePayoutPanels()" wire:key="payroll-panel-{{ $panel }}">
         <div class="absolute inset-0 bg-black/[0.06] backdrop-blur-[1.5px]" wire:click="closePayoutPanels"></div>
         <div class="absolute top-0 right-0 bottom-0 w-full max-w-xl bg-white shadow-2xl flex flex-col">
             <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
                 <div class="min-w-0">
-                    <h2 class="text-lg font-semibold text-gray-900">{{ ['pay' => $poPaymentId ? 'Edit Payment' : 'Pay Salary', 'all' => 'Pay All Due', 'extras' => 'Extra Earnings & Deductions', 'settings' => 'Payroll Settings'][$panel] }}</h2>
-                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? 'Biometric machine, timings and pay day' : ($panel === 'all' ? $poLabel : $poRow['emp']->name . ' · ' . $poLabel) }}</p>
+                    <h2 class="text-lg font-semibold text-gray-900">{{ ['pay' => $poPaymentId ? 'Edit Payment' : 'Pay Salary', 'all' => 'Pay All Due', 'extras' => 'Extra Earnings & Deductions', 'settings' => 'Payroll Settings', 'raise' => 'Change Salary'][$panel] }}</h2>
+                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? 'Machine, timings, leaves and pay day' : ($panel === 'all' ? $poLabel : ($panel === 'raise' ? $rsEmp->name . ' · ' . $inr($rsEmp->salary) . ' a month' : $poRow['emp']->name . ' · ' . $poLabel)) }}</p>
                 </div>
                 <button type="button" wire:click="closePayoutPanels" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0"><x-icon name="x-mark" class="w-5 h-5" /></button>
             </div>
@@ -117,6 +118,46 @@
                     </div>
                 @endif
 
+                @if ($panel === 'raise')
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach (['increment' => 'Increment', 'decrement' => 'Decrement'] as $val => $text)
+                            <button type="button" wire:click="$set('rsKind', '{{ $val }}')" aria-pressed="{{ $rsKind === $val ? 'true' : 'false' }}" class="pr-pick {{ $rsKind === $val ? 'on' : '' }}">{{ $text }}</button>
+                        @endforeach
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div><label class="{{ $lab }}">By</label>
+                            <select wire:model.live="rsBy" class="{{ $box }} bg-white"><option value="amount">Amount (₹)</option><option value="percent">Percent (%)</option></select></div>
+                        <div><label class="{{ $lab }}">{{ $rsBy === 'percent' ? 'Percent' : 'Amount (₹)' }} <span class="text-red-500">*</span></label>
+                            <input type="number" min="0" step="any" wire:model.live.debounce.400ms="rsValue" class="{{ $box }}">
+                            @error('rsValue')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
+                        <div><label class="{{ $lab }}">From the salary of</label>
+                            <select wire:model="rsFrom" class="{{ $box }} bg-white">@foreach ($rsMonths as $ym => $text)<option value="{{ $ym }}">{{ $text }}</option>@endforeach</select>
+                            @error('rsFrom')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
+                        <div><label class="{{ $lab }}">Reason</label><input type="text" maxlength="255" wire:model="rsNote" placeholder="e.g. Yearly appraisal" class="{{ $box }}"></div>
+                    </div>
+                    <div class="rounded-xl px-4 py-3 flex items-center justify-between gap-3" style="background:#f1f8f6">
+                        <span class="text-sm text-gray-600">New monthly salary</span>
+                        <b class="text-lg tabular-nums" style="color:#0f766e">{{ $rsNew !== null && $rsNew > 0 ? $inr($rsNew) : '—' }}</b>
+                    </div>
+                    <p class="text-xs text-gray-500">Earlier months keep the old salary. A month already paid cannot be picked.</p>
+                    @if ($rsHistory->isNotEmpty())
+                        <div>
+                            <h3 class="text-sm font-semibold text-gray-900 mb-2">Changes so far</h3>
+                            <div class="border border-gray-200 rounded-xl divide-y divide-gray-100">
+                                @foreach ($rsHistory as $c)
+                                    <div class="flex items-center gap-3 px-4 py-2.5 text-sm" wire:key="raise-{{ $c->id }}">
+                                        <span class="min-w-0 flex-1"><span class="block font-medium text-gray-800 tabular-nums">{{ $inr($c->old_salary) }} → {{ $inr($c->new_salary) }}</span>
+                                            <span class="block text-xs text-gray-500 truncate">From {{ \Carbon\Carbon::parse($c->from_month . '-01')->format('F Y') }}{{ $c->note ? ' · ' . $c->note : '' }}</span></span>
+                                        @if ($loop->first && (float) $rsEmp->salary === (float) $c->new_salary)
+                                            <button type="button" wire:click="undoRaise({{ $c->id }})" wire:confirm="Take back this change? The salary goes back to {{ $inr($c->old_salary) }}." class="text-xs font-semibold text-red-600 hover:underline">Undo</button>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                @endif
+
                 @if ($panel === 'settings')
                     <div class="space-y-3">
                         <h3 class="text-sm font-semibold text-gray-900">Office biometric machine</h3>
@@ -145,11 +186,21 @@
                     <div class="space-y-3 border-t border-gray-100 pt-5">
                         <h3 class="text-sm font-semibold text-gray-900">Attendance rules</h3>
                         <div class="grid grid-cols-2 gap-4">
+                            <div><label class="{{ $lab }}">Punch in time</label><input type="time" wire:model.defer="setIn" class="{{ $box }}">@error('setIn')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
+                            <div><label class="{{ $lab }}">Punch out time</label><input type="time" wire:model.defer="setOut" class="{{ $box }}">@error('setOut')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Late after</label><input type="time" wire:model.defer="setLate" class="{{ $box }}">@error('setLate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Half day after</label><input type="time" wire:model.defer="setHalf" class="{{ $box }}">@error('setHalf')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
-                            <div><label class="{{ $lab }}">Weekly off</label>
-                                <select wire:model.defer="setOff" class="{{ $box }} bg-white"><option value="none">None</option>@foreach (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $n => $day)<option value="{{ $n }}">{{ $day }}</option>@endforeach</select></div>
+                            <div><label class="{{ $lab }}">Paid leaves a month</label><input type="number" min="0" max="31" wire:model.defer="setLeaves" class="{{ $box }}">@error('setLeaves')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Pay salaries by (day of next month)</label><input type="number" min="1" max="28" wire:model.defer="setPayDay" class="{{ $box }}">@error('setPayDay')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
+                        </div>
+                        <p class="text-xs text-gray-500">That many absents a month cost nothing; each after them cuts a day's pay. Months already paid stay as they are.</p>
+                        <div>
+                            <p class="text-sm font-medium text-gray-700 mb-2">Weekly off <span class="font-normal text-gray-500">(one or more days)</span></p>
+                            <div class="flex flex-wrap gap-2">
+                                @foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $n => $day)
+                                    <label class="pr-day" wire:key="off-{{ $n }}"><input type="checkbox" value="{{ $n }}" wire:model="setOffs" class="sr-only"><span>{{ $day }}</span></label>
+                                @endforeach
+                            </div>
                         </div>
                         <label class="flex items-start gap-2.5 text-sm text-gray-700"><input type="checkbox" wire:model.defer="setAbsent" class="mt-0.5 rounded border-gray-300 text-blue-600">
                             <span>Mark Absent at night who did not punch<span class="block text-xs text-gray-500">Not on the weekly off, nor on a day nobody punched.</span></span></label>
@@ -165,6 +216,7 @@
                         'all'      => ['savePayAll', 'Record ' . $inr($payAllRows->filter(fn ($r) => in_array((string) $r['emp']->id, array_map('strval', $payAllIds), true))->sum('left'))],
                         'extras'   => ['addExtra', 'Add'],
                         'settings' => ['savePaySettings', 'Save Settings'],
+                        'raise'    => ['saveRaise', 'Save'],
                     };
                 @endphp
                 <button type="button" wire:click="{{ $do }}" wire:loading.attr="disabled" wire:target="{{ $do }}" class="inline-flex items-center px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium rounded-lg">

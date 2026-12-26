@@ -16,7 +16,7 @@ use WireUi\Traits\WireUiActions;
 
 class Payroll extends Component
 {
-    use Concerns\RunsPayout, WireUiActions, WithFileUploads;
+    use Concerns\RunsPayout, Concerns\KeepsStaffRecords, WireUiActions, WithFileUploads;
 
     // ─── Employee Types (superadmin-specific) ─────────────────────────────────
     public const EMP_TYPES = ['user', 'counsellor', 'team', 'management', 'other'];
@@ -32,8 +32,8 @@ class Payroll extends Component
 
     // ─── Active Tab ───────────────────────────────────────────────────────────
     // A tab switch is one step for the header's Back.
-    #[Url(history: true, except: 'employees')]
-    public string $activeTab = 'employees';
+    #[Url(history: true, except: 'analytics')]
+    public string $activeTab = 'analytics';
 
     // ─── Employee Form ────────────────────────────────────────────────────────
     public bool   $showEmpModal     = false;
@@ -134,6 +134,7 @@ class Payroll extends Component
     public function openEmpModal($id = null): void
     {
         $this->resetEmpForm();
+        $this->closeEmpDetailModal();     // Edit is on the View panel, which would lie over the form
 
         if ($id) {
             $emp = SuperAdminEmployee::find($id);
@@ -236,6 +237,10 @@ class Payroll extends Component
             if ($emp?->photo) {
                 Storage::disk('s3')->delete(ltrim(parse_url($emp->photo, PHP_URL_PATH), '/'));
             }
+            if ($emp) {
+                $this->dropStaffDocsOf($emp->id);
+            }
+            $this->closeEmpDetailModal();
             $emp?->delete();
             $this->notification()->success('Employee deleted!');
         }
@@ -250,7 +255,10 @@ class Payroll extends Component
     public function viewEmployee($id): void
     {
         $this->selectedEmployee   = SuperAdminEmployee::find($id);
-        $this->showEmpDetailModal = true;
+        $this->showEmpDetailModal = (bool) $this->selectedEmployee;
+        if ($this->selectedEmployee) {
+            $this->fillSplit($this->selectedEmployee);
+        }
     }
 
     public function closeEmpDetailModal(): void
@@ -299,6 +307,7 @@ class Payroll extends Component
         $this->showSalaryPayPanel = false;
         $this->salaryMonthView    = '';
         $this->closePayoutPanels();
+        $this->closeDocPanel();
     }
 
     // ─── Mark Attendance panel: everyone at once (the school Payroll's) ───────
@@ -505,7 +514,8 @@ class Payroll extends Component
         $out = [];
         foreach ($employees as $emp) {
             $rec = $saved->get($emp->id);
-            $out[$emp->id] = ['status' => $rec ? (string) $rec->status : null, 'remark' => (string) ($rec->note ?? '')];
+            $out[$emp->id] = ['status' => $rec ? (string) $rec->status : null, 'remark' => (string) ($rec->note ?? ''),
+                'in' => (string) ($rec->punch_in ?? ''), 'out' => (string) ($rec->punch_out ?? '')];
         }
 
         return $out;
@@ -801,7 +811,7 @@ class Payroll extends Component
      */
     private function salaryBreakdown(SuperAdminEmployee $emp, $grouped, ?string $month = null): array
     {
-        $base        = (float) $emp->salary;
+        $base        = \App\Support\StaffPayroll::salaryIn($emp, $month ?: $this->salaryMonth);
         $daysInMonth = (int) Carbon::parse(($month ?: $this->salaryMonth) . '-01')->daysInMonth;
 
         $records = $grouped->get($emp->id, collect());
@@ -811,7 +821,7 @@ class Payroll extends Component
         $leave   = $records->where('status', 'leave')->count();
 
         $perDay    = $daysInMonth > 0 ? $base / $daysInMonth : 0;
-        $paidLeave = min($absent, self::PAID_LEAVES_A_MONTH);
+        $paidLeave = min($absent, \App\Support\StaffPayroll::paidLeaves());
         $cutDays   = ($absent - $paidLeave) + 0.5 * $halfDay;
         $deduction = $cutDays * $perDay;
         $payable   = max(0, round($base - $deduction));
@@ -927,6 +937,13 @@ class Payroll extends Component
                 'deduction'  => (float) $b['lop'],
                 'gross'      => (float) $b['gross'],
                 'cut'        => (float) $b['cut'],
+                'earnings'   => $b['earnings'],
+                'deductions' => $b['deductions'],
+                'days'       => $b['days'],
+                'paid_days'  => (float) $b['paid_days'],
+                'fixed'      => $b['fixed'],
+                'stale'      => $b['stale'],
+                'so_far'     => \App\Support\StaffPayroll::soFar($b),
                 'paid'       => (float) $paid->sum('amount'),
                 'payments'   => $paid->map(fn ($p) => [
                     'id'     => $p->id,
@@ -935,6 +952,7 @@ class Payroll extends Component
                     'from'   => $p->paid_by,
                     'remark' => $p->remark,
                     'mode'   => $p->payment_mode,
+                    'ref'    => $p->transaction_id,
                 ])->values()->all(),
             ];
 
@@ -1274,6 +1292,6 @@ class Payroll extends Component
             'salaryPerson',
             'salaryAccount',
             'paymentPeople',
-        ) + $this->payoutView($allEmployees));
+        ) + $this->payoutView($allEmployees) + $this->recordsView($allEmployees, $salaryPerson));
     }
 }

@@ -7,6 +7,7 @@ use App\Models\SuperAdmin\SuperAdminAttendance;
 use App\Models\SuperAdmin\SuperAdminEmployee;
 use App\Models\SuperAdmin\SuperAdminPayslip;
 use App\Models\SuperAdmin\SuperAdminSalaryAdjustment;
+use App\Models\SuperAdmin\SuperAdminSalaryChange;
 use App\Models\SuperAdmin\SuperAdminSalaryPayment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -21,9 +22,9 @@ use Illuminate\Support\Facades\Schema;
  *                on the employee + the month's extra deductions (advance …)
  *   Net pay    = earnings − deductions
  *
- * Loss of pay is Payroll's own rule: the month's first absent is a paid
- * leave, each after it cuts a day, a half day half of one; a day not marked
- * is paid.
+ * Loss of pay is Payroll's own rule: the month's first absents (one, or as
+ * many as Payroll Settings give) are paid leaves, each after them cuts a day,
+ * a half day half of one; a day not marked is paid.
  *
  * Once a finished month is paid or its slip given, its figures are kept
  * (super_admin_payslips), so a later raise or edit never rewrites them.
@@ -45,6 +46,96 @@ class StaffPayroll
         }
 
         return (bool) app($key);
+    }
+
+    /** The employee's own heads in the split, and the documents kept for them (2026-12-26, later). */
+    public static function splitReady(): bool
+    {
+        return self::has('staff.payroll.split', fn () => Schema::hasColumn('super_admin_employees', 'salary_split'));
+    }
+
+    public static function docsReady(): bool
+    {
+        return self::has('staff.payroll.docs', fn () => Schema::hasTable('super_admin_employee_documents'));
+    }
+
+    /** Increments and decrements, each from a month on. */
+    public static function changesReady(): bool
+    {
+        return self::has('staff.payroll.changes', fn () => Schema::hasTable('super_admin_salary_changes'));
+    }
+
+    /** Absents a month that cost nothing (Payroll Settings). */
+    public static function paidLeaves(): int
+    {
+        return min(31, max(0, (int) (Platform::get('payroll_paid_leaves') ?? Payroll::PAID_LEAVES_A_MONTH)));
+    }
+
+    /**
+     * The monthly salary in a month: the one before the first change that
+     * starts later, or today's. $changes: this person's, oldest first.
+     */
+    public static function salaryIn(SuperAdminEmployee $emp, string $month, ?Collection $changes = null): float
+    {
+        $changes ??= self::changesReady()
+            ? SuperAdminSalaryChange::where('super_admin_employee_id', $emp->id)->orderBy('id')->get() : collect();
+        $later = $changes->first(fn ($c) => $c->from_month > $month);
+
+        return (float) ($later ? $later->old_salary : $emp->salary);
+    }
+
+    private static function has(string $key, \Closure $check): bool
+    {
+        if (!app()->bound($key)) {
+            try {
+                $has = $check();
+            } catch (\Throwable $e) {
+                $has = false;
+            }
+            app()->instance($key, $has);
+        }
+
+        return (bool) app($key);
+    }
+
+    /** @return list<array{kind: string, label: string, amount: float}> */
+    public static function ownHeads(SuperAdminEmployee $emp): array
+    {
+        $list = is_array($emp->salary_split) ? $emp->salary_split : [];
+
+        return array_values(array_filter($list, fn ($x) => is_array($x) && isset($x['kind'], $x['label'], $x['amount']) && (float) $x['amount'] > 0));
+    }
+
+    /** The running month's salary earned by today: a day's pay for each day gone, less the days cut. */
+    public static function soFar(array $f): float
+    {
+        return (float) max(0, round($f['per_day'] * (min(now()->day, $f['days']) - $f['cut_days'])));
+    }
+
+    /**
+     * A new split goes on the slips already kept too, where it changes nobody's
+     * money: the same salary, and either nothing paid yet or the same net pay.
+     */
+    public static function resplit(SuperAdminEmployee $emp): void
+    {
+        if (!self::ready()) {
+            return;
+        }
+        $paid = SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)->where('status', 'paid')->pluck('month')->flip();
+        foreach (SuperAdminPayslip::where('super_admin_employee_id', $emp->id)->get() as $slip) {
+            $f = $slip->data['figures'];
+            if ((float) $f['base'] !== (float) $emp->salary) {
+                continue;
+            }
+            $marks  = SuperAdminAttendance::where('super_admin_employee_id', $emp->id)
+                ->whereDate('date', '>=', $slip->month . '-01')
+                ->whereDate('date', '<=', Carbon::parse($slip->month . '-01')->endOfMonth()->toDateString())->get();
+            $extras = SuperAdminSalaryAdjustment::where('super_admin_employee_id', $emp->id)->where('month', $slip->month)->orderBy('id')->get();
+            $new    = self::calculate($emp, $slip->month, $marks, $extras);
+            if (!$paid->has($slip->month) || $new['net'] == $f['net']) {
+                $slip->update(['data' => ['figures' => $new, 'person' => self::person($emp)]]);
+            }
+        }
     }
 
     public static function isMonth(?string $month): bool
@@ -70,15 +161,15 @@ class StaffPayroll
     }
 
     /** One month of one employee, worked out from its marks and extras. */
-    public static function calculate(SuperAdminEmployee $emp, string $month, Collection $marks, Collection $extras): array
+    public static function calculate(SuperAdminEmployee $emp, string $month, Collection $marks, Collection $extras, ?float $salary = null): array
     {
-        $base = (float) $emp->salary;
+        $base = $salary ?? (float) $emp->salary;
         $days = (int) Carbon::parse($month . '-01')->daysInMonth;
         $n    = $marks->map(fn ($r) => (string) $r->status)->countBy();
 
         $absent    = (int) ($n['absent'] ?? 0);
         $half      = (int) ($n['half_day'] ?? 0);
-        $paidLeave = min($absent, Payroll::PAID_LEAVES_A_MONTH);
+        $paidLeave = min($absent, self::paidLeaves());
         $cutDays   = ($absent - $paidLeave) + 0.5 * $half;
         $perDay    = $days > 0 ? $base / $days : 0;
         $byDays    = max(0, round($base - $cutDays * $perDay));
@@ -90,6 +181,12 @@ class StaffPayroll
             'Conveyance Allowance' => (float) $emp->conveyance,
             'Special Allowance'    => (float) $emp->special_allowance,
         ], fn ($v) => $v > 0);
+        $own = self::ownHeads($emp);
+        foreach ($own as $x) {
+            if ($x['kind'] === 'earning') {
+                $parts[$x['label']] = ($parts[$x['label']] ?? 0) + (float) $x['amount'];
+            }
+        }
         if (array_sum($parts) > $base) {
             $parts = [];
         }
@@ -106,6 +203,11 @@ class StaffPayroll
         foreach (['Provident Fund' => $emp->pf, 'Professional Tax' => $emp->professional_tax, 'TDS (Income Tax)' => $emp->tds] as $label => $amount) {
             if ((float) $amount > 0) {
                 $deductions[] = $line($label, $amount);
+            }
+        }
+        foreach ($own as $x) {
+            if ($x['kind'] === 'deduction') {
+                $deductions[] = $line($x['label'], $x['amount']);
             }
         }
         foreach ($extras as $x) {
@@ -167,16 +269,19 @@ class StaffPayroll
                 ->get()->keyBy(fn ($r) => $key($r->super_admin_employee_id, $r->month));
         }
 
+        $changes = self::changesReady()
+            ? SuperAdminSalaryChange::whereIn('super_admin_employee_id', $ids)->orderBy('id')->get()->groupBy('super_admin_employee_id') : collect();
+
         $out = [];
         for ($m = Carbon::parse($from . '-01'); $m->format('Y-m') <= $to; $m->addMonthNoOverflow()) {
             $ym = $m->format('Y-m');
             foreach ($employees as $emp) {
                 $k     = $key($emp->id, $ym);
-                $live  = self::calculate($emp, $ym, $marks->get($k, collect()), $extras->get($k, collect()));
+                $live  = self::calculate($emp, $ym, $marks->get($k, collect()), $extras->get($k, collect()), self::salaryIn($emp, $ym, $changes->get($emp->id, collect())));
                 $kept  = $slips->get($k)?->data['figures'] ?? null;
                 $out[$emp->id][$ym] = ($kept ?: $live) + [
                     'fixed' => (bool) $kept,
-                    'stale' => $kept && ($kept['cut_days'] != $live['cut_days'] || $kept['present'] != $live['present']),
+                    'stale' => $kept && ($kept['absent'] != $live['absent'] || $kept['half'] != $live['half'] || $kept['present'] != $live['present']),
                 ];
             }
         }
@@ -331,7 +436,7 @@ class StaffPayroll
             ->setOption('defaultFont', 'DejaVu Sans')
             ->output();
         try {
-            $bytes = $draw(PdfFonts::faceCss());
+            $bytes = $draw(PdfFonts::siteCss());
         } catch (\Throwable $e) {
             logger()->warning('Salary slip fonts failed: ' . $e->getMessage());
             $bytes = $draw('');
