@@ -6,6 +6,8 @@ use App\Models\Biometric\BiometricDevice;
 use App\Support\Biometric;
 use App\Support\BiometricFk;
 use App\Support\BiometricPunches;
+use App\Support\StaffBiometric;
+use App\Models\SuperAdmin\StaffBiometricDevice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -26,12 +28,18 @@ use Illuminate\Support\Facades\Cache;
  */
 class BiometricFkController extends Controller
 {
+    /** SuperLMS's own office machine, when the one calling is no school's. */
+    private ?StaffBiometricDevice $office = null;
+
     public function handle(Request $request): Response
     {
         $code  = strtolower(trim((string) $request->server('HTTP_REQUEST_CODE')));
         $trans = substr(trim((string) $request->server('HTTP_TRANS_ID')), 0, 16);
 
         $device = $this->device($request);
+        if (!$device && $this->office) {
+            return $this->office($request, $code, $trans);
+        }
         if (!$device) {
             // Not an answer of OK: the machine keeps its punches until it is added.
             return $this->reply($code === 'receive_cmd' ? 'ERROR_NO_CMD' : 'ERROR', $trans);
@@ -73,6 +81,33 @@ class BiometricFkController extends Controller
         return $this->reply('OK', $trans);
     }
 
+    /** The office's own machine: its clock is kept right and its punches mark Payroll. Nothing else is sent to it. */
+    private function office(Request $request, string $code, string $trans): Response
+    {
+        $as = StaffBiometric::proxy($this->office);
+
+        if ($code === 'receive_cmd') {
+            BiometricFk::clockSeen($as, BiometricFk::parse((string) $request->getContent())[0]);
+            $work = BiometricFk::nextWork($as);
+
+            return $work
+                ? $this->reply('OK', $work['trans'], $work['code'], $work['body'])
+                : $this->reply('ERROR_NO_CMD');
+        }
+
+        $body = $this->wholeBody($request, $as, $code, $trans);
+        if ($body !== null) {
+            [$json] = BiometricFk::parse($body);
+            if ($code === 'realtime_glog' && ($line = BiometricFk::punchLine($as, $json)) !== null) {
+                StaffBiometric::receive($this->office, $line);
+            } elseif ($code === 'send_cmd_result') {
+                BiometricFk::finish($as, $trans, (string) $request->server('HTTP_CMD_RETURN_CODE'));
+            }
+        }
+
+        return $this->reply('OK', $trans);
+    }
+
     private function device(Request $request): ?BiometricDevice
     {
         $serial = strtoupper(trim((string) $request->server('HTTP_DEV_ID')));
@@ -81,6 +116,9 @@ class BiometricFkController extends Controller
         }
 
         $device = BiometricDevice::where('serial_number', $serial)->first();
+        if (!$device && ($this->office = StaffBiometric::machine($serial, $request->ip(), 'fk'))) {
+            return null;
+        }
         if (!$device) {
             Biometric::noteUnknown($serial, $request->ip());
             return null;

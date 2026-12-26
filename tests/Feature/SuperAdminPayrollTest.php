@@ -108,19 +108,19 @@ class SuperAdminPayrollTest extends TestCase
         parent::tearDown();
     }
 
-    private function text(string $html): string
+    protected function text(string $html): string
     {
         return preg_replace('/\s+/', ' ', strip_tags($html));
     }
 
-    private function employee(string $name, string $type, float $salary, array $more = []): int
+    protected function employee(string $name, string $type, float $salary, array $more = []): int
     {
         return DB::table('super_admin_employees')->insertGetId($more + [
             'name' => $name, 'type' => $type, 'salary' => $salary, 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 
-    private function mark(int $emp, string $date, string $status): void
+    protected function mark(int $emp, string $date, string $status): void
     {
         DB::table('super_admin_attendances')->insert([
             'super_admin_employee_id' => $emp, 'date' => $date, 'status' => $status, 'created_at' => now(), 'updated_at' => now(),
@@ -138,8 +138,9 @@ class SuperAdminPayrollTest extends TestCase
         $html = Livewire::test(Payroll::class)->html();
         $text = $this->text($html);
 
-        $this->assertStringContainsString('Employee Mobile Attendance · Oct Salary Actions', $text);
-        $this->assertStringContainsString('Asha Verma Counsellor · Senior Counsellor 9876500001 1.5 / 3 ₹31,000', $text);
+        // A card each since 2026-12-26.
+        $this->assertStringContainsString("Asha Verma Counsellor · Senior Counsellor SL001 Salary ₹31,000 Oct days 1.5 / 3", $text);
+        $this->assertStringContainsString("Mobile: 9876500001", $text);
         $this->assertStringNotContainsString('rounded-full font-medium border capitalize', $html);
     }
 

@@ -3,7 +3,7 @@
 
     {{-- The school Payroll's screen (livewire/admin/payroll) with the Super
          Admin's own staff and types: the same header, tabs and filter bars,
-         the list with this month's attendance, Mark Attendance as one slide-in
+         the employees as cards, Payout for the month's salaries, Mark Attendance as one slide-in
          for everyone, Mark Salary as one person's account month by month, and
          Payments filtered by type → person → month. The Add / Edit form keeps
          its fields as they were. --}}
@@ -23,6 +23,7 @@
             'other'      => 'Other',
         ];
         $typeName = fn ($t) => $typeOptions[$t] ?? ucfirst((string) $t);
+        $payIcon  = 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z';
     @endphp
 
     {{-- ══════════ STICKY: HEADER + TABS + FILTERS ══════════ --}}
@@ -52,10 +53,29 @@
                     </button>
                 @endif
 
+                {{-- The office's machine, its timings and the pay day --}}
+                @if (in_array($activeTab, ['attendance', 'payout'], true))
+                    <button type="button" wire:click="openPaySettings" title="Biometric machine, timings and pay day"
+                        class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-lg transition-colors">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $payIcon }}" /></svg>
+                        {{ $activeTab === 'attendance' ? 'Biometric' : 'Settings' }}
+                    </button>
+                @endif
+                @if ($activeTab === 'payout' && ($payoutSum['left'] ?? 0) > 0 && ($payoutSum['over'] ?? false))
+                    <button type="button" wire:click="openPayAll"
+                        class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
+                        Pay All Due
+                    </button>
+                @endif
+
                 {{-- Mark Salary tab: Add Payment on a month's own screen, for that month
                      (the months list has none) --}}
                 @if ($activeTab === 'salary' && $salaryPerson && $salaryMonthView !== ''
                     && collect($salaryAccount['months'] ?? [])->contains('ym', $salaryMonthView))
+                    @if ($salaryMonthView < now()->format('Y-m'))
+                        <button type="button" wire:click="downloadSlip({{ $salaryPerson->id }}, '{{ $salaryMonthView }}')"
+                            class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-lg transition-colors">Salary Slip</button>
+                    @endif
                     <button wire:click="openSalaryPayment('{{ $salaryMonthView }}')"
                         class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700
                                text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
@@ -90,7 +110,7 @@
     {{-- ══════════ TABS ══════════ --}}
     <div class="bg-white border-b border-gray-200 px-4 sm:px-6">
         <nav class="flex gap-1 overflow-x-auto">
-            @foreach (['employees' => 'Employees', 'attendance' => 'Attendance', 'salary' => 'Mark Salary', 'payments' => 'Payments'] as $tab => $label)
+            @foreach (['employees' => 'Employees', 'attendance' => 'Attendance', 'payout' => 'Payout', 'salary' => 'Salary Account', 'payments' => 'Payments'] as $tab => $label)
                 <button wire:click="$set('activeTab', '{{ $tab }}')"
                     class="py-3 px-4 text-sm font-medium whitespace-nowrap border-b-2 transition-colors
                         {{ $activeTab === $tab ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700' }}">
@@ -138,8 +158,8 @@
         </div>
 
     @elseif ($activeTab === 'attendance' && $attendanceMode === 'view')
-        {{-- Two ways in, and nothing else: a type and then one of its people (that
-             person's months), or a date (everyone, that day). --}}
+        {{-- Two ways in: a person (their months), or a date (everyone, that day).
+             The type is optional and only shortens either list (2026-12-26). --}}
         <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-3">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
@@ -147,17 +167,15 @@
                     Filter by:
                 </div>
                 <select wire:model.live="filterAttendanceType" class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
-                    <option value="">Select type</option>
+                    <option value="">All types</option>
                     @foreach ($typeOptions as $val => $label)<option value="{{ $val }}">{{ $label }}</option>@endforeach
                 </select>
-                <select wire:model.live="attEmpId" @disabled(!$filterAttendanceType)
+                <select wire:model.live="attEmpId"
                     class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <option value="">{{ $filterAttendanceType ? 'Select ' . mb_strtolower($typeName($filterAttendanceType)) : 'Select a type first' }}</option>
-                    @if ($filterAttendanceType)
-                        @foreach ($attEmployees as $emp)
-                            <option value="{{ $emp->id }}">{{ $emp->name }}</option>
-                        @endforeach
-                    @endif
+                    <option value="">Select employee</option>
+                    @foreach ($attEmployees as $emp)
+                        <option value="{{ $emp->id }}">{{ $emp->name }}</option>
+                    @endforeach
                 </select>
                 <span class="text-gray-300 text-xs">or</span>
                 <div class="flex items-center gap-1.5">
@@ -175,7 +193,7 @@
         </div>
 
     @elseif ($activeTab === 'salary')
-        {{-- A type, then one of its people: the tab is that person's salary account. --}}
+        {{-- A person (the type only shortens the list): the tab is their salary account. --}}
         <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-3">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
@@ -183,12 +201,12 @@
                     Filter by:
                 </div>
                 <select wire:model.live="salaryType" class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
-                    <option value="">Select type</option>
+                    <option value="">All types</option>
                     @foreach ($typeOptions as $val => $label)<option value="{{ $val }}">{{ $label }}</option>@endforeach
                 </select>
-                <select wire:model.live="salaryEmpId" @disabled(!$salaryType)
+                <select wire:model.live="salaryEmpId"
                     class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <option value="">{{ $salaryType ? 'Select ' . mb_strtolower($typeName($salaryType)) : 'Select a type first' }}</option>
+                    <option value="">Select employee</option>
                     @foreach ($salaryPeople as $emp)
                         <option value="{{ $emp->id }}">{{ $emp->name }}</option>
                     @endforeach
@@ -213,7 +231,7 @@
         </div>
 
     @elseif ($activeTab === 'payments')
-        {{-- A type, then one of its people, then the month. Nothing picked: every payment. --}}
+        {{-- A type, a person, a month — each on its own or together. Nothing picked: every payment. --}}
         <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-3">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
@@ -224,9 +242,9 @@
                     <option value="">All types</option>
                     @foreach ($typeOptions as $val => $label)<option value="{{ $val }}">{{ $label }}</option>@endforeach
                 </select>
-                <select wire:model.live="filterPaymentEmpId" @disabled(!$filterPaymentType)
+                <select wire:model.live="filterPaymentEmpId"
                     class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <option value="">{{ $filterPaymentType ? 'All ' . mb_strtolower($typeName($filterPaymentType)) . 's' : 'Select a type first' }}</option>
+                    <option value="">All employees</option>
                     @foreach ($paymentPeople as $emp)
                         <option value="{{ $emp->id }}">{{ $emp->name }}</option>
                     @endforeach
@@ -251,83 +269,7 @@
         {{-- ══════════ EMPLOYEES TAB ══════════ --}}
         @if ($activeTab === 'employees')
 
-            {{-- Employee list (table). Under the name: the type, and the designation
-                 when it says more. After the mobile: this month's attendance so
-                 far, present days out of working days. --}}
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full">
-                        <thead class="bg-gray-50 border-b border-gray-200">
-                            <tr>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 w-10">#</th>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Employee</th>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Mobile</th>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Attendance · {{ now()->format('M') }}</th>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Salary</th>
-                                <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-100">
-                            @forelse ($employeesList as $i => $emp)
-                                @php
-                                    $typeLabel = $typeName($emp->type);
-                                    $subLine   = $typeLabel;
-                                    $says = trim((string) $emp->designation);
-                                    if ($says !== '' && mb_strtolower($says) !== mb_strtolower($typeLabel)) {
-                                        $subLine .= ' · ' . $says;
-                                    }
-                                    $att  = $monthAttendance[$emp->id] ?? null;
-                                    $days = $att ? rtrim(rtrim(number_format($att['present'], 1), '0'), '.') : null;
-                                @endphp
-                                <tr class="hover:bg-gray-50/60 transition-colors" wire:key="emp-{{ $emp->id }}">
-                                    <td class="px-4 py-3 text-xs text-gray-400">{{ $i + 1 }}</td>
-                                    <td class="px-4 py-3">
-                                        <div class="flex items-center gap-2.5">
-                                            @if ($emp->photo)
-                                                <img src="{{ $emp->photo }}" class="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0">
-                                            @else
-                                                <div class="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
-                                                    <span class="text-xs font-bold text-gray-600">{{ strtoupper(substr($emp->name, 0, 1)) }}</span>
-                                                </div>
-                                            @endif
-                                            <div class="min-w-0">
-                                                <p class="text-sm font-medium text-gray-800 truncate">{{ $emp->name }}</p>
-                                                <p class="text-xs text-gray-400 truncate">{{ $subLine }}</p>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="px-4 py-3 text-sm text-gray-600">{{ $emp->mobile ?: '—' }}</td>
-                                    <td class="px-4 py-3 text-sm text-gray-600 tabular-nums whitespace-nowrap">
-                                        @if ($att && $att['working'] > 0)
-                                            <span title="Present {{ $days }} of {{ $att['working'] }} working days this month — absent {{ $att['absent'] }}, half day {{ $att['half'] }}">
-                                                <span class="font-semibold text-gray-800">{{ $days }}</span> / {{ $att['working'] }}
-                                            </span>
-                                        @else
-                                            <span class="text-gray-400" title="Not marked yet this month">—</span>
-                                        @endif
-                                    </td>
-                                    <td class="px-4 py-3 text-sm font-bold text-emerald-700">₹{{ number_format($emp->salary, 0) }}</td>
-                                    <td class="px-4 py-3">
-                                        <div class="flex items-center justify-center gap-1">
-                                            <button wire:click="viewEmployee({{ $emp->id }})" title="View" class="p-1.5 rounded-md text-blue-600 hover:bg-blue-50 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                            </button>
-                                            <button wire:click="openEmpModal({{ $emp->id }})" title="Edit" class="p-1.5 rounded-md text-amber-600 hover:bg-amber-50 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                                            </button>
-                                            <button wire:click="confirmDeleteEmployee({{ $emp->id }})" title="Delete" class="p-1.5 rounded-md text-red-600 hover:bg-red-50 transition-colors">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="6" class="px-4 py-12 text-center text-sm text-gray-400">No employees found.</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            @include('livewire.super-admin.partials.payroll-cards')
         @endif
 
         {{-- ══════════ ATTENDANCE TAB ══════════ --}}
@@ -542,11 +484,16 @@
                 <div class="bg-white rounded-xl border border-gray-200 p-10 sm:p-12 text-center">
                     <p class="text-sm text-gray-600 font-medium">Use the filter above to view attendance.</p>
                     <div class="text-xs text-gray-400 mt-2 space-y-0.5">
-                        <p>Pick a <strong class="font-medium text-gray-500">type</strong>, then a person, to see their months.</p>
+                        <p>Pick an <strong class="font-medium text-gray-500">employee</strong> to see their months.</p>
                         <p>Or pick a <strong class="font-medium text-gray-500">date</strong> to see everyone's attendance that day.</p>
                     </div>
                 </div>
             @endif
+        @endif
+
+        {{-- ══════════ PAYOUT TAB ══════════ --}}
+        @if ($activeTab === 'payout')
+            @include('livewire.super-admin.partials.payroll-payout')
         @endif
 
         {{-- ══════════ SALARY TAB ══════════
@@ -605,6 +552,9 @@
                                 {{ $days($m['cut_days']) }} day{{ (float) $m['cut_days'] === 1.0 ? '' : 's' }} cut · {{ $money($m['deduction']) }}
                             @else
                                 Nothing cut
+                            @endif
+                            @if ($m['gross'] != $m['base'] || $m['cut'] != $m['deduction'])
+                                <br>Earnings {{ $money($m['gross']) }} · all deductions {{ $money($m['cut']) }}
                             @endif
                         </p>
                     </div>
@@ -786,7 +736,7 @@
                 {{-- ─── PROMPT (nobody picked yet) ─── --}}
                 <div class="bg-white rounded-xl border border-gray-200 p-10 sm:p-12 text-center">
                     <p class="text-sm text-gray-600 font-medium">Use the filter above to open someone's salary.</p>
-                    <p class="text-xs text-gray-400 mt-2">Pick a <strong class="font-medium text-gray-500">type</strong>, then a person — their months since April follow; open a month to add a payment.</p>
+                    <p class="text-xs text-gray-400 mt-2">Pick an <strong class="font-medium text-gray-500">employee</strong> — their months since April follow; open a month to add a payment.</p>
                 </div>
             @endif
         @endif
@@ -807,6 +757,7 @@
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Paid By</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Status</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Date</th>
+                                <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
@@ -819,7 +770,7 @@
                                     </td>
                                     <td class="px-4 py-3 text-sm text-gray-700">{{ \Carbon\Carbon::parse($payment->month . '-01')->format('M Y') }}</td>
                                     <td class="px-4 py-3 text-sm font-bold text-gray-800">₹{{ number_format($payment->amount, 0) }}</td>
-                                    <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ str_replace('_', ' ', $payment->payment_mode) }}</td>
+                                    <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ str_replace('_', ' ', $payment->payment_mode) }}@if ($payment->transaction_id)<p class="text-xs text-gray-400 normal-case">{{ $payment->transaction_id }}</p>@endif</td>
                                     <td class="px-4 py-3 text-sm text-gray-600">{{ $payment->paid_by ?? '—' }}</td>
                                     <td class="px-4 py-3">
                                         @if ($payment->status === 'paid')
@@ -829,9 +780,18 @@
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 text-xs text-gray-600">{{ $payment->payment_date?->format('d M Y') ?? '—' }}</td>
+                                    <td class="px-4 py-3">
+                                        <div class="flex items-center justify-center gap-1">
+                                            @if ($payment->employee && $payment->month < now()->format('Y-m'))
+                                                <button type="button" wire:click="downloadSlip({{ $payment->super_admin_employee_id }}, '{{ $payment->month }}')" title="Salary slip" aria-label="Salary slip" class="p-1.5 rounded-md text-blue-600 hover:bg-blue-50"><x-icon name="arrow-down-tray" class="w-4 h-4" /></button>
+                                            @endif
+                                            <button type="button" wire:click="editPayment({{ $payment->id }})" title="Edit" aria-label="Edit" class="p-1.5 rounded-md text-amber-600 hover:bg-amber-50"><x-icon name="pencil-square" class="w-4 h-4" /></button>
+                                            <button type="button" wire:click="deletePayment({{ $payment->id }})" wire:confirm="Delete this payment of ₹{{ number_format($payment->amount, 0) }} to {{ $payment->employee?->name ?? 'staff' }}? It also leaves the Ledger." title="Delete" aria-label="Delete" class="p-1.5 rounded-md text-red-600 hover:bg-red-50"><x-icon name="trash" class="w-4 h-4" /></button>
+                                        </div>
+                                    </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="8" class="px-4 py-10 text-center text-sm text-gray-400">No payment records found</td></tr>
+                                <tr><td colspan="9" class="px-4 py-10 text-center text-sm text-gray-400">No payment records found</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -870,7 +830,7 @@
                             @endif
                         </div>
                         <div>
-                            <label class="text-sm font-medium text-gray-700">Photo</label>
+                            <label class="text-sm font-medium text-gray-700">Photo <span class="font-normal text-gray-400">(up to 2 MB)</span></label>
                             <input type="file" wire:model="empPhoto" accept="image/*" class="mt-1 block text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 file:text-xs file:font-medium hover:file:bg-blue-100" />
                             <div wire:loading wire:target="empPhoto" class="text-xs text-gray-400 mt-1">Uploading…</div>
                             @error('empPhoto')<p class="text-xs text-rose-500 mt-1">{{ $message }}</p>@enderror
@@ -926,6 +886,8 @@
                         <input type="text" wire:model.defer="empAddress" placeholder="Address" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                     </div>
 
+                    @include('livewire.super-admin.partials.payroll-pay-fields')
+
                     {{-- Bank details --}}
                     <div class="border border-gray-200 rounded-xl p-4 space-y-4 bg-gray-50">
                         <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Bank Details</h4>
@@ -972,6 +934,7 @@
     @if ($showEmpDetailModal && $selectedEmployee)
         @php
             $evDetails = [
+                'Employee ID'  => $selectedEmployee->code,
                 'Designation'  => $selectedEmployee->designation ?: 'N/A',
                 'Type'         => $typeName($selectedEmployee->type),
                 'Mobile'       => $selectedEmployee->mobile ?: 'N/A',
@@ -979,6 +942,16 @@
                 'Salary'       => '₹' . number_format($selectedEmployee->salary, 0),
                 'Joining Date' => $selectedEmployee->joining_date ? \Carbon\Carbon::parse($selectedEmployee->joining_date)->format('d M Y') : 'N/A',
             ];
+            foreach (['HRA' => 'hra', 'Conveyance' => 'conveyance', 'Special Allowance' => 'special_allowance', 'PF' => 'pf', 'Professional Tax' => 'professional_tax', 'TDS' => 'tds'] as $evLabel => $evField) {
+                if ((float) $selectedEmployee->$evField > 0) {
+                    $evDetails[$evLabel] = '₹' . number_format((float) $selectedEmployee->$evField, 0) . ' a month';
+                }
+            }
+            foreach (['PAN' => 'pan', 'UAN' => 'uan', 'Machine No.' => 'biometric_no'] as $evLabel => $evField) {
+                if ($selectedEmployee->$evField) {
+                    $evDetails[$evLabel] = $selectedEmployee->$evField;
+                }
+            }
             if ($selectedEmployee->address) {
                 $evDetails['Address'] = $selectedEmployee->address;
             }
@@ -1320,6 +1293,8 @@
         </div>
     </div>
     @endif
+
+    @include('livewire.super-admin.partials.payroll-panels')
 
     {{-- ══════════ DELETE EMPLOYEE CONFIRM ══════════ --}}
     @if ($pendingDeleteEmpId)

@@ -6,6 +6,8 @@ use App\Models\Biometric\BiometricCommand;
 use App\Models\Biometric\BiometricDevice;
 use App\Support\Biometric;
 use App\Support\BiometricPunches;
+use App\Support\StaffBiometric;
+use App\Models\SuperAdmin\StaffBiometricDevice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -27,9 +29,12 @@ use Illuminate\Http\Response;
  */
 class BiometricPushController extends Controller
 {
+    /** SuperLMS's own office machine, when the one calling is no school's. */
+    private ?StaffBiometricDevice $office = null;
+
     public function handshake(Request $request): Response
     {
-        $device = $this->device($request);
+        $device = $this->device($request) ?? $this->office;
         if (!$device) {
             return $this->text('OK');
         }
@@ -52,6 +57,14 @@ class BiometricPushController extends Controller
     public function receive(Request $request): Response
     {
         $device = $this->device($request);
+        if (!$device && $this->office && strtoupper((string) $request->query('table', '')) === 'ATTLOG') {
+            $n = StaffBiometric::receive($this->office, (string) $request->getContent());
+            if ($stamp = substr((string) $request->query('Stamp', ''), 0, 32)) {
+                $this->office->update(['attlog_stamp' => $stamp]);
+            }
+
+            return $this->text('OK: ' . $n);
+        }
         if (!$device) {
             return $this->text('OK');
         }
@@ -142,6 +155,9 @@ class BiometricPushController extends Controller
         }
 
         $device = BiometricDevice::where('serial_number', $serial)->first();
+        if (!$device && ($this->office = StaffBiometric::machine($serial, $request->ip()))) {
+            return null;
+        }
         if (!$device) {
             Biometric::noteUnknown($serial, $request->ip());
             return null;

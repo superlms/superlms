@@ -16,7 +16,7 @@ use WireUi\Traits\WireUiActions;
 
 class Payroll extends Component
 {
-    use WireUiActions, WithFileUploads;
+    use Concerns\RunsPayout, WireUiActions, WithFileUploads;
 
     // ─── Employee Types (superadmin-specific) ─────────────────────────────────
     public const EMP_TYPES = ['user', 'counsellor', 'team', 'management', 'other'];
@@ -155,6 +155,7 @@ class Payroll extends Component
             $this->empJoiningDate   = $emp->joining_date?->format('Y-m-d') ?? '';
             $this->empExistingPhoto = $emp->photo;
         }
+        $this->fillPayFields($id ? $emp : null);
 
         $this->showEmpModal = true;
     }
@@ -174,13 +175,13 @@ class Payroll extends Component
             'empAccountNo'   => 'nullable|regex:/^\d{6,20}$/',
             'empBranch'      => 'nullable|string|max:100',
             'empIfsc'        => 'nullable|regex:/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/',
-            'empPhoto'       => 'nullable|image|max:1024', // 1 MB
-        ], [
+            'empPhoto'       => 'nullable|image|max:2048', // 2 MB
+        ] + $this->payFieldRules(), [
             'empMobile.regex'    => 'Enter a valid 10-digit mobile number.',
             'empAccountNo.regex' => 'Account number must be 6–20 digits.',
             'empIfsc.regex'      => 'Enter a valid IFSC code (e.g. HDFC0001234).',
-            'empPhoto.max'       => 'Photo must be 1 MB or smaller.',
-        ]);
+            'empPhoto.max'       => 'Photo must be 2 MB or smaller.',
+        ] + $this->payFieldMessages(), $this->payFieldNames());
 
         $data = [
             'name'             => $this->empName,
@@ -196,7 +197,7 @@ class Payroll extends Component
             'bank_branch'      => $this->empBranch,
             'bank_ifsc'        => $this->empIfsc ? strtoupper($this->empIfsc) : null,
             'joining_date'     => $this->empJoiningDate ?: null,
-        ];
+        ] + $this->payFieldData();
 
         if ($this->empPhoto) {
             if ($this->empExistingPhoto) {
@@ -278,6 +279,7 @@ class Payroll extends Component
             'empExistingPhoto',
         ]);
         $this->empType = 'user';
+        $this->resetPayFields();
     }
 
     public function closeEmpModal(): void
@@ -296,6 +298,7 @@ class Payroll extends Component
         $this->closeMarkPanel();
         $this->showSalaryPayPanel = false;
         $this->salaryMonthView    = '';
+        $this->closePayoutPanels();
     }
 
     // ─── Mark Attendance panel: everyone at once (the school Payroll's) ───────
@@ -419,6 +422,9 @@ class Payroll extends Component
                     }
 
                     $values = ['status' => $status, 'note' => $remark !== '' ? $remark : null];
+                    if (\App\Support\StaffBiometric::ready()) {
+                        $values['source'] = null;     // by hand now: the machine leaves it
+                    }
                     $rec
                         ? $rec->update($values)
                         : SuperAdminAttendance::create($values + ['super_admin_employee_id' => $emp->id, 'date' => $date]);
@@ -505,13 +511,10 @@ class Payroll extends Component
         return $out;
     }
 
-    /** Picking a type starts over on that type's people (and leaves the date view). */
+    /** Picking a type starts over on that type's people; a date picked stays. */
     public function updatedFilterAttendanceType(): void
     {
         $this->attEmpId = '';
-        if ($this->filterAttendanceType !== '') {
-            $this->attendanceDate = '';
-        }
     }
 
     /** Open the marking screen (defaults the mark date to today). */
@@ -536,8 +539,7 @@ class Payroll extends Component
     {
         $this->attendanceDraft = [];
         if ($this->attendanceDate !== '') {
-            $this->attEmpId             = '';
-            $this->filterAttendanceType = '';
+            $this->attEmpId = '';
         }
     }
 
@@ -893,10 +895,8 @@ class Payroll extends Component
         }
         $now = now()->startOfMonth();
 
-        // The period's attendance, by month.
-        $attendance = SuperAdminAttendance::where('super_admin_employee_id', $emp->id)
-            ->whereDate('date', '>=', $start->toDateString())
-            ->get()->groupBy(fn ($r) => Carbon::parse($r->date)->format('Y-m'));
+        // Each month as the Payout tab and the salary slip have it.
+        $figures = \App\Support\StaffPayroll::figures(collect([$emp]), $start->format('Y-m'), $now->format('Y-m'))[$emp->id] ?? [];
 
         // What was paid, by the month it is recorded against.
         $payments = SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)
@@ -908,7 +908,7 @@ class Payroll extends Component
         $totalPayable = $totalPaid = 0.0;
         for ($m = $start->copy(); $m->lte($now); $m->addMonthNoOverflow()) {
             $ym   = $m->format('Y-m');
-            $b    = $this->salaryBreakdown($emp, collect([$emp->id => $attendance->get($ym, collect())]), $ym);
+            $b    = $figures[$ym];
             $paid = $payments->get($ym, collect());
 
             $months[] = [
@@ -918,13 +918,15 @@ class Payroll extends Component
                 'base'       => $b['base'],
                 'present'    => $b['present'],
                 'absent'     => $b['absent'],
-                'half'       => $b['halfDay'],
+                'half'       => $b['half'],
                 'leave'      => $b['leave'],
-                'payable'    => (float) $b['payable'],
-                'paid_leave' => $b['paidLeave'],
-                'cut_days'   => $b['cutDays'],
-                'per_day'    => (float) $b['perDay'],
-                'deduction'  => (float) $b['deduction'],
+                'payable'    => (float) $b['net'],
+                'paid_leave' => $b['paid_leave'],
+                'cut_days'   => $b['cut_days'],
+                'per_day'    => (float) $b['per_day'],
+                'deduction'  => (float) $b['lop'],
+                'gross'      => (float) $b['gross'],
+                'cut'        => (float) $b['cut'],
                 'paid'       => (float) $paid->sum('amount'),
                 'payments'   => $paid->map(fn ($p) => [
                     'id'     => $p->id,
@@ -936,7 +938,7 @@ class Payroll extends Component
                 ])->values()->all(),
             ];
 
-            $totalPayable += (float) $b['payable'];
+            $totalPayable += (float) $b['net'];
             $totalPaid    += (float) $paid->sum('amount');
         }
 
@@ -1018,6 +1020,7 @@ class Payroll extends Component
         ]);
 
         $amount = (float) $this->spAmount;
+        \App\Support\StaffPayroll::fix($emp, $this->spMonth !== '' ? $this->spMonth : Carbon::parse($this->spDate)->format('Y-m'));
         $this->closeSalaryPayment();
         $this->notification()->success('Payment added', '₹' . number_format($amount, 0) . ' to ' . $emp->name . '.');
     }
@@ -1219,12 +1222,12 @@ class Payroll extends Component
         // The Mark Attendance panel: everyone at once.
         $markPeople = $this->showMarkPanel ? $byTypeThenName($allEmployees) : collect();
 
-        // The date view lists everyone that day, whatever type was last picked.
-        $dayEmployees = $attView === 'date' ? $byTypeThenName($allEmployees) : collect();
-        $dayMarks     = $attView === 'date' ? $this->dayMarks($this->attendanceDate, $allEmployees) : [];
+        // The date view: everyone that day, or the type picked beside it.
+        $dayEmployees = $attView === 'date' ? $byTypeThenName($attEmployees) : collect();
+        $dayMarks     = $attView === 'date' ? $this->dayMarks($this->attendanceDate, $attEmployees) : [];
 
-        // Mark Salary tab: the people of the type picked, and the one picked's account.
-        $salaryPeople  = $this->salaryType !== '' ? $byName($allEmployees->where('type', $this->salaryType)) : collect();
+        // Mark Salary tab: everyone, or the people of the type picked (a type is optional), and the one picked's account.
+        $salaryPeople  = $byName($this->salaryType !== '' ? $allEmployees->where('type', $this->salaryType) : $allEmployees);
         $salaryPerson  = $this->activeTab === 'salary' && $this->salaryEmpId !== ''
             ? $allEmployees->firstWhere('id', (int) $this->salaryEmpId)
             : null;
@@ -1232,7 +1235,7 @@ class Payroll extends Component
 
         // Payments tab: the people of the type picked — the person dropdown's
         // options and, until one of them is picked, whose payments are listed.
-        $paymentPeople = $this->filterPaymentType !== '' ? $byName($allEmployees->where('type', $this->filterPaymentType)) : collect();
+        $paymentPeople = $byName($this->filterPaymentType !== '' ? $allEmployees->where('type', $this->filterPaymentType) : $allEmployees);
 
         // ── Payments History ──────────────────────────────────────────────────
         $payments = SuperAdminSalaryPayment::with('employee')
@@ -1271,6 +1274,6 @@ class Payroll extends Component
             'salaryPerson',
             'salaryAccount',
             'paymentPeople',
-        ));
+        ) + $this->payoutView($allEmployees));
     }
 }

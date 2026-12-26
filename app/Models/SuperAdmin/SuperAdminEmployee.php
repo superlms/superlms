@@ -23,6 +23,15 @@ class SuperAdminEmployee extends Model
         'photo',
         'is_active',
         'joining_date',
+        'hra',
+        'conveyance',
+        'special_allowance',
+        'pf',
+        'professional_tax',
+        'tds',
+        'pan',
+        'uan',
+        'biometric_no',
     ];
 
     protected $casts = [
@@ -30,6 +39,12 @@ class SuperAdminEmployee extends Model
         'is_active'    => 'boolean',
         'joining_date' => 'date',
     ];
+
+    /** The Employee ID on cards and salary slips: SL001, SL002 … */
+    public function getCodeAttribute(): string
+    {
+        return 'SL' . str_pad((string) $this->id, 3, '0', STR_PAD_LEFT);
+    }
 
     public function attendances(): HasMany
     {

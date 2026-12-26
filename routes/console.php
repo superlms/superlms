@@ -79,3 +79,12 @@ Schedule::command('superadmin:daily-digests')
 Schedule::command('imports:purge-old')
     ->dailyAt('03:25')
     ->withoutOverlapping();
+
+// Every night at 11:45pm IST: SuperLMS's own staff who did not punch on the
+// office's machine are Absent in Super Admin → Payroll (weekly off, a day
+// nobody punched and those never enrolled are left alone).
+// See App\Support\StaffBiometric::markAbsent().
+Schedule::command('payroll:mark-absent')
+    ->dailyAt('23:45')
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping();

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class SuperAdminAttendance extends Model
 {
     protected $fillable = [
-        'super_admin_employee_id', 'date', 'status', 'note',
+        'super_admin_employee_id', 'date', 'status', 'note', 'punch_in', 'punch_out', 'source',
     ];
 
     protected $casts = [
