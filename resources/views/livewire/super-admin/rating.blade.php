@@ -76,64 +76,72 @@
          BODY — Review cards
     ══════════════════════════════════════════════════ --}}
     <div class="p-4 sm:p-6">
-        {{-- The reviews as cards in the look of the school panel's class cards
-             (2026-12-26), three to a row and nine to a page: the school's logo,
-             name and email; the stars and the date; the feedback, three lines at
-             most; View and the status switch. A click on a card opens it. --}}
+        {{-- The reviews as clean white cards (2026-12-26), three to a row and nine
+             to a page, everything in the centre: the school's logo on top, its
+             name and email, the stars, the feedback (four lines at most); under
+             a line the date, View and the status switch. A click opens it. --}}
         @if ($reviews->count())
-            @include('livewire.admin._partials.class-card-styles')
             @once
             <style>
-                @media (min-width: 1024px) { .sc-grid.rv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-                .rv-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px 0; font-size: 11.5px; line-height: 17px; color: #6b7c76; white-space: nowrap; }
-                .rv-stars { font-size: 14px; letter-spacing: 1px; color: #eab308; } .rv-stars i { font-style: normal; color: #dfe6e3; }
-                .rv-line b { margin-left: 5px; font-size: 12px; font-weight: 600; color: #2b433b; }
-                .rv-text { margin: 5px 12px 9px; min-height: 54px; font-size: 12.5px; line-height: 18px; color: #4b5f58; overflow-wrap: anywhere;
-                    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+                .rv-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+                @media (min-width: 640px)  { .rv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+                @media (min-width: 1024px) { .rv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+                .rv-card { display: flex; flex-direction: column; min-width: 0; border-radius: 20px; background: #fff; border: 1px solid #e9eeec; overflow: hidden; cursor: pointer;
+                    box-shadow: 0 1px 2px rgba(12,38,32,.04), 0 14px 30px -24px rgba(12,38,32,.35); transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s, border-color .25s; }
+                .rv-card:hover { transform: translateY(-3px); border-color: #cfeee6; box-shadow: 0 26px 44px -28px rgba(12,38,32,.45); }
+                .rv-main { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: 26px 24px 22px; text-align: center; min-width: 0; }
+                .rv-logo { flex: none; width: 76px; height: 76px; border-radius: 999px; object-fit: cover; background: #effaf7; color: #0f766e; font-size: 28px; font-weight: 700;
+                    display: flex; align-items: center; justify-content: center; border: 1px solid #e9eeec; box-shadow: 0 0 0 5px #f4faf8; }
+                .rv-main h3 { margin-top: 17px; max-width: 100%; font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; color: #0c2620; overflow-wrap: anywhere;
+                    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+                .rv-mail { margin-top: 3px; max-width: 100%; font-size: 12.5px; line-height: 18px; color: #8b9893; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .rv-stars { margin-top: 12px; font-size: 21px; line-height: 24px; letter-spacing: 3px; margin-right: -3px; color: #f5b301; } .rv-stars i { font-style: normal; color: #e3e9e7; }
+                .rv-text { margin-top: 12px; max-width: 100%; font-size: 13.5px; line-height: 21px; color: #4b5f58; overflow-wrap: anywhere;
+                    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
                 .rv-text.none { color: #9aa8a3; }
-                .rv-status { margin-left: auto; display: flex; align-items: center; }
+                .rv-foot { display: flex; align-items: center; gap: 8px; margin: 0 18px; padding: 11px 0 13px; border-top: 1px solid #eef1f0; cursor: default; }
+                .rv-date { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #8b9893; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                @media (min-width: 640px) and (max-width: 1279px) { .rv-foot { margin: 0 12px; gap: 4px; } .rv-foot .rv-date { font-size: 11.5px; } }
+                .rv-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
+                .rv-view { flex: none; width: 30px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: #0f766e; transition: background-color .2s; }
+                .rv-view:hover { background: #e8f6f2; } .rv-view:focus-visible { outline: 2px solid #b1e6db; outline-offset: 2px; } .rv-view svg { width: 17px; height: 17px; }
+                @media (prefers-reduced-motion: reduce) { .rv-card { transition: none; } .rv-card:hover { transform: none; } }
             </style>
             @endonce
-            <div class="sc-grid rv-grid">
+            <div class="rv-grid">
                 @foreach ($reviews as $review)
                     @php
                         $school = $review->organization?->name ?? '—';
                         $words = \App\Models\Admin\RateLms::words($review->feedback);
                         $stars = max(0, min(5, (int) $review->rating));
+                        $sent = \Carbon\Carbon::parse($review->created_at)->timezone('Asia/Kolkata');
                         $dot = $review->status == 1 ? 'bg-green-500' : ($review->status == 2 ? 'bg-amber-400' : 'bg-gray-400');
                     @endphp
-                    <article class="sc-card go" wire:key="review-{{ $review->id }}" wire:click="viewReview({{ $review->id }})">
-                        <div class="sc-top">
+                    <article class="rv-card" wire:key="review-{{ $review->id }}" wire:click="viewReview({{ $review->id }})">
+                        <div class="rv-main">
                             {{-- The school's logo, its initial when it has none. --}}
                             @if ($review->organization?->logo)
-                                <img class="sc-face" style="cursor: inherit" src="{{ $review->organization->logo }}" alt="">
+                                <img class="rv-logo" src="{{ $review->organization->logo }}" alt="">
                             @else
-                                <span class="sc-face" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->organization?->name ?? 'S', 0, 1)) }}</span>
+                                <span class="rv-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->organization?->name ?? 'S', 0, 1)) }}</span>
                             @endif
-                            <div class="sc-name">
-                                <h3 title="{{ $school }}">{{ $school }}</h3>
-                                @if ($review->organization?->email)
-                                    <p title="{{ $review->organization->email }}">{{ $review->organization->email }}</p>
-                                @endif
-                            </div>
+                            <h3 title="{{ $school }}">{{ $school }}</h3>
+                            @if ($review->organization?->email)
+                                <p class="rv-mail" title="{{ $review->organization->email }}">{{ $review->organization->email }}</p>
+                            @endif
+                            <div class="rv-stars" role="img" aria-label="{{ $stars }} out of 5" title="{{ $stars }}/5">{{ str_repeat('★', $stars) }}<i>{{ str_repeat('★', 5 - $stars) }}</i></div>
+                            <p class="rv-text {{ $words === '' ? 'none' : '' }}">{{ $words ?: 'No feedback written' }}</p>
                         </div>
-                        <div class="rv-line">
-                            <span><span class="rv-stars" aria-hidden="true">{{ str_repeat('★', $stars) }}<i>{{ str_repeat('★', 5 - $stars) }}</i></span><b>{{ $review->rating }}/5</b></span>
-                            <span>{{ \Carbon\Carbon::parse($review->created_at)->timezone('Asia/Kolkata')->format('d M Y · g:i A') }}</span>
-                        </div>
-                        <p class="rv-text {{ $words === '' ? 'none' : '' }}">{{ $words ?: 'No feedback written' }}</p>
-                        <div class="sc-acts" onclick="event.stopPropagation()">
-                            <span class="sc-no" title="S.No">{{ $reviews->firstItem() + $loop->index }}</span>
-                            <button type="button" wire:click="viewReview({{ $review->id }})" class="sc-btn sc-view" title="View" aria-label="View"><x-icon name="eye" /></button>
-                            <div class="rv-status">
-                                <span class="sc-dot {{ $dot }}"></span>
-                                <select wire:change="updateStatus({{ $review->id }}, $event.target.value)" title="Status" aria-label="Status"
-                                    class="text-xs border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-700 focus:ring-1 focus:ring-blue-500">
-                                    <option value="1" {{ $review->status == 1 ? 'selected' : '' }}>Active</option>
-                                    <option value="2" {{ $review->status == 2 ? 'selected' : '' }}>Pending</option>
-                                    <option value="3" {{ $review->status == 3 ? 'selected' : '' }}>Archived</option>
-                                </select>
-                            </div>
+                        <div class="rv-foot" onclick="event.stopPropagation()">
+                            <span class="rv-date" title="{{ $sent->format('D, d M Y · g:i A') }}">{{ $sent->format('d M Y') }}</span>
+                            <button type="button" wire:click="viewReview({{ $review->id }})" class="rv-view" title="View" aria-label="View"><x-icon name="eye" /></button>
+                            <span class="rv-dot {{ $dot }}"></span>
+                            <select wire:change="updateStatus({{ $review->id }}, $event.target.value)" title="Status" aria-label="Status"
+                                class="text-xs border border-gray-200 rounded-md px-2 py-1 bg-white text-gray-700 focus:ring-1 focus:ring-blue-500">
+                                <option value="1" {{ $review->status == 1 ? 'selected' : '' }}>Active</option>
+                                <option value="2" {{ $review->status == 2 ? 'selected' : '' }}>Pending</option>
+                                <option value="3" {{ $review->status == 3 ? 'selected' : '' }}>Archived</option>
+                            </select>
                         </div>
                     </article>
                 @endforeach

@@ -137,8 +137,8 @@ class SuperAdminDocsAboutRatingTest extends TestCase
 
         $html = Livewire::test(Rating::class)->html();
 
-        $this->assertStringContainsString('<img class="sc-face" style="cursor: inherit" src="https://example.com/sunrise.png" alt="">', $html);
-        $this->assertStringContainsString('<span class="sc-face" aria-hidden="true">G</span>', $html);
+        $this->assertStringContainsString('<img class="rv-logo" src="https://example.com/sunrise.png" alt="">', $html);
+        $this->assertStringContainsString('<span class="rv-logo" aria-hidden="true">G</span>', $html);
         $this->assertStringNotContainsString('M11.48 3.499', $html); // the star icon is gone from the list
 
         // A comment sent from a school's panel is saved as JSON: it reads as it
@@ -177,14 +177,14 @@ class SuperAdminDocsAboutRatingTest extends TestCase
         }
 
         $page = Livewire::test(Rating::class);
-        $this->assertSame(9, substr_count($page->html(), '<article class="sc-card'));
-        $this->assertStringContainsString('class="sc-grid rv-grid"', $page->html());
+        $this->assertSame(9, substr_count($page->html(), '<article class="rv-card'));
+        $this->assertStringContainsString('class="rv-grid"', $page->html());
         $this->assertStringNotContainsString('<table', $page->html());
 
         $page->call('gotoPage', 2);
-        $this->assertSame(2, substr_count($page->html(), '<article class="sc-card'));
+        $this->assertSame(2, substr_count($page->html(), '<article class="rv-card'));
         $page->set('ratingFilter', '3');
-        $this->assertSame(1, substr_count($page->html(), '<article class="sc-card'));
+        $this->assertSame(1, substr_count($page->html(), '<article class="rv-card'));
         $page->assertSee('School 11');
 
         $page->call('updateStatus', 11, 3);
