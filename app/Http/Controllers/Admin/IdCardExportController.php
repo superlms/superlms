@@ -21,6 +21,7 @@ class IdCardExportController extends Controller
      * 60 s, so the panel builds the file a few seconds at a time:
      *
      *   POST /{organization}/id-card/export/start?type=student&cols=…&class=3,5,8&section=&which=all&status=active&photos=with&format=xlsx
+     *        (its body may carry students: [ids] — only the ones ticked)
      *   POST /{organization}/id-card/export/{id}/step   — again until it says ready
      *   GET  /{organization}/id-card/export/{id}/file   — the file
      *
@@ -29,7 +30,7 @@ class IdCardExportController extends Controller
     public function start(Request $request, $organization): JsonResponse
     {
         $user = Auth::user();
-        [$type, $columns, $classes, $sectionId, $which, $format, $status, $photos] = $this->picked($request, (int) $user->organization_id);
+        [$type, $columns, $classes, $sectionId, $which, $format, $status, $photos, $students] = $this->picked($request, (int) $user->organization_id);
 
         @set_time_limit(110);
         @ini_set('memory_limit', '1024M');
@@ -38,7 +39,7 @@ class IdCardExportController extends Controller
             (int) $user->organization_id,
             (int) $user->id,
             (string) ($user->organization->name ?? 'school'),
-            $type, $columns, $classes, $sectionId, $which, $format, $status, $photos,
+            $type, $columns, $classes, $sectionId, $which, $format, $status, $photos, $students,
         );
 
         return response()->json($job + [
@@ -79,7 +80,7 @@ class IdCardExportController extends Controller
     public function download(Request $request, $organization)
     {
         $user = Auth::user();
-        [$type, $columns, $classes, $sectionId, $which, $format, $status, $photos] = $this->picked($request, (int) $user->organization_id);
+        [$type, $columns, $classes, $sectionId, $which, $format, $status, $photos, $students] = $this->picked($request, (int) $user->organization_id);
 
         @set_time_limit(300);
         @ini_set('memory_limit', '1024M');
@@ -88,7 +89,7 @@ class IdCardExportController extends Controller
             (int) $user->organization_id,
             (string) ($user->organization->name ?? 'school'),
             $type, $columns, $classes, $sectionId, $which, $format,
-            (int) $user->id, $status, $photos,
+            (int) $user->id, $status, $photos, $students,
         );
 
         return response()->streamDownload(function () use ($path, $work) {
@@ -99,7 +100,7 @@ class IdCardExportController extends Controller
 
     /**
      * What the panel picked: [type, columns, class ids, section id, which,
-     * format, status, photos]. Only this school's classes; a section only of
+     * format, status, photos, student ids or null for all]. Only this school's classes; a section only of
      * the one class picked. No status: active and inactive both, and no
      * photos: everyone, with their photos — as before either was asked.
      */
@@ -114,6 +115,7 @@ class IdCardExportController extends Controller
             'format'  => 'nullable|in:xlsx,zip',
             'status'  => 'nullable|in:' . implode(',', IdCardExport::STATUS),
             'photos'  => 'nullable|in:' . implode(',', IdCardExport::PHOTOS),
+            'students' => 'nullable|array',   // only these students; none: all the filters leave
         ]);
 
         $type    = $data['type'];
@@ -127,6 +129,7 @@ class IdCardExportController extends Controller
             ? Section::where('standard_id', $classes[0])->whereKey($data['section'])->value('id')
             : null;
 
-        return [$type, $columns, $classes, $sectionId ? (int) $sectionId : null, $data['which'] ?? 'all', $data['format'] ?? 'xlsx', $data['status'] ?? 'both', $data['photos'] ?? ''];
+        return [$type, $columns, $classes, $sectionId ? (int) $sectionId : null, $data['which'] ?? 'all', $data['format'] ?? 'xlsx', $data['status'] ?? 'both', $data['photos'] ?? '',
+            $type === 'student' && !empty($data['students']) ? IdCardExport::standardIds($data['students']) : null];
     }
 }

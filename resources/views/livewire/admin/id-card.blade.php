@@ -508,6 +508,51 @@
                                 <option value="">All Sections</option>
                                 @foreach ($exportSections as $sec)<option value="{{ $sec->id }}">{{ $sec->name }}</option>@endforeach
                             </select>
+                            {{-- Students: once a class is picked, tick the ones to export; none ticked = all of them. --}}
+                            @if ($exportStandards)
+                                @php
+                                    $studentName  = fn ($s) => $s->full_name ?: ($s->user->name ?? '—');
+                                    $tickedFirst  = count($exportStudents) === 1 ? $exportStudentList->firstWhere('id', (int) $exportStudents[0]) : null;
+                                    $studentLabel = $exportStudents ? ($tickedFirst ? $studentName($tickedFirst) : count($exportStudents) . ' students') : 'All Students';
+                                @endphp
+                                <div class="relative" wire:key="x-students" x-data="{ open: false, q: '' }" x-on:click.outside.capture="open = false" x-on:keydown.escape="open = false">
+                                    <button type="button" x-on:click="open = !open" title="Pick which students to export"
+                                        class="relative text-sm text-left bg-white border border-gray-300 rounded-md pl-3 pr-8 py-1.5 min-w-[9rem] max-w-[15rem] truncate focus:ring-1 focus:ring-gray-400 focus:border-gray-400">
+                                        {{ $studentLabel }}
+                                        <svg class="w-4 h-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                                    </button>
+                                    <div x-show="open" style="display: none; width: 20rem; max-width: calc(100vw - 3rem)"
+                                        class="absolute left-0 top-full mt-1 z-20 bg-white border border-gray-200 rounded-md shadow-lg">
+                                        <div class="flex items-center justify-between px-3 py-2 border-b border-gray-100 text-xs">
+                                            <span class="text-gray-500">{{ $exportStudents ? count($exportStudents) . ' of ' . $exportStudentList->count() . ' ticked' : 'All ' . $exportStudentList->count() . ' — tick to pick some' }}</span>
+                                            <button type="button" wire:click="clearExportStudents" class="font-medium text-gray-500 hover:text-gray-800">All</button>
+                                        </div>
+                                        <div class="px-3 py-2 border-b border-gray-100">
+                                            <input type="text" x-model="q" placeholder="Search name or admission no…" aria-label="Search students"
+                                                class="w-full text-sm border border-gray-300 rounded-md px-3 py-1.5 focus:ring-1 focus:ring-gray-400 focus:border-gray-400">
+                                        </div>
+                                        {{-- A tick is kept at once; the server hears of a run of ticks together. (.live on each
+                                             box lost ticks made quickly one after another.) --}}
+                                        <div class="max-h-64 overflow-y-auto py-1" x-on:change.debounce.400ms="$wire.$refresh()">
+                                            @forelse ($exportStudentList as $stu)
+                                                <label wire:key="xstu-{{ $stu->id }}" data-find="{{ mb_strtolower($studentName($stu) . ' ' . $stu->admission_no) }}"
+                                                    x-show="$el.dataset.find.includes(q.trim().toLowerCase())"
+                                                    class="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 cursor-pointer">
+                                                    <input type="checkbox" value="{{ $stu->id }}" wire:model="exportStudents"
+                                                        class="rounded border-gray-300 text-violet-600 focus:ring-violet-500 flex-shrink-0">
+                                                    <span class="flex-1 min-w-0 truncate">{{ $studentName($stu) }}</span>
+                                                    <span class="text-[11px] text-gray-400 flex-shrink-0">{{ collect([\App\Support\IdCardExport::classWithSection($stu->standard->name ?? '', $stu->section->name ?? ''), $stu->admission_no])->filter()->implode(' · ') }}</span>
+                                                </label>
+                                            @empty
+                                                <p class="px-3 py-3 text-sm text-gray-400">No students for these filters.</p>
+                                            @endforelse
+                                        </div>
+                                        <div class="px-3 py-2 border-t border-gray-100 text-right">
+                                            <button type="button" x-on:click="open = false" class="text-xs font-medium text-violet-700 hover:text-violet-900">Done</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endif
                         @endif
                         <select wire:model.live="exportWhich"
                             class="text-sm border border-gray-300 rounded-md px-3 py-1.5 focus:ring-1 focus:ring-gray-400 focus:border-gray-400">
@@ -586,16 +631,17 @@
                             if (this.stage === 'ready') return 'Downloading…';
                             return 'Starting…';
                         },
-                        async run(url) {
+                        async run(url, students) {
                             if (this.busy) return;
                             Object.assign(this, { busy: true, failed: false, done: 0, total: 0, stage: 'start' });
                             const card = window.lmsDownload ? window.lmsDownload.start('ID card export') : null;
                             const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-                            const post = (u) => fetch(u, { method: 'POST', credentials: 'same-origin', headers: {
-                                'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': @js(csrf_token()),
+                            const post = (u, body) => fetch(u, { method: 'POST', credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined, headers: {
+                                'Accept': 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': @js(csrf_token()),
                             } }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
                             try {
-                                const job = await post(url);
+                                // The students ticked go in the body: hundreds of ids are too long for a link.
+                                const job = await post(url, students && students.length ? { students: Array.from(students) } : null);
                                 let s = { done: 0, total: job.total, stage: job.total ? 'photos' : 'sheet', ready: false };
                                 let misses = 0;
                                 while (!s.ready) {
@@ -637,7 +683,7 @@
                         <span x-show="failed && !busy" style="display: none" class="text-xs text-red-600">Could not make the file — try again.</span>
                         <button wire:click="closeExport" type="button" class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Close</button>
                         @if ($ready && $exportShown && $exportCount > 0)
-                            <button type="button" x-on:click="run(@js($exportStartUrl))" x-bind:disabled="busy"
+                            <button type="button" x-on:click="run(@js($exportStartUrl), $wire.exportStudents)" x-bind:disabled="busy"
                                 class="px-5 py-2 bg-gray-900 hover:bg-gray-800 disabled:bg-gray-700 disabled:cursor-wait text-white text-sm font-medium rounded-md inline-flex items-center gap-1.5">
                                 <svg x-show="!busy" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                                 <span x-show="busy" style="display: none" class="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"></span>

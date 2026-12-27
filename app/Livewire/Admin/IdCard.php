@@ -61,6 +61,8 @@ class IdCard extends Component
     public array $exportStandards = [];
     /** A section, only while one class is picked. */
     public $exportSection        = '';
+    /** The students ticked in the classes picked (ids); none = all of them. */
+    public array $exportStudents = [];
     public string $exportWhich   = 'all';   // all | issued | not_issued
     /** Active, inactive or both (IdCardExport::STATUS); '' until picked — step 2, before anything else. */
     public string $exportStatus  = '';
@@ -364,6 +366,7 @@ class IdCard extends Component
         $this->exportType      = '';
         $this->exportStandards = [];
         $this->exportSection   = '';
+        $this->exportStudents  = [];
         $this->exportWhich     = 'all';
         $this->exportStatus    = '';
         $this->exportPhotos    = '';
@@ -395,6 +398,7 @@ class IdCard extends Component
 
     public function updatedExportType(): void
     {
+        $this->exportStudents = [];
         if (!in_array($this->exportType, IdCardExport::TYPES, true)) {
             $this->exportType    = '';
             $this->exportColumns = [];
@@ -412,6 +416,7 @@ class IdCard extends Component
     {
         $this->exportStandards = array_map('strval', IdCardExport::standardIds($this->exportStandards));
         $this->exportSection   = '';
+        $this->keepListedStudents();
     }
 
     /** "All classes": nothing ticked. */
@@ -419,6 +424,45 @@ class IdCard extends Component
     {
         $this->exportStandards = [];
         $this->exportSection   = '';
+        $this->exportStudents  = [];
+    }
+
+    public function updatedExportSection(): void
+    {
+        $this->keepListedStudents();
+    }
+
+    public function updatedExportStudents(): void
+    {
+        $this->keepListedStudents();
+    }
+
+    /** "All" in the students' list: nothing ticked. */
+    public function clearExportStudents(): void
+    {
+        $this->exportStudents = [];
+    }
+
+    /** The students to tick from: those the other filters leave, once a class is picked. */
+    private function exportStudentList(): \Illuminate\Support\Collection
+    {
+        $classes = $this->exportClassIds();
+        if (!$classes || !$this->exportReady()) {
+            return collect();
+        }
+
+        return IdCardExport::students((int) Auth::user()->organization_id, $classes,
+            count($classes) === 1 && $this->exportSection ? (int) $this->exportSection : null,
+            $this->exportWhich, $this->exportStatus, $this->exportPhotos);
+    }
+
+    /** A filter changed: a tick on a student no longer in the list goes. */
+    private function keepListedStudents(): void
+    {
+        if ($this->exportStudents) {
+            $listed = $this->exportStudentList()->pluck('id')->all();
+            $this->exportStudents = array_map('strval', array_values(array_intersect(IdCardExport::standardIds($this->exportStudents), $listed)));
+        }
     }
 
     public function updatedExportWhich(): void
@@ -426,6 +470,7 @@ class IdCard extends Component
         if (!in_array($this->exportWhich, IdCardExport::WHICH, true)) {
             $this->exportWhich = 'all';
         }
+        $this->keepListedStudents();
     }
 
     public function updatedExportStatus(): void
@@ -433,6 +478,7 @@ class IdCard extends Component
         if (!in_array($this->exportStatus, IdCardExport::STATUS, true)) {
             $this->exportStatus = '';
         }
+        $this->keepListedStudents();
     }
 
     /** Without photos there is nothing for the zip to carry: the plain Excel. */
@@ -444,6 +490,7 @@ class IdCard extends Component
         if ($this->exportPhotos === 'without') {
             $this->exportFormat = 'xlsx';
         }
+        $this->keepListedStudents();
     }
 
     public function updatedExportFormat(): void
@@ -538,7 +585,7 @@ class IdCard extends Component
     {
         if (!$this->exportReady()) {
             // Whose data, Active / Inactive or with / without photos not picked yet: nothing to count or list.
-            return ['exportFields' => [], 'exportShown' => [], 'exportCount' => 0, 'exportSections' => collect(), 'exportStartUrl' => ''];
+            return ['exportFields' => [], 'exportShown' => [], 'exportCount' => 0, 'exportSections' => collect(), 'exportStudentList' => collect(), 'exportStartUrl' => ''];
         }
 
         $classes   = $this->exportClassIds();
@@ -549,7 +596,9 @@ class IdCard extends Component
             'exportFields'   => IdCardExport::fields($this->exportType),
             'exportShown'    => $this->shownExportColumns(),
             // As the file will have them: With Photo / Without Photo narrow it too.
-            'exportCount'    => IdCardExport::count($orgId, $this->exportType, $classes, $sectionId, $this->exportWhich, $this->exportStatus, $this->exportPhotos),
+            'exportCount'    => IdCardExport::count($orgId, $this->exportType, $classes, $sectionId, $this->exportWhich, $this->exportStatus, $this->exportPhotos,
+                $classes && $this->exportStudents ? IdCardExport::standardIds($this->exportStudents) : null),
+            'exportStudentList' => $this->exportStudentList(),
             'exportSections' => $oneClass
                 ? \App\Models\Student\Section::where('standard_id', $oneClass)->orderBy('id')->get(['id', 'name'])
                 : collect(),

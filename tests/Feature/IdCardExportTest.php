@@ -314,6 +314,59 @@ class IdCardExportTest extends TestCase
         IdCardExport::cleanup($work);
     }
 
+    /** A class picked: only the students ticked are exported (2026-12-27). */
+    public function test_students_can_be_ticked_once_a_class_is_picked(): void
+    {
+        $five = DB::table('standards')->where('name', 'V')->value('id');
+        $six  = DB::table('standards')->where('name', 'VI')->value('id');
+        foreach (['Meera Das' => 'ADM-3', 'Neel Shah' => 'ADM-4'] as $name => $no) {
+            DB::table('student_details')->insert(['organization_id' => $this->org, 'user_id' => $this->login($name), 'full_name' => $name,
+                'admission_no' => $no, 'image' => $this->photo(), 'standard_id' => $five]);
+        }
+        $id = DB::table('student_details')->pluck('id', 'full_name');
+
+        // No class: no list of students. A class: its students, none ticked = all.
+        $page = Livewire::test(IdCard::class)->call('openExport')->set('exportType', 'student')
+            ->set('exportStatus', 'active')->set('exportPhotos', 'with');
+        $this->assertStringNotContainsString('wire:model="exportStudents"', $page->html());
+        $page->set('exportStandards', [(string) $five]);
+        $html = $page->html();
+        foreach (['All Students', 'Zoya Khan', 'Meera Das', 'Neel Shah'] as $see) {
+            $this->assertStringContainsString($see, $html);
+        }
+        $this->assertStringNotContainsString('Another School', $html);   // another school's
+        $this->assertMatchesRegularExpression('#<strong[^>]*>3</strong> students#', $html);
+
+        // Two ticked: two to export; another school's student cannot be slipped in.
+        $page->set('exportStudents', [(string) $id['Zoya Khan'], (string) $id['Neel Shah'], (string) $id['Another School']]);
+        $this->assertSame([(string) $id['Zoya Khan'], (string) $id['Neel Shah']], $page->get('exportStudents'));
+        $this->assertMatchesRegularExpression('#<strong[^>]*>2</strong> students#', $page->html());
+
+        // Another class added keeps the ticks; one the filters drop loses its tick.
+        $page->set('exportStandards', [(string) $five, (string) $six]);
+        $this->assertCount(2, $page->get('exportStudents'));
+        $page->set('exportStandards', [(string) $five])->set('exportSection', (string) DB::table('sections')->value('id'));
+        $this->assertSame([(string) $id['Zoya Khan']], $page->get('exportStudents'));
+        $page->call('clearExportStandards');
+        $this->assertSame([], $page->get('exportStudents'));
+
+        // The file: only the ones ticked, and its name says how many.
+        $this->withoutMiddleware();
+        $url = route('admin.id-card.export.start', ['organization' => $this->org, 'type' => 'student', 'cols' => 'name', 'class' => $five, 'status' => 'active']);
+        $this->assertSame(3, $this->postJson($url)->assertOk()->json('people'));
+        $this->assertSame(3, $this->postJson($url, ['students' => []])->assertOk()->json('people'));
+        $this->assertSame(0, $this->postJson($url, ['students' => [$id['Another School'], $id['Aarav Jain']]])->assertOk()->json('people'));
+        $job = $this->postJson($url, ['students' => [(string) $id['Neel Shah'], (string) $id['Zoya Khan']]])->assertOk()->json();
+        $this->assertSame(2, $job['people']);
+
+        [$path, $name, , $work] = IdCardExport::build($this->org, 'Delhi Public School', 'student', ['name'], [$five], null, 'all', 'xlsx',
+            students: [$id['Neel Shah'], $id['Meera Das']]);
+        $this->assertSame('delhi-public-school_students_v_2-students_' . now()->format('Y-m-d') . '.xlsx', $name);
+        $names = array_column(IOFactory::load($path)->getActiveSheet()->toArray(), 0);
+        $this->assertSame(['Name', 'Meera Das', 'Neel Shah'], $names);
+        IdCardExport::cleanup($work);
+    }
+
     public function test_the_file_is_built_in_short_steps_with_progress(): void
     {
         // Two more students with photos: three photos to fetch in all.

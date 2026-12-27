@@ -37,7 +37,7 @@ use ZipArchive;
  * column says — for card software that links photos by file name.
  *
  * Students can be one class (and a section of it), several classes, or the
- * whole school. A whole school's photos take minutes to fetch and fit — far
+ * whole school — or only the ones ticked in the classes picked (2026-12-27). A whole school's photos take minutes to fetch and fit — far
  * longer than one web request may run (nginx answers 504 at 60 s) — so the
  * file is built a few seconds at a time: start(), then step() until it says
  * ready, then file(). build() runs the same steps in one go.
@@ -274,18 +274,16 @@ class IdCardExport
      * without one (see PHOTOS; '' — everyone).
      *
      * @param  int|string|int[]|null  $standards  see standardIds()
+     * @param  int[]|null             $students   only these students (ids); null = all of them
      */
-    public static function people(int $orgId, string $type, mixed $standards = null, ?int $sectionId = null, string $which = 'all', ?int $limit = null, string $status = 'both', string $photo = ''): Collection
+    public static function people(int $orgId, string $type, mixed $standards = null, ?int $sectionId = null, string $which = 'all', ?int $limit = null, string $status = 'both', string $photo = '', ?array $students = null): Collection
     {
-        $query = self::query($orgId, $type, $standards, $sectionId, $which, $status, $photo);
+        $query = self::query($orgId, $type, $standards, $sectionId, $which, $status, $photo, $students);
 
         if ($type === 'student') {
-            // Class order, then section, then A to Z — worked out on the bare
-            // rows, so a preview of three loads only those three in full.
-            $position = Standard::where('organization_id', $orgId)->inClassOrder()->pluck('id')->flip();
-            $ids = (clone $query)->get(['id', 'standard_id', 'section_id', 'full_name'])
-                ->sortBy(fn ($s) => sprintf('%05d|%010d|%s|%010d', $position[$s->standard_id] ?? 99999, (int) $s->section_id, mb_strtolower((string) $s->full_name), $s->id))
-                ->pluck('id');
+            // Worked out on the bare rows, so a preview of three loads only
+            // those three in full.
+            $ids = self::inOrder($orgId, (clone $query)->get(['id', 'standard_id', 'section_id', 'full_name']))->pluck('id');
             if ($limit) {
                 $ids = $ids->take($limit);
             }
@@ -302,21 +300,44 @@ class IdCardExport
         return $limit ? $people->take($limit)->values() : $people;
     }
 
-    /** How many people the export will have. */
-    public static function count(int $orgId, string $type, mixed $standards = null, ?int $sectionId = null, string $which = 'all', string $status = 'both', string $photo = ''): int
+    /** Students in class order, then section, then A to Z. */
+    private static function inOrder(int $orgId, Collection $students): Collection
     {
-        return self::query($orgId, $type, $standards, $sectionId, $which, $status, $photo)->count();
+        $position = Standard::where('organization_id', $orgId)->inClassOrder()->pluck('id')->flip();
+
+        return $students
+            ->sortBy(fn ($s) => sprintf('%05d|%010d|%s|%010d', $position[$s->standard_id] ?? 99999, (int) $s->section_id, mb_strtolower((string) $s->full_name), $s->id))
+            ->values();
+    }
+
+    /**
+     * The students the filters leave, in the file's order, for the panel to
+     * tick from: their name, admission number, class and section only.
+     */
+    public static function students(int $orgId, mixed $standards, ?int $sectionId = null, string $which = 'all', string $status = 'both', string $photo = ''): Collection
+    {
+        return self::inOrder($orgId, self::query($orgId, 'student', $standards, $sectionId, $which, $status, $photo)
+            ->with(['user:id,name', 'standard:id,name', 'section:id,name'])
+            ->get(['id', 'user_id', 'standard_id', 'section_id', 'full_name', 'admission_no']));
+    }
+
+    /** How many people the export will have. */
+    public static function count(int $orgId, string $type, mixed $standards = null, ?int $sectionId = null, string $which = 'all', string $status = 'both', string $photo = '', ?array $students = null): int
+    {
+        return self::query($orgId, $type, $standards, $sectionId, $which, $status, $photo, $students)->count();
     }
 
     /** The kind's people, narrowed by classes / section, by holding a card, by active or not and by having a photo — unordered. */
-    private static function query(int $orgId, string $type, mixed $standards, ?int $sectionId, string $which, string $status = 'both', string $photo = '')
+    private static function query(int $orgId, string $type, mixed $standards, ?int $sectionId, string $which, string $status = 'both', string $photo = '', ?array $students = null)
     {
         if ($type === 'student') {
             $classes = self::standardIds($standards);
             $query = StudentDetail::where('organization_id', $orgId)
                 ->when($classes, fn ($q) => $q->whereIn('standard_id', $classes))
                 // A section belongs to one class: it narrows only when one class is picked.
-                ->when(count($classes) === 1 && $sectionId, fn ($q) => $q->where('section_id', $sectionId));
+                ->when(count($classes) === 1 && $sectionId, fn ($q) => $q->where('section_id', $sectionId))
+                // Only the ones ticked — still of this school and these filters.
+                ->when($students !== null, fn ($q) => $q->whereIn('id', self::standardIds($students)));
             $cards = StudentIdCard::where('organization_id', $orgId)->where('status', 'active')->select('student_detail_id');
         } elseif ($type === 'teacher') {
             $query = TeacherDetail::where('organization_id', $orgId);
@@ -558,9 +579,9 @@ class IdCardExport
      * to cleanup(). Fine for a class; the panel uses start() / step() instead,
      * so a whole school never runs into the gateway's time limit.
      */
-    public static function build(int $orgId, string $schoolName, string $type, array $columns, mixed $standards, ?int $sectionId, string $which, string $format, int $userId = 0, string $status = 'both', string $photos = ''): array
+    public static function build(int $orgId, string $schoolName, string $type, array $columns, mixed $standards, ?int $sectionId, string $which, string $format, int $userId = 0, string $status = 'both', string $photos = '', ?array $students = null): array
     {
-        $job = self::start($orgId, $userId, $schoolName, $type, $columns, $standards, $sectionId, $which, $format, $status, $photos);
+        $job = self::start($orgId, $userId, $schoolName, $type, $columns, $standards, $sectionId, $which, $format, $status, $photos, $students);
         do {
             $status = self::step($job['id'], $orgId, $userId, null);
         } while ($status && !$status['ready']);
@@ -574,9 +595,11 @@ class IdCardExport
      *
      * @return array{id: string, people: int, total: int}  total = photos to fetch
      */
-    public static function start(int $orgId, int $userId, string $schoolName, string $type, array $columns, mixed $standards, ?int $sectionId, string $which, string $format, string $status = 'both', string $photos = ''): array
+    public static function start(int $orgId, int $userId, string $schoolName, string $type, array $columns, mixed $standards, ?int $sectionId, string $which, string $format, string $status = 'both', string $photos = '', ?array $students = null): array
     {
         self::clearStale();
+
+        $students = $type === 'student' ? $students : null;
 
         $status  = in_array($status, self::STATUS, true) ? $status : 'both';
         $photos  = in_array($photos, self::PHOTOS, true) ? $photos : '';
@@ -588,7 +611,7 @@ class IdCardExport
             $columns = array_values(array_diff($columns, ['photo'])) ?: array_values(array_diff(self::defaults($type), ['photo']));
         }
         // With Photo / Without Photo: only those who have one / have none.
-        $people  = self::people($orgId, $type, $standards, $sectionId, $which, null, $status, $photos);
+        $people  = self::people($orgId, $type, $standards, $sectionId, $which, null, $status, $photos, $students);
         $thumbs  = in_array('photo', $columns, true);
         $full    = $format === 'zip';
 
@@ -621,6 +644,8 @@ class IdCardExport
             'format'  => $format,
             'stem'    => Str::slug($schoolName ?: 'school') . '_' . Str::slug(self::label($type)) . '_'
                 . self::scope($orgId, $type, $standards, $sectionId)
+                // Only some of its students: how many.
+                . ($students !== null ? '_' . count($rows) . '-' . Str::plural('student', count($rows)) : '')
                 // An export of inactive people says so in its name.
                 . ($status === 'inactive' ? '_inactive' : '')
                 // …and one without photos, that too.
