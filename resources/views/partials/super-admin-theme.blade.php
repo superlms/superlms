@@ -153,6 +153,15 @@
     {!! $in !!} {!! $name !!} + {!! $box !!}.sa-empty { color: #9ca3af; -webkit-text-fill-color: #9ca3af; }
     {!! $in !!} {!! $name !!} + {!! $box !!}.sa-empty::-webkit-datetime-edit { color: #9ca3af; }
     {!! $in !!} {!! $name !!} + select option { color: #111827; }
+    /* A dropdown's arrow: one small chevron, clear of the round edge — the
+       browser's own sat right on it (user's ask, 2026-12-27). */
+    body.lms-ui select:not([multiple], [size], [class*="appearance-none"]) {
+        appearance: none; -webkit-appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%236b7280' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 7.75 10 12.25l4.5-4.5'/%3E%3C/svg%3E") !important;
+        background-repeat: no-repeat !important; background-size: 1rem 1rem !important;
+        background-position: right .625rem center !important; padding-right: 1.875rem !important;
+    }
+    {!! $in !!} {!! $name !!} + {!! $box !!}:is(select) { background-size: 1.125rem 1.125rem !important; background-position: right 1rem center !important; padding-right: 2.625rem !important; }
     /* A dropdown's open list in small type (user's ask of 2026-12-20: Classes'
        Class list and Students' filters read too big) — 13px, or the box's own
        size where that is smaller. The box itself keeps its size. */
@@ -255,7 +264,7 @@
             document.addEventListener(t, function (e) {
                 var el = e.target;
                 if (!el || !el.matches || !el.matches(SEL)) return;
-                if (e.isTrusted) typed.set(el, el.value == null ? '' : String(el.value));
+                if (e.isTrusted || e.lmsTyped) typed.set(el, el.value == null ? '' : String(el.value));
                 mark(el);
             }, true);
         });

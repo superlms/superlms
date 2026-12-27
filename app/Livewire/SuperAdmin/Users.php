@@ -505,7 +505,7 @@ class Users extends Component
             ->when($this->filterStatus !== '', fn($q) => $q->where('is_active', $this->filterStatus))
             ->when($this->filterOrg !== '', fn($q) => $q->where('allowed_organization_id', $this->filterOrg))
             ->latest()
-            ->paginate(10);
+            ->paginate(12);   // cards: whole rows of 2, 3, 4 or 6
 
         $analytics = [
             'total'    => User::where('role', 'sub-super-admin')->count(),

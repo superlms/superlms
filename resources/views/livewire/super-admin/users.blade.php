@@ -65,107 +65,66 @@
     </div>
 
     {{-- ══════════════════════════════════════════════════
-         LIST — in the school panel's Users look: S.No, photo + name over the
-         email, mobile, access as plain text, and the actions as icons with
-         the status dot in front (still a button: a click switches it).
+         LIST — cards, as Payroll's employees (user's ask, 2026-12-27): the
+         photo on top, the name, the school they can open, how to reach them,
+         their access and status (a click switches it), then the actions.
     ══════════════════════════════════════════════════ --}}
     <div class="p-4 sm:p-6">
-        <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div class="overflow-x-auto">
-                {{-- Nothing to list: no column heads and no 720px floor, only the empty state. --}}
-                <table @class(['w-full', 'min-w-[720px]' => $users->isNotEmpty()])>
-                    <thead @class(['bg-gray-50 border-b border-gray-200', 'hidden' => $users->isEmpty()])>
-                        <tr>
-                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider w-12">S.No</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">User</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mobile</th>
-                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Functionalities</th>
-                            <th class="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100">
-                        @forelse ($users as $index => $u)
-                            <tr wire:key="sa-user-{{ $u->id }}" class="hover:bg-gray-50/70 transition-colors">
-                                {{-- S.No --}}
-                                <td class="px-4 py-3">
-                                    <span class="text-sm text-gray-500 font-medium">{{ $users->firstItem() + $index }}</span>
-                                </td>
-
-                                {{-- User (photo + name, email under it) --}}
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center gap-3">
-                                        @if ($u->image)
-                                            <img src="{{ $u->image }}" alt="" class="w-9 h-9 rounded-full object-cover object-top border border-gray-200 flex-shrink-0">
-                                        @else
-                                            <div class="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                                                <span class="text-xs font-semibold text-indigo-600">{{ strtoupper(substr($u->name ?? 'U', 0, 1)) }}</span>
-                                            </div>
-                                        @endif
-                                        <div class="min-w-0">
-                                            <p class="text-sm font-semibold text-gray-900 truncate">{{ $u->name }}</p>
-                                            <p class="text-xs text-gray-400 truncate">{{ $u->email }}</p>
-                                        </div>
-                                    </div>
-                                </td>
-
-                                {{-- Mobile (the alternative one small under it) --}}
-                                <td class="px-4 py-3">
-                                    <p class="text-sm text-gray-700">{{ $u->mobile_number ?: '—' }}</p>
-                                    @if ($u->alternative_mobile)
-                                        <p class="text-xs text-gray-400">{{ $u->alternative_mobile }}</p>
-                                    @endif
-                                </td>
-
-                                {{-- Functionalities, as plain text --}}
-                                <td class="px-4 py-3">
-                                    @php $permCount = count((array) $u->permissions); @endphp
-                                    <span class="text-sm text-gray-700">{{ $permCount }} {{ $permCount === 1 ? 'functionality' : 'functionalities' }}</span>
-                                </td>
-
-                                {{-- Actions (status dot shown inline; a click switches it) --}}
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center justify-center gap-1">
-                                        <button wire:click="toggleStatus({{ $u->id }})"
-                                            title="{{ $u->is_active ? 'Active — click to make inactive' : 'Inactive — click to make active' }}"
-                                            class="p-1 rounded-full hover:bg-gray-100 mr-0.5 flex-shrink-0">
-                                            <span class="block w-2 h-2 rounded-full {{ $u->is_active ? 'bg-green-500' : 'bg-red-500' }}"></span>
-                                        </button>
-                                        <button wire:click="view({{ $u->id }})" title="View"
-                                            class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                                        </button>
-                                        <button wire:click="edit({{ $u->id }})" title="Edit"
-                                            class="p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                                        </button>
-                                        <button wire:click="confirmDeletePrompt({{ $u->id }})" title="Delete"
-                                            class="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr class="es-row">
-                                <td colspan="5" class="p-0">
-                                    @if ($search || $filterStatus !== '' || $filterOrg !== '')
-                                        <x-empty-state icon="search" title="No users match this filter"
-                                            text="Try another search, status or school." clear="clearFilters" />
-                                    @else
-                                        <x-empty-state title="No users yet"
-                                            text="Add a team member with their own login and only the functionalities you pick."
-                                            action="Add User" click="openCreate" />
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+        @include('livewire.super-admin.partials.payroll-styles')
+        @if ($users->isNotEmpty())
+            <div class="pr pr-grid">
+                @foreach ($users as $u)
+                    @php
+                        $permCount = count((array) $u->permissions);
+                        $school    = $u->allowed_organization_id ? ($organizations->firstWhere('id', $u->allowed_organization_id)?->name ?? 'One school') : 'All Schools';
+                    @endphp
+                    <article class="pr-card pr-emp" wire:key="sa-user-{{ $u->id }}">
+                        <div class="pr-emp-top"></div>
+                        @if ($u->image)
+                            <img src="{{ $u->image }}" alt="" class="pr-face object-top">
+                        @else
+                            <span class="pr-face">{{ mb_strtoupper(mb_substr($u->name ?: 'U', 0, 1)) }}</span>
+                        @endif
+                        <h3>{{ $u->name }}</h3>
+                        <p class="role">{{ $school }}</p>
+                        <div class="pr-reach">
+                            <p @if ($u->alternative_mobile) title="Alternative: {{ $u->alternative_mobile }}" @endif><x-icon name="phone" /><span>{{ $u->mobile_number ?: 'No mobile' }}</span></p>
+                            <p title="{{ $u->email }}"><x-icon name="envelope" /><span>{{ $u->email ?: 'No email' }}</span></p>
+                        </div>
+                        <div class="pr-pay" style="margin-top: auto; grid-template-columns: auto auto; justify-content: space-evenly">
+                            <div><p>Access</p><b style="font-size: 13px; line-height: 20px; white-space: nowrap">{{ $permCount }} {{ $permCount === 1 ? 'functionality' : 'functionalities' }}</b></div>
+                            <div>
+                                <p>Status</p>
+                                <button type="button" wire:click="toggleStatus({{ $u->id }})"
+                                    title="{{ $u->is_active ? 'Active — click to make inactive' : 'Inactive — click to make active' }}"
+                                    class="flex items-center gap-1.5 mx-auto hover:underline" style="margin-top: 1px; font-size: 13px; line-height: 20px; font-weight: 700; color: {{ $u->is_active ? '#0f766e' : '#dc2626' }}">
+                                    <span class="block w-2 h-2 rounded-full {{ $u->is_active ? 'bg-green-500' : 'bg-red-500' }}"></span>{{ $u->is_active ? 'Active' : 'Inactive' }}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 self-stretch" style="margin: 12px 14px 14px">
+                            <button type="button" class="pr-view flex-1" style="margin: 0" wire:click="view({{ $u->id }})" aria-label="View {{ $u->name }}">View</button>
+                            <button type="button" class="pr-ic" wire:click="edit({{ $u->id }})" title="Edit" aria-label="Edit {{ $u->name }}"><x-icon name="pencil-square" /></button>
+                            <button type="button" class="pr-ic" style="color: #dc2626" wire:click="confirmDeletePrompt({{ $u->id }})" title="Delete" aria-label="Delete {{ $u->name }}"><x-icon name="trash" /></button>
+                        </div>
+                    </article>
+                @endforeach
             </div>
             @if ($users->hasPages())
-                <div class="px-4 py-3 border-t border-gray-100">{{ $users->links() }}</div>
+                <div class="mt-5">{{ $users->links() }}</div>
             @endif
-        </div>
+        @else
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                @if ($search || $filterStatus !== '' || $filterOrg !== '')
+                    <x-empty-state icon="search" title="No users match this filter"
+                        text="Try another search, status or school." clear="clearFilters" />
+                @else
+                    <x-empty-state title="No users yet"
+                        text="Add a team member with their own login and only the functionalities you pick."
+                        action="Add User" click="openCreate" />
+                @endif
+            </div>
+        @endif
     </div>
 
     {{-- ══════════════════════════════════════════════════

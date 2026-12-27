@@ -240,7 +240,7 @@ body.drawer-open {
 
 
 
-/* Date boxes read day, month, year ("16 Oct 2026") whatever language the
+/* Date boxes read day, month, year ("16/10/2026") whatever language the
    browser is set to: resources/js/date-display.js writes the date into
    data-display and it is drawn over the box's own (hidden) text. */
 input[type="date"][data-display],
@@ -272,6 +272,11 @@ input[type="date"][data-display=""]::before,
 input[type="datetime-local"][data-display=""]::before {
     content: attr(data-empty);
     color: #9ca3af;
+}
+/* Being typed in: dark even where an empty box's words are grey. */
+input[data-typing][data-display]::before {
+    color: #111827;
+    -webkit-text-fill-color: #111827;
 }
 
 /* A text box with corners as round as the one-line boxes: a thin scrollbar
