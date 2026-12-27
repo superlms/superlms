@@ -155,6 +155,9 @@ class SuperAdminDocsAboutRatingTest extends TestCase
         $open = $page->call('viewReview', $id)->html();
         $this->assertStringContainsString('whitespace-pre-line leading-relaxed">' . $typed . '</p>', $open);
         $this->assertStringNotContainsString('\n', strip_tags($open));
+        // The date and the status sit in the Rating part, in plain words (2026-12-27).
+        $this->assertStringContainsString('Status: <b>Active</b>', $open);
+        $this->assertStringContainsString('Submitted on: <b>', $open);
         $this->assertStringNotContainsString('\u', strip_tags($open));
         $this->assertStringContainsString('whitespace-pre-line leading-relaxed">—</p>', $page->call('viewReview', $blank)->html());
     }

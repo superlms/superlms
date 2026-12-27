@@ -1,4 +1,17 @@
-<div class="min-h-screen bg-gray-50">
+<div class="min-h-screen bg-gray-50 rv-page">
+    {{-- The website's letters on the whole page (2026-12-27): Plus Jakarta Sans
+         for names and figures, Geist for the rest. --}}
+    <style>
+        .rv-page { --rv-display: 'Plus Jakarta Sans', 'Geist', ui-sans-serif, system-ui, sans-serif; font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; }
+        .rv-page :is(h1, h2, h3, .rv-name, .rv-score) { font-family: var(--rv-display); }
+        /* The round filter button stands a little apart from the figures. */
+        body.lms-ui #main-scroll .rv-stats > [data-lms-fh-btn] { margin-left: 14px; }
+        .rv-stats > span:last-of-type { border-inline-end-width: 0; }
+        .rv-name { font-size: 14.5px; line-height: 1.35; font-weight: 700; letter-spacing: -.01em; color: #0c2620; }
+        .rv-full { font-size: 13px; line-height: 1.65; color: #3f534c; overflow-wrap: anywhere; }
+        .rv-facts { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 12.5px; line-height: 18px; color: #6b7c76; }
+        .rv-facts b { font-weight: 500; color: #1f3a33; }
+    </style>
 
     {{-- ══════════════════════════════════════════════════
          HEADER (full-width, sticky, analytics + filter bar)
@@ -7,9 +20,9 @@
         <div class="px-4 sm:px-6 py-3">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:min-h-9">
                 <div>
-                    <h1 class="text-lg sm:text-xl font-bold text-gray-900">School Reviews & Ratings</h1>
+                    <h1 class="text-lg sm:text-xl font-bold text-gray-900">Rating</h1>
                 </div>
-                <div class="hidden lg:flex items-center gap-4 text-sm text-gray-500 divide-x divide-gray-200">
+                <div class="rv-stats hidden lg:flex items-center gap-4 text-sm text-gray-500 divide-x divide-gray-200">
                     <span class="pr-4">Total: <strong class="text-gray-800">{{ $stats['total_reviews'] }}</strong></span>
                     <span class="px-4">Active: <strong class="text-emerald-600">{{ $stats['active_reviews'] }}</strong></span>
                     <span class="px-4">Pending: <strong class="text-amber-500">{{ $stats['pending_reviews'] }}</strong></span>
@@ -78,7 +91,7 @@
     <div class="p-4 sm:p-6">
         {{-- The reviews as clean white cards (2026-12-26), three to a row and nine
              to a page, everything in the centre: the school's logo on top, its
-             name and email, the stars, the feedback (four lines at most); under
+             name, the stars, the feedback (seven lines at most); under
              a line the date, View and the status switch. A click opens it. --}}
         @if ($reviews->count())
             @once
@@ -92,12 +105,11 @@
                 .rv-main { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; padding: 26px 24px 22px; text-align: center; min-width: 0; }
                 .rv-logo { flex: none; width: 76px; height: 76px; border-radius: 999px; object-fit: cover; background: #effaf7; color: #0f766e; font-size: 28px; font-weight: 700;
                     display: flex; align-items: center; justify-content: center; border: 1px solid #e9eeec; box-shadow: 0 0 0 5px #f4faf8; }
-                .rv-main h3 { margin-top: 17px; max-width: 100%; font-size: 17px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; color: #0c2620; overflow-wrap: anywhere;
+                .rv-main h3 { margin-top: 16px; max-width: 100%; font-size: 15px; line-height: 1.35; font-weight: 700; letter-spacing: -.01em; color: #0c2620; overflow-wrap: anywhere;
                     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-                .rv-mail { margin-top: 3px; max-width: 100%; font-size: 12.5px; line-height: 18px; color: #8b9893; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-                .rv-stars { margin-top: 12px; font-size: 21px; line-height: 24px; letter-spacing: 3px; margin-right: -3px; color: #f5b301; } .rv-stars i { font-style: normal; color: #e3e9e7; }
-                .rv-text { margin-top: 12px; max-width: 100%; font-size: 13.5px; line-height: 21px; color: #4b5f58; overflow-wrap: anywhere;
-                    display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+                .rv-stars { margin-top: 5px; font-size: 18px; line-height: 22px; letter-spacing: 3px; margin-right: -3px; color: #f5b301; } .rv-stars i { font-style: normal; color: #e3e9e7; }
+                .rv-text { margin-top: 11px; max-width: 100%; font-size: 12.5px; line-height: 19px; color: #4b5f58; overflow-wrap: anywhere;
+                    display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
                 .rv-text.none { color: #9aa8a3; }
                 .rv-foot { display: flex; align-items: center; gap: 8px; margin: 0 18px; padding: 11px 0 13px; border-top: 1px solid #eef1f0; cursor: default; }
                 .rv-date { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #8b9893; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -126,9 +138,6 @@
                                 <span class="rv-logo" aria-hidden="true">{{ mb_strtoupper(mb_substr($review->organization?->name ?? 'S', 0, 1)) }}</span>
                             @endif
                             <h3 title="{{ $school }}">{{ $school }}</h3>
-                            @if ($review->organization?->email)
-                                <p class="rv-mail" title="{{ $review->organization->email }}">{{ $review->organization->email }}</p>
-                            @endif
                             <div class="rv-stars" role="img" aria-label="{{ $stars }} out of 5" title="{{ $stars }}/5">{{ str_repeat('★', $stars) }}<i>{{ str_repeat('★', 5 - $stars) }}</i></div>
                             <p class="rv-text {{ $words === '' ? 'none' : '' }}">{{ $words ?: 'No feedback written' }}</p>
                         </div>
@@ -197,7 +206,7 @@
                             </div>
                         @endif
                         <div class="min-w-0">
-                            <p class="text-base font-bold text-gray-900 truncate">{{ $selectedReview->organization?->name ?? '—' }}</p>
+                            <p class="rv-name truncate">{{ $selectedReview->organization?->name ?? '—' }}</p>
                             <p class="text-xs text-gray-500 truncate">{{ $selectedReview->organization?->email ?? '' }}</p>
                             <p class="text-xs text-blue-500 mt-0.5 font-medium">{{ $selectedReview->created_at->diffForHumans() }}</p>
                         </div>
@@ -214,39 +223,21 @@
                                     </svg>
                                 @endfor
                             </div>
-                            <span class="text-3xl font-bold text-gray-800">
+                            <span class="rv-score text-3xl font-bold text-gray-800">
                                 {{ $selectedReview->rating }}<span class="text-base font-normal text-gray-400">/5</span>
                             </span>
+                        </div>
+                        {{-- When it was sent and its status, in plain words. --}}
+                        <div class="rv-facts">
+                            <span>Submitted on: <b>{{ \Carbon\Carbon::parse($selectedReview->created_at)->timezone('Asia/Kolkata')->format('d M Y · h:i A') }}</b></span>
+                            <span>Status: <b>{{ $this->getStatusLabel($selectedReview->status) }}</b></span>
                         </div>
                     </div>
 
                     {{-- Feedback --}}
                     <div class="border-t border-gray-100 pt-6">
                         <p class="text-xs text-gray-400 uppercase tracking-wider mb-2">Feedback</p>
-                        <p class="text-sm text-gray-700 whitespace-pre-line leading-relaxed">{{ \App\Models\Admin\RateLms::words($selectedReview->feedback) ?: '—' }}</p>
-                    </div>
-
-                    {{-- Status & date --}}
-                    <div class="grid grid-cols-2 gap-6 border-t border-gray-100 pt-6">
-                        <div>
-                            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Status</p>
-                            <span class="inline-flex items-center gap-2 text-sm font-semibold
-                                {{ $selectedReview->status == 1 ? 'text-green-700' : '' }}
-                                {{ $selectedReview->status == 2 ? 'text-amber-600' : '' }}
-                                {{ $selectedReview->status == 3 ? 'text-gray-500' : '' }}">
-                                <span class="w-2 h-2 rounded-full
-                                    {{ $selectedReview->status == 1 ? 'bg-green-500' : '' }}
-                                    {{ $selectedReview->status == 2 ? 'bg-amber-400' : '' }}
-                                    {{ $selectedReview->status == 3 ? 'bg-gray-400' : '' }}"></span>
-                                {{ $this->getStatusLabel($selectedReview->status) }}
-                            </span>
-                        </div>
-                        <div>
-                            <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Submitted on</p>
-                            <p class="text-sm text-gray-800">
-                                {{ \Carbon\Carbon::parse($selectedReview->created_at)->timezone('Asia/Kolkata')->format('d M Y · h:i A') }}
-                            </p>
-                        </div>
+                        <p class="rv-full whitespace-pre-line leading-relaxed">{{ \App\Models\Admin\RateLms::words($selectedReview->feedback) ?: '—' }}</p>
                     </div>
                 </div>
 
