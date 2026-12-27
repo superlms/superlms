@@ -3,9 +3,9 @@
      "admin superadmin ke sare delete popups ko logout style ui m bnao").
 
      The logout card (livewire/components/nav-bar, .lo-*): a soft blurred
-     shade, a white card with a peach stage whose white panel holds the
-     question and its line(s), then a white "Cancel" pill and a rose action
-     pill. Here the same card is drawn for:
+     shade and a plain white card — the question, its line(s), then a white
+     "Cancel" pill and a rose action pill (since 2026-12-27, user's ask for a
+     simpler design; the peach stage went). Here the same card is drawn for:
 
        1. Each delete / remove confirmation pop-up (`.lms-cover` — the class
           the pages' delete confirmations already carry) that has a heading
@@ -29,39 +29,36 @@
     body.lms-ui.lms-dc-on .lms-cover:not(.lo-shade) { opacity: 0 !important; pointer-events: none !important; }
 
     body.lms-ui .ldc-shade { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px;
-        background: rgba(12, 38, 32, .32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: ldc-fade .2s ease both; }
-    body.lms-ui .ldc-card { width: 100%; max-width: 380px; max-height: calc(100dvh - 32px); overflow-y: auto; border-radius: 26px; background: #fff;
-        font-family: 'Geist', 'Segoe UI', system-ui, sans-serif; text-align: left;
-        box-shadow: 0 2px 4px rgba(12,38,32,.05), 0 44px 90px -30px rgba(12,38,32,.45); animation: ldc-pop .35s cubic-bezier(.2,.7,.2,1) both; }
-    body.lms-ui .ldc-stage { margin: 10px 10px 0; padding: 26px 22px 0; border-radius: 20px; overflow: hidden; background: linear-gradient(160deg, #fde6cf 0%, #f7c9a0 100%); }
-    body.lms-ui .ldc-panel { margin-bottom: -16px; padding: 26px 22px 40px; border-radius: 16px 16px 0 0; background: #fff; text-align: center; box-shadow: 0 12px 30px -16px rgba(12,38,32,.35); }
-    body.lms-ui .ldc-panel h3 { margin: 0; font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -.03em; line-height: 1.25; color: #0c2620; text-wrap: balance; overflow-wrap: anywhere; }
-    body.lms-ui .ldc-panel p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: #6b7c76; text-wrap: balance; overflow-wrap: anywhere; }
+        background: rgba(12,38,32,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: ldc-fade .15s ease both; }
+    body.lms-ui .ldc-card { width: 100%; max-width: 384px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px; border-radius: 22px; background: #fff;
+        font-family: 'Geist', 'Segoe UI', system-ui, sans-serif; text-align: left; box-shadow: 0 30px 70px -28px rgba(12,38,32,.45); animation: ldc-pop .2s ease both; }
+    body.lms-ui .ldc-panel h3 { margin: 0; font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -.02em; line-height: 1.35; color: #0c2620; overflow-wrap: anywhere; }
+    body.lms-ui .ldc-panel p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: #6b7c76; overflow-wrap: anywhere; }
     body.lms-ui .ldc-panel p.ldc-small { font-size: 12.5px; line-height: 1.5; color: #8a9893; }
     body.lms-ui .ldc-panel p.ldc-err { font-size: 13px; color: #e11d48; }
     body.lms-ui .ldc-check { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; text-align: left; font-size: 14px; line-height: 1.5; color: #0c2620; cursor: pointer; }
     body.lms-ui .ldc-check input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: #f0506e; cursor: pointer; }
-    body.lms-ui .ldc-input { display: block; box-sizing: border-box; width: 100%; height: 46px; margin-top: 16px; padding: 0 18px; border-radius: 999px; border: 1px solid #d6dedb;
-        background: #fff; font: inherit; font-size: 15px; color: #0c2620; text-align: center; letter-spacing: .06em; outline: none; transition: border-color .2s, box-shadow .2s; }
+    body.lms-ui .ldc-input { display: block; box-sizing: border-box; width: 100%; height: 44px; margin-top: 16px; padding: 0 18px; border-radius: 999px; border: 1px solid #d6dedb;
+        background: #fff; font: inherit; font-size: 15px; color: #0c2620; text-align: left; letter-spacing: .02em; outline: none; transition: border-color .2s, box-shadow .2s; }
     body.lms-ui textarea.ldc-input { height: auto; min-height: 92px; padding: 12px 16px; border-radius: 18px; text-align: left; letter-spacing: 0; resize: vertical; }
     body.lms-ui .ldc-input::placeholder { color: #9aa8a3; letter-spacing: 0; }
     body.lms-ui .ldc-input:focus { border-color: #0d9488; box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
     body.lms-ui .ldc-link { display: inline-block; margin-top: 12px; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: #6b7c76; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     body.lms-ui .ldc-link:hover { color: #0c2620; }
     body.lms-ui .ldc-link:disabled { opacity: .6; cursor: wait; }
-    body.lms-ui .ldc-btns { display: flex; gap: 10px; padding: 20px 22px 22px; }
+    body.lms-ui .ldc-btns { display: flex; gap: 10px; margin-top: 22px; }
     body.lms-ui .ldc-btns.is-col { flex-direction: column; }
-    body.lms-ui .ldc-btn { flex: 1; position: relative; height: 46px; padding: 0 16px; border-radius: 999px; border: 1px solid transparent; font: inherit; font-size: 15px; font-weight: 500; letter-spacing: -.01em;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background .2s, border-color .2s, box-shadow .25s, transform .25s cubic-bezier(.2,.7,.2,1); }
+    body.lms-ui .ldc-btn { flex: 1; position: relative; height: 42px; padding: 0 14px; border-radius: 999px; border: 1px solid transparent; font: inherit; font-size: 14.5px; font-weight: 500;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background .2s, border-color .2s; }
     body.lms-ui .ldc-btns.is-col .ldc-btn { flex: none; width: 100%; }
     body.lms-ui .ldc-btn.ghost { background: #fff; color: #0c2620; border-color: #e5eae8; }
-    body.lms-ui .ldc-btn.ghost:hover { border-color: #d6dedb; box-shadow: 0 1px 2px rgba(12,38,32,.06), 0 1px 3px rgba(12,38,32,.05); }
+    body.lms-ui .ldc-btn.ghost:hover { background: #f6f9f8; border-color: #d6dedb; }
     body.lms-ui .ldc-btn.danger { background: #f0506e; color: #fff; }
-    body.lms-ui .ldc-btn.danger:hover:not(:disabled) { background: #e11d48; box-shadow: 0 12px 26px -10px rgba(240,80,110,.7); transform: translateY(-1px); }
+    body.lms-ui .ldc-btn.danger:hover:not(:disabled) { background: #e11d48; }
     body.lms-ui .ldc-btn:disabled { opacity: .7; cursor: wait; }
     body.lms-ui .ldc-btn:focus-visible, body.lms-ui .ldc-link:focus-visible { outline: 2px solid #99e2d6; outline-offset: 2px; }
     @keyframes ldc-fade { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes ldc-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+    @keyframes ldc-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { body.lms-ui .ldc-shade, body.lms-ui .ldc-card { animation: none; } }
 </style>
 <script>

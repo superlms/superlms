@@ -1895,7 +1895,7 @@
         @php $cfTurnOn = !\App\Support\CustomFee::enabled((int) $detailSchool->id); @endphp
         <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-50 flex items-center justify-center p-4">
             <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" wire:click="cancelCustomFee"></div>
-            <div class="relative z-10 bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+            <div class="lms-pop relative z-10 bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
 
                 @if ($customFeeStep === 'confirm')
                     {{-- Step 1: what changes, then send the code --}}
@@ -1908,7 +1908,7 @@
                         @endif
                     </p>
                     <p class="text-sm text-gray-500 mt-2">A code will be emailed to you to confirm.</p>
-                    <div class="flex items-center justify-end gap-2 mt-5">
+                    <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                         <button wire:click="cancelCustomFee" type="button"
                             class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                         <button wire:click="sendCustomFeeOtp" type="button" wire:loading.attr="disabled" wire:target="sendCustomFeeOtp"
@@ -1930,7 +1930,7 @@
                         <span wire:loading.remove wire:target="sendCustomFeeOtp">Resend code</span>
                         <span wire:loading wire:target="sendCustomFeeOtp">Sending…</span>
                     </button>
-                    <div class="flex items-center justify-end gap-2 mt-5">
+                    <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                         <button wire:click="cancelCustomFee" type="button"
                             class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                         <button wire:click="verifyCustomFeeOtp" type="button" wire:loading.attr="disabled" wire:target="verifyCustomFeeOtp"
@@ -1951,7 +1951,7 @@
         @php $bioTurnOn = !\App\Support\Biometric::enabled((int) $detailSchool->id); @endphp
         <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-50 flex items-center justify-center p-4">
             <div class="absolute inset-0 bg-black/30 backdrop-blur-sm" wire:click="cancelBiometric"></div>
-            <div class="relative z-10 bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+            <div class="lms-pop relative z-10 bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
 
                 @if ($biometricStep === 'confirm')
                     <h3 class="text-base font-semibold text-gray-900">Turn biometric attendance {{ $bioTurnOn ? 'on' : 'off' }}?</h3>
@@ -1963,7 +1963,7 @@
                         @endif
                     </p>
                     <p class="text-sm text-gray-500 mt-2">A code will be emailed to you to confirm.</p>
-                    <div class="flex items-center justify-end gap-2 mt-5">
+                    <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                         <button wire:click="cancelBiometric" type="button"
                             class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                         <button wire:click="sendBiometricOtp" type="button" wire:loading.attr="disabled" wire:target="sendBiometricOtp"
@@ -1984,7 +1984,7 @@
                         <span wire:loading.remove wire:target="sendBiometricOtp">Resend code</span>
                         <span wire:loading wire:target="sendBiometricOtp">Sending…</span>
                     </button>
-                    <div class="flex items-center justify-end gap-2 mt-5">
+                    <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                         <button wire:click="cancelBiometric" type="button"
                             class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                         <button wire:click="verifyBiometricOtp" type="button" wire:loading.attr="disabled" wire:target="verifyBiometricOtp"

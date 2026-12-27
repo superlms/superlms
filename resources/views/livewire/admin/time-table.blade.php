@@ -165,8 +165,8 @@
         @media (prefers-reduced-motion: reduce) { .tt-weekcard *, .tt-new * { transition: none !important; } }
 
         /* Create Timetable's box: the class, the section and the type, each a tap. */
-        .tt-new { --tl: #0f766e; background: #fff; border-radius: 26px; box-shadow: 0 30px 70px -24px rgba(12,38,32,.45); width: 100%; max-width: 500px; max-height: 100%; overflow-y: auto; padding: 24px; color: #0c2620; }
-        .tt-new h3 { font-size: 19px; font-weight: 700; line-height: 26px; letter-spacing: -.01em; }
+        .tt-new { --tl: #0f766e; background: #fff; border-radius: 22px; box-shadow: 0 30px 70px -24px rgba(12,38,32,.45); width: 100%; max-width: 500px; max-height: 100%; overflow-y: auto; padding: 24px; color: #0c2620; }
+        .tt-new h3 { font-size: 18px; font-weight: 700; line-height: 26px; letter-spacing: -.01em; }
         .tt-new fieldset { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
         .tt-new legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 500; line-height: 18px; color: #697a74; }
         .tt-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; max-height: 232px; overflow-y: auto; padding: 2px; margin: -2px; }

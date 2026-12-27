@@ -443,7 +443,7 @@
         @teleport('body')
             <div class="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="{{ $title }}" wire:key="import-ask">
                 <div class="absolute inset-0 bg-black/30 backdrop-blur-[1.5px]" wire:click="$set('asking', false)"></div>
-                <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-full overflow-y-auto">
+                <div class="lms-pop relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-full overflow-y-auto">
                     <h3 class="text-lg font-bold text-gray-900">Add {{ number_format($counts['ready']) }} {{ $counts['ready'] === 1 ? $one : $many }}?</h3>
                     <p class="mt-1 text-sm text-gray-600">To <strong>{{ $import->organization?->name }}</strong>.@if ($toFix + $counts['duplicate'] + $counts['skipped']) {{ number_format($toFix + $counts['duplicate'] + $counts['skipped']) }} other {{ $toFix + $counts['duplicate'] + $counts['skipped'] === 1 ? 'row is' : 'rows are' }} left out.@endif</p>
 
@@ -471,7 +471,7 @@
                         @endif
                     </p>
 
-                    <div class="mt-6 flex gap-2 justify-end">
+                    <div class="lms-pop-btns mt-6 flex gap-2 justify-end">
                         {{-- Outside the page (teleported), so the theme's teal pills are given here. --}}
                         <button type="button" wire:click="$set('asking', false)" class="px-5 py-2 rounded-full border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:border-teal-200 hover:text-teal-700">Cancel</button>
                         <button type="button" wire:click="start" wire:loading.attr="disabled" wire:target="start" class="px-5 py-2 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-60">Yes, add them</button>

@@ -417,22 +417,20 @@
         @endphp
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap">
         <style>
-            .lo-shade { background: rgba(12, 38, 32, .32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: lo-fade .2s ease both; }
-            .lo-card { width: 100%; max-width: 380px; border-radius: 26px; background: #fff; overflow: hidden; font-family: 'Geist', 'Segoe UI', system-ui, sans-serif;
-                box-shadow: 0 2px 4px rgba(12,38,32,.05), 0 44px 90px -30px rgba(12,38,32,.45); animation: lo-pop .35s cubic-bezier(.2,.7,.2,1) both; }
-            .lo-stage { margin: 10px 10px 0; padding: 26px 22px 0; border-radius: 20px; overflow: hidden; background: linear-gradient(160deg, #fde6cf 0%, #f7c9a0 100%); }
-            .lo-panel { margin-bottom: -16px; padding: 26px 22px 40px; border-radius: 16px 16px 0 0; background: #fff; text-align: center; box-shadow: 0 12px 30px -16px rgba(12,38,32,.35); }
-            .lo-panel h3 { font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -.03em; line-height: 1.25; color: #0c2620; text-wrap: balance; }
-            .lo-panel p { margin-top: 8px; font-size: 14px; line-height: 1.6; color: #6b7c76; text-wrap: balance; }
-            .lo-btns { display: flex; gap: 10px; padding: 20px 22px 22px; }
-            .lo-btn { flex: 1; height: 46px; border-radius: 999px; border: 1px solid transparent; font-size: 15px; font-weight: 500; letter-spacing: -.01em; transition: background .2s, border-color .2s, box-shadow .25s, transform .25s cubic-bezier(.2,.7,.2,1); }
+            .lo-shade { background: rgba(12,38,32,.3); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: lo-fade .15s ease both; }
+            .lo-card { width: 100%; max-width: 384px; padding: 24px; border-radius: 22px; background: #fff; text-align: left; font-family: 'Geist', 'Segoe UI', system-ui, sans-serif;
+                box-shadow: 0 30px 70px -28px rgba(12,38,32,.45); animation: lo-pop .2s ease both; }
+            .lo-panel h3 { font-family: 'Plus Jakarta Sans', 'Geist', system-ui, sans-serif; font-size: 18px; font-weight: 700; letter-spacing: -.02em; line-height: 1.35; color: #0c2620; }
+            .lo-panel p { margin-top: 6px; font-size: 14px; line-height: 1.55; color: #6b7c76; }
+            .lo-btns { display: flex; gap: 10px; margin-top: 22px; }
+            .lo-btn { flex: 1; height: 42px; border-radius: 999px; border: 1px solid transparent; font-size: 14.5px; font-weight: 500; transition: background .2s, border-color .2s; }
             .lo-btn.ghost { background: #fff; color: #0c2620; border-color: #e5eae8; }
-            .lo-btn.ghost:hover { border-color: #d6dedb; box-shadow: 0 1px 2px rgba(12,38,32,.06), 0 1px 3px rgba(12,38,32,.05); }
+            .lo-btn.ghost:hover { background: #f6f9f8; border-color: #d6dedb; }
             .lo-btn.danger { background: #f0506e; color: #fff; }
-            .lo-btn.danger:hover { background: #e11d48; box-shadow: 0 12px 26px -10px rgba(240,80,110,.7); transform: translateY(-1px); }
+            .lo-btn.danger:hover { background: #e11d48; }
             .lo-btn:disabled { opacity: .7; cursor: wait; }
             @keyframes lo-fade { from { opacity: 0; } to { opacity: 1; } }
-            @keyframes lo-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+            @keyframes lo-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
             @media (prefers-reduced-motion: reduce) { .lo-shade, .lo-card { animation: none; } }
         </style>
         <div class="lms-cover lo-shade fixed inset-0 flex items-center justify-center z-[9999] px-4"

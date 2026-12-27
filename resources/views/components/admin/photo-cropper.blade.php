@@ -22,7 +22,7 @@
         <div x-show="open" style="display: none"
             class="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1.5px]"
             x-on:keydown.escape.window="open && close()" x-on:click.self="close()">
-            <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-sm p-5">
+            <div class="lms-pop relative bg-white rounded-xl shadow-2xl w-full max-w-sm p-5">
                 <h3 class="text-base font-semibold text-gray-900">Adjust photo</h3>
                 <p class="text-xs text-gray-500 mt-0.5" x-show="src">Drag to move it, zoom to fit — the circle is how it will show.</p>
 
@@ -55,7 +55,7 @@
                 <p x-show="busy" class="mt-3 text-sm text-blue-600">Uploading…</p>
                 <p x-show="error" x-text="error" class="mt-3 text-sm text-red-600"></p>
 
-                <div class="flex items-center justify-end gap-2 mt-5">
+                <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                     <button type="button" x-on:click="close()" :disabled="busy"
                         class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md disabled:opacity-50">Cancel</button>
                     <button type="button" x-show="src" x-on:click="use()" :disabled="busy"

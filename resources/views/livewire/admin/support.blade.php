@@ -292,10 +292,10 @@
     {{-- ══════════ VIEW DETAIL MODAL ══════════ --}}
     @if ($showDetailModal && $selectedSupport)
         <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col" style="max-height: 85vh;">
+            <div class="lms-pop is-split bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col" style="max-height: 85vh;">
 
                 {{-- Fixed Header --}}
-                <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-t-2xl flex-shrink-0">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 rounded-t-2xl flex-shrink-0">
                     <div class="flex items-center gap-3">
                         <div class="w-9 h-9 rounded-full {{ $selectedType === 'student' ? 'bg-indigo-100' : 'bg-purple-100' }} flex items-center justify-center">
                             <span class="text-sm font-bold {{ $selectedType === 'student' ? 'text-indigo-600' : 'text-purple-600' }}">
@@ -434,7 +434,7 @@
                 </div>
 
                 {{-- Fixed Footer --}}
-                <div class="px-5 py-4 border-t border-gray-100 flex items-center gap-2 flex-shrink-0 rounded-b-2xl bg-white">
+                <div class="lms-pop-btns px-5 py-4 border-t border-gray-100 flex items-center gap-2 flex-shrink-0 rounded-b-2xl bg-white">
                     <button wire:click="openReplyModal({{ $selectedSupport->id }}, '{{ $selectedType }}'); closeDetailModal();"
                         class="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition-colors">
                         {{ $selectedSupport->admin_reply ? 'Update Reply' : 'Reply' }}
@@ -451,17 +451,11 @@
     {{-- ══════════ REPLY MODAL ══════════ --}}
     @if ($showReplyModal && $selectedSupport)
         <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4">
-            <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col" style="max-height: 85vh;">
+            <div class="lms-pop is-split bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col" style="max-height: 85vh;">
 
                 {{-- Fixed Header --}}
-                <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-emerald-50 to-teal-50 rounded-t-2xl flex-shrink-0">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 rounded-t-2xl flex-shrink-0">
                     <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 bg-emerald-100 rounded-lg flex items-center justify-center">
-                            <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                            </svg>
-                        </div>
                         <div>
                             <h3 class="text-sm font-bold text-gray-900">
                                 {{ $selectedSupport->admin_reply ? 'Update Reply' : 'Send Reply' }}
@@ -516,7 +510,7 @@
                 </div>
 
                 {{-- Fixed Footer --}}
-                <div class="px-5 py-4 border-t border-gray-100 flex items-center gap-2 flex-shrink-0 rounded-b-2xl bg-white">
+                <div class="lms-pop-btns px-5 py-4 border-t border-gray-100 flex items-center gap-2 flex-shrink-0 rounded-b-2xl bg-white">
                     <button wire:click="sendReply"
                         class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm
                                font-semibold rounded-lg transition-colors flex items-center justify-center gap-2">

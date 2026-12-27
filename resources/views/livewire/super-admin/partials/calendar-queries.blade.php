@@ -482,7 +482,7 @@
 @if ($previewHtml)
     <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-[9999] flex items-center justify-center p-4" x-data x-on:keydown.escape.window="$wire.closePreview()">
         <div class="absolute inset-0 bg-black/40 backdrop-blur-[1.5px]" wire:click="closePreview"></div>
-        <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-2xl h-[85vh] flex flex-col overflow-hidden">
+        <div class="lms-pop is-split relative bg-white rounded-xl shadow-2xl w-full max-w-2xl h-[85vh] flex flex-col overflow-hidden">
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200">
                 <p class="text-sm font-semibold text-gray-900">{{ $previewEmail === 'confirmed' ? 'Email · Booking confirmed' : 'Email · Thank you' }} <span class="font-normal text-gray-400">— sample</span></p>
                 <button type="button" wire:click="closePreview" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">

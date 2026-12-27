@@ -50,6 +50,8 @@
     {{-- Every delete pop-up of both panels in the logout pop-up's look
          (2026-11-22) — drop this line to bring the old pop-ups back. --}}
     @include('partials.delete-confirm')
+    {{-- Every other pop-up of both panels in the same simple card (2026-12-27). --}}
+    @include('partials.popup-look')
     @else
     <script>try{ if(localStorage.getItem('lmsSidebar')!=='closed'){ document.documentElement.classList.add('sidebar-expanded'); } }catch(e){}</script>
     @endif

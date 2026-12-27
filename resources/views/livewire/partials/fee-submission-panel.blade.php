@@ -150,7 +150,7 @@
 @if ($showPaymentDateEdit)
     <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-[60] flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-black/40 backdrop-blur-[1.5px]" wire:click="closePaymentDateEdit"></div>
-        <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+        <div class="lms-pop relative bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
             <h3 class="text-base font-semibold text-gray-900">Edit Payment Date</h3>
             <p class="text-xs text-gray-500 mt-0.5">
                 {{ $editPaymentInfo['receipt_number'] ?? '' }} · ₹{{ number_format($editPaymentInfo['amount'] ?? 0, 2) }} · <span class="capitalize">{{ $editPaymentInfo['fee_type'] ?? '' }}</span>
@@ -160,7 +160,7 @@
                 <input type="date" wire:model="editPaymentDate" min="{{ $feeMinDate ?? '' }}" wire:keydown.enter="savePaymentDate" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                 @error('editPaymentDate')<p class="mt-1.5 text-xs text-red-500">{{ $message }}</p>@enderror
             </div>
-            <div class="flex items-center justify-end gap-2 mt-5">
+            <div class="lms-pop-btns flex items-center justify-end gap-2 mt-5">
                 <button wire:click="closePaymentDateEdit" class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                 <button wire:click="savePaymentDate" wire:loading.attr="disabled" wire:target="savePaymentDate"
                     class="px-5 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium rounded-md disabled:opacity-60">

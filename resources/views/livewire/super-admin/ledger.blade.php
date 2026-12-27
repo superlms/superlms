@@ -31,41 +31,34 @@
          come in on their own, salaries paid go out on their own, and credits
          and expenses made by hand can be added, edited and deleted. --}}
     @php
-        $srcClass = [
-            'School Fee'       => 'bg-blue-50 text-blue-600',
-            'Messaging Wallet' => 'bg-violet-50 text-violet-600',
-            'Salary'           => 'bg-orange-50 text-orange-600',
-            'Fee Correction'   => 'bg-rose-50 text-rose-600',
-            'Manual'           => 'bg-gray-100 text-gray-600',
-        ];
         $inr = fn ($v) => '₹' . number_format((float) $v, 2);
         // The header's figures that open what they are made of (partials/ledger-figure):
         // Credit and Expense by source — a line filters the list — and Closing from
         // the opening balance.
-        $bySource = function (string $type, array $sources, array $by, string $color) use ($srcClass, $inr, $typeFilter, $sourceFilter) {
+        $bySource = function (string $type, array $sources, array $by) use ($inr, $typeFilter, $sourceFilter) {
             return array_map(fn ($src) => [
-                'label' => $src, 'pill' => $srcClass[$src] ?? 'bg-gray-100 text-gray-600',
-                'amount' => $inr($by[$src] ?? 0), 'amountClass' => ($by[$src] ?? 0) > 0 ? $color : 'text-gray-400',
+                'label' => $src,
+                'amount' => $inr($by[$src] ?? 0), 'amountClass' => ($by[$src] ?? 0) > 0 ? 'text-gray-900' : 'text-gray-400',
                 'type' => $type, 'source' => $src, 'on' => $typeFilter === $type && $sourceFilter === $src,
             ], $sources);
         };
-        $plain = fn ($label, $amount, $class) => ['label' => $label, 'pill' => null, 'amount' => $amount, 'amountClass' => $class, 'type' => null, 'source' => null, 'on' => false];
+        $plain = fn ($label, $amount, $class) => ['label' => $label, 'amount' => $amount, 'amountClass' => $class, 'type' => null, 'source' => null, 'on' => false];
         $figures = [
             'credit' => [
                 'label' => 'Credit', 'value' => $inr($periodCredit), 'valueClass' => 'text-emerald-600', 'title' => 'Credit by source',
-                'lines' => $bySource('credit', \App\Livewire\SuperAdmin\Ledger::CREDIT_SOURCES, $creditBySource, 'text-emerald-600'),
+                'lines' => $bySource('credit', \App\Livewire\SuperAdmin\Ledger::CREDIT_SOURCES, $creditBySource),
             ],
             'expense' => [
                 'label' => 'Expense', 'value' => $inr($periodExpense), 'valueClass' => 'text-red-600', 'title' => 'Expense by source',
-                'lines' => $bySource('expense', \App\Livewire\SuperAdmin\Ledger::EXPENSE_SOURCES, $expenseBySource, 'text-red-600'),
+                'lines' => $bySource('expense', \App\Livewire\SuperAdmin\Ledger::EXPENSE_SOURCES, $expenseBySource),
             ],
             'closing' => [
                 'label' => 'Closing', 'value' => $inr($closingBalance), 'valueClass' => 'text-blue-600', 'title' => 'How the balance closes',
                 'lines' => [
                     $plain('Opening balance', $inr($openingBalance), $openingBalance < 0 ? 'text-red-600' : 'text-gray-800'),
-                    $plain('+ Credit', $inr($periodCredit), 'text-emerald-600'),
-                    $plain('− Expense', $inr($periodExpense), 'text-red-600'),
-                    $plain('Closing balance', $inr($closingBalance), 'text-blue-600'),
+                    $plain('+ Credit', $inr($periodCredit), 'text-gray-900'),
+                    $plain('− Expense', $inr($periodExpense), 'text-gray-900'),
+                    $plain('Closing balance', $inr($closingBalance), $closingBalance < 0 ? 'text-red-600' : 'text-gray-900'),
                 ],
             ],
         ];
@@ -89,10 +82,9 @@
                         @include('livewire.super-admin.partials.ledger-figure', $figures['closing'] + ['class' => 'pl-4'])
                     </div>
 
-                    <button type="button" @click="showExport = true"
-                        class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-semibold rounded-lg transition-colors">
+                    <button type="button" @click="showExport = true" title="Export" aria-label="Export statement"
+                        class="inline-flex items-center justify-center w-[38px] h-[38px] flex-shrink-0 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                        <span class="hidden sm:inline">Export</span>
                     </button>
                     <button wire:click="openAdd"
                         class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
@@ -181,29 +173,32 @@
                  on each side, a name longer than its cell sets smaller, and one
                  too long even for that widens the table, which then scrolls. --}}
             @php
-                $longest = fn (string $side) => $entries->getCollection()->max(fn ($r) => \App\Support\OneLine::em($r[$side])) ?: 1;
+                // A figure's width: its semibold digits set wider than OneLine's plain letters.
+                $figEm   = fn (string $v) => round(\App\Support\OneLine::em($v) * 1.2, 2);
+                // The schools' and the staff's names set the widths; a name typed by hand
+                // (any length) takes what is there and ends in "…", so it never squeezes theirs.
+                $autos   = $entries->getCollection()->whereNull('manual_id');
+                $longest = fn (string $side) => ($autos->isEmpty() ? $entries->getCollection() : $autos)->max(fn ($r) => \App\Support\OneLine::em($r[$side])) ?: 1;
                 $fromEm  = $longest('from');
                 $toEm    = $longest('to');
-                $fromW   = (int) round(min(26, max(10, 36 * $fromEm / ($fromEm + $toEm))));
-                $toW     = 36 - $fromW;
+                $fromW   = (int) round(min(24, max(10, 34 * $fromEm / ($fromEm + $toEm))));
+                $toW     = 34 - $fromW;
                 // The narrowest table that still shows every name whole at 9px; a smaller
                 // screen scrolls it. Up to 940px the panels' own phone and tablet rules already do this.
-                $minW    = (int) ceil(max(($fromEm * 9.3 + 24) * 100 / $fromW, ($toEm * 9.3 + 24) * 100 / $toW));
+                // Never past a laptop's own width: one odd long entry must not push the amounts out of
+                // sight (user's ask, 2026-12-27) — its name ends in "…" there, whole on View.
+                $minW    = min(1080, (int) ceil(max(($fromEm * 9.3 + 24) * 100 / $fromW, ($toEm * 9.3 + 24) * 100 / $toW)));
             @endphp
-            <style>
-                .lg-cell { container-type: inline-size; }
-                .lg-line { display: block; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis;
-                           line-height: 1.25rem; font-size: clamp(9px, calc(97cqi / var(--em)), 14px); }
-            </style>
+            @include('partials.ledger-rows')
             <div style="overflow-x: auto;">
-            <table class="w-full table-fixed" @if ($minW > 940) style="min-width: {{ $minW }}px" @endif>
+            <table class="lg-rows w-full table-fixed" @if ($minW > 940) style="min-width: {{ $minW }}px" @endif>
                 <thead class="bg-gray-50 border-b border-gray-200">
                     <tr>
                         <th class="w-[11%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
-                        <th class="w-[16%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
+                        <th class="w-[15%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
                         <th style="width: {{ $fromW }}%" class="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
                         <th style="width: {{ $toW }}%" class="px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
-                        <th class="w-[8%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mode</th>
+                        <th class="w-[11%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mode</th>
                         <th class="w-[11%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Amount</th>
                         <th class="w-[10%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Balance</th>
                         <th class="w-[8%] px-3 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
@@ -214,6 +209,7 @@
                         @php
                             // "Platform fee · 112 students · 2026-2027" → "Platform fee" over "112 students · 2026-2027".
                             [$rTitle, $rMore] = array_pad(explode(' · ', (string) $row['reason'], 2), 2, '');
+                            $handmade = empty($row['manual_id']) ? '' : ' is-hand';
                             // SuperLMS's side: the super admin's name small under it.
                             $fromSub = $row['from'] === \App\Services\SuperAdminLedgerService::NAME ? $ledgerOwner : null;
                             $toSub   = $row['to'] === \App\Services\SuperAdminLedgerService::NAME ? $ledgerOwner : null;
@@ -226,32 +222,32 @@
                                 @endif
                             </td>
                             <td class="px-3 py-3">
-                                <p class="text-sm font-medium text-gray-900 break-words">{{ $rTitle }}</p>
+                                <p class="text-sm font-medium text-gray-900 break-words" title="{{ $rTitle }}">{{ $rTitle }}</p>
                                 @if ($rMore !== '')
-                                    <p class="text-xs text-gray-400 break-words">{{ $rMore }}</p>
+                                    <p class="text-xs text-gray-400 break-words" title="{{ $rMore }}">{{ $rMore }}</p>
                                 @endif
                             </td>
                             <td class="px-3 py-3 text-sm text-gray-600 break-words">
-                                <div class="lg-cell"><span class="lg-line" style="--em: {{ \App\Support\OneLine::em($row['from']) }}" title="{{ $row['from'] }}">{{ $row['from'] }}</span></div>
+                                <div class="lg-cell"><span class="lg-line{{ $handmade }}" style="--em: {{ \App\Support\OneLine::em($row['from']) }}" title="{{ $row['from'] }}">{{ $row['from'] }}</span></div>
                                 @if ($fromSub)
                                     <span class="block text-xs text-gray-400">{{ $fromSub }}</span>
                                 @endif
                             </td>
                             <td class="px-3 py-3 text-sm text-gray-600 break-words">
-                                <div class="lg-cell"><span class="lg-line" style="--em: {{ \App\Support\OneLine::em($row['to']) }}" title="{{ $row['to'] }}">{{ $row['to'] }}</span></div>
+                                <div class="lg-cell"><span class="lg-line{{ $handmade }}" style="--em: {{ \App\Support\OneLine::em($row['to']) }}" title="{{ $row['to'] }}">{{ $row['to'] }}</span></div>
                                 @if ($toSub)
                                     <span class="block text-xs text-gray-400">{{ $toSub }}</span>
                                 @endif
                             </td>
                             <td class="px-3 py-3 text-sm text-gray-500">
-                                <div class="break-words">{{ $row['mode'] ?: '—' }}</div>
+                                <div class="break-words" title="{{ $row['mode'] }}">{{ $row['mode'] ?: '—' }}</div>
                                 <span class="block text-[11px] text-gray-400">{{ empty($row['manual_id']) ? 'Auto' : 'Manual' }}</span>
                             </td>
                             <td class="px-3 py-3 text-right">
-                                <span class="block text-sm font-semibold {{ $row['type'] === 'expense' ? 'text-red-600' : 'text-emerald-600' }}">{{ $inr($row['amount']) }}</span>
+                                <div class="lg-cell text-sm font-semibold {{ $row['type'] === 'expense' ? 'text-red-600' : 'text-emerald-600' }}"><span class="lg-line" style="--em: {{ $figEm($inr($row['amount'])) }}">{{ $inr($row['amount']) }}</span></div>
                                 <span class="block text-[11px] text-gray-400">{{ $row['type'] === 'expense' ? 'Expense' : 'Credit' }}</span>
                             </td>
-                            <td class="px-3 py-3 text-right text-sm font-semibold {{ $row['balance'] >= 0 ? 'text-gray-800' : 'text-red-600' }}">{{ $inr($row['balance']) }}</td>
+                            <td class="px-3 py-3 text-right text-sm font-semibold {{ $row['balance'] >= 0 ? 'text-gray-800' : 'text-red-600' }}"><div class="lg-cell"><span class="lg-line" style="--em: {{ $figEm($inr($row['balance'])) }}">{{ $inr($row['balance']) }}</span></div></td>
                             <td class="px-3 py-3">
                                 <div class="flex items-center justify-center gap-0.5">
                                     <button title="View details"
@@ -328,8 +324,8 @@
                         <div class="grid grid-cols-2 gap-2">
                             @foreach (['credit' => 'Credit', 'expense' => 'Expense'] as $value => $label)
                                 <button type="button" wire:click="chooseType('{{ $value }}')"
-                                    class="px-3.5 py-3 text-left border-2 rounded-md transition-all {{ $modalType === $value ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50' }}">
-                                    <span class="block text-sm font-semibold text-gray-900">{{ $label }}</span>
+                                    class="px-3.5 py-3 text-left border-[1.5px] rounded-md transition-all {{ $modalType === $value ? 'border-teal-600 text-teal-600' : 'border-gray-200 text-gray-900 hover:bg-gray-50' }}">
+                                    <span class="block text-sm font-semibold">{{ $label }}</span>
                                 </button>
                             @endforeach
                         </div>
@@ -402,53 +398,7 @@
         </div>
     @endif
 
-    {{-- ══════════ EXPORT POPUP ══════════ --}}
-    <div x-cloak x-show="showExport" :class="showExport && 'lms-cover'"
-        @click.self="exporting || (showExport = false)"
-        @keydown.escape.window="exporting || (showExport = false)"
-        class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4">
-        <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
-            <div class="flex items-center gap-3 mb-4">
-                <div class="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                </div>
-                <div>
-                    <h3 class="text-sm font-semibold text-gray-900">Export Statement</h3>
-                    <p class="text-xs text-gray-400">Choose the period the PDF should cover.</p>
-                </div>
-            </div>
-
-            <div class="space-y-4 mb-5">
-                <div class="flex items-center gap-1 p-1 bg-gray-100 rounded-lg">
-                    @foreach (['all' => 'All time', 'day' => 'Single day', 'range' => 'Date range'] as $m => $label)
-                        <button type="button" @click="expMode = '{{ $m }}'" class="flex-1 px-3 py-1.5 text-xs font-medium rounded-md"
-                            :class="expMode === '{{ $m }}' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'">{{ $label }}</button>
-                    @endforeach
-                </div>
-                <div x-show="expMode === 'range'" class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1.5">From</label>
-                        <input type="date" x-model="expFrom" :max="expTo" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1.5">To</label>
-                        <input type="date" x-model="expTo" :min="expFrom" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
-                    </div>
-                </div>
-                <div x-show="expMode === 'day'">
-                    <label class="block text-xs font-medium text-gray-600 mb-1.5">Date</label>
-                    <input type="date" x-model="expDay" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
-                </div>
-                <p x-show="expMode === 'all'" class="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-md px-3 py-2.5">Every transaction ever recorded, with no date window.</p>
-            </div>
-
-            <div class="flex items-center gap-2">
-                <button type="button" @click="showExport = false" :disabled="exporting" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg disabled:opacity-50">Cancel</button>
-                <button type="button" @click="download()" :disabled="! canExport() || exporting" class="flex-1 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium rounded-lg disabled:opacity-50"
-                    x-text="exporting ? 'Preparing…' : 'Download PDF'">Download PDF</button>
-            </div>
-        </div>
-    </div>
+    @include('partials.ledger-export-popup')
 
     {{-- ══════════ VIEW SLIDE-IN ══════════ --}}
     <div x-cloak x-show="showView" class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden">

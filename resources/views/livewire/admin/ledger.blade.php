@@ -69,14 +69,12 @@
 
                     {{-- Export and Add, as the Students header has them. Export opens the
                          period dialog; Add asks "credit or expense?" first. --}}
-                    <button type="button" @click="openExport()"
-                        class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-gray-100 hover:bg-gray-200
-                               text-gray-700 text-sm font-semibold rounded-lg transition-colors">
+                    <button type="button" @click="openExport()" title="Export" aria-label="Export statement"
+                        class="inline-flex items-center justify-center w-[38px] h-[38px] flex-shrink-0 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                         </svg>
-                        <span class="hidden sm:inline">Export</span>
                     </button>
                     <button wire:click="openAdd"
                         class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700
@@ -164,20 +162,23 @@
                  the card, so the listing never scrolls sideways — long values
                  wrap onto the next line instead. --}}
             <div>
-                <table class="w-full table-fixed">
+                {{-- A figure's width: its semibold digits set wider than OneLine's plain letters. --}}
+                @php $figEm = fn ($v) => round(\App\Support\OneLine::em('₹' . number_format((float) $v, 2)) * 1.2, 2); @endphp
+                @include('partials.ledger-rows')
+                <table class="lg-rows w-full table-fixed">
                     <thead class="bg-gray-50 border-b border-gray-200">
                         <tr>
                             {{-- Columns in the user's order (2026-11-25): Date, From, To,
                                  Class, Particulars, Mode, Amount, Balance, Action. The date
                                  is on one line ("23 Nov 2026") with the time under it, so a
                                  row is two lines tall like the student list's. --}}
-                            <th class="w-[12%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
-                            <th class="w-[16%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
-                            <th class="w-[9%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
+                            <th class="w-[11%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Date</th>
+                            <th class="w-[17%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">From</th>
+                            <th class="w-[8%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">To</th>
                             <th class="w-[10%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Class</th>
-                            <th class="w-[15%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
-                            <th class="w-[8%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mode</th>
-                            <th class="w-[11%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Amount</th>
+                            <th class="w-[14%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Particulars</th>
+                            <th class="w-[11%] px-3 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Mode</th>
+                            <th class="w-[10%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Amount</th>
                             <th class="w-[11%] px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Balance</th>
                             <th class="w-[8%] px-3 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Action</th>
                         </tr>
@@ -194,7 +195,7 @@
                                 {{-- The school's own side reads as whose entry it is — Admin,
                                      Sub-admin or Accounts — not as the school's name. A student
                                      reads as their name, the father's name small under it. --}}
-                                <td class="px-3 py-3 text-sm text-gray-600 break-words">
+                                <td class="px-3 py-3 text-sm text-gray-600 break-words" title="{{ ($row['student_name'] ?? null) ?: $row['from_label'] }}">
                                     @if (!empty($row['student_name']))
                                         {{ $row['student_name'] }}
                                         @if (!empty($row['father_name']))
@@ -204,7 +205,7 @@
                                         {{ $row['from_label'] }}
                                     @endif
                                 </td>
-                                <td class="px-3 py-3 text-sm text-gray-600 break-words">{{ $row['to_label'] }}</td>
+                                <td class="px-3 py-3 text-sm text-gray-600 break-words" title="{{ $row['to_label'] }}">{{ $row['to_label'] }}</td>
                                 {{-- The student's class as the student list shows it ("CLASS 5-A");
                                      an admission fee the class applied for. --}}
                                 <td class="px-3 py-3 text-sm text-gray-600 break-words">{{ ($row['class'] ?? null) ?: '—' }}</td>
@@ -240,8 +241,8 @@
                                     @endphp
                                     {{-- Particulars reads in full again, wrapping
                                          inside its column rather than being cut. --}}
-                                    <div class="flex items-start gap-2 flex-wrap">
-                                        <p class="text-sm font-medium text-gray-900 break-words">{{ $row['reason'] }}</p>
+                                    <div class="flex items-center gap-2">
+                                        <p class="min-w-0 text-sm font-medium text-gray-900 break-words" title="{{ $row['reason'] }}">{{ $row['reason'] }}</p>
                                         @if ($row['source'] !== 'Manual')
                                             <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded flex-shrink-0 {{ $srcClass }}">
                                                 {{ $row['source'] }}
@@ -252,7 +253,7 @@
                                 @endif
                                 <td class="px-3 py-3 text-sm text-gray-500">
                                     {{-- Payment mode, with how the row got here underneath it. --}}
-                                    <div class="break-words">{{ $row['mode'] ?: '—' }}</div>
+                                    <div class="break-words" title="{{ $row['mode'] }}">{{ $row['mode'] ?: '—' }}</div>
                                     {{-- Plain text, small and grey — no coloured tag. --}}
                                     @if (empty($row['manual_id']))
                                         <span class="block text-[11px] text-gray-400" title="Recorded automatically — view only">Auto</span>
@@ -263,11 +264,11 @@
                                 {{-- One amount column: the figure, and under it — small — whether
                                      it is a credit or an expense. --}}
                                 <td class="px-3 py-3 text-right">
-                                    <span class="block text-sm font-semibold {{ $row['type'] === 'expense' ? 'text-red-600' : 'text-emerald-600' }}">₹{{ number_format($row['amount'], 2) }}</span>
+                                    <div class="lg-cell text-sm font-semibold {{ $row['type'] === 'expense' ? 'text-red-600' : 'text-emerald-600' }}"><span class="lg-line" style="--em: {{ $figEm($row['amount']) }}">₹{{ number_format($row['amount'], 2) }}</span></div>
                                     <span class="block text-[11px] text-gray-400">{{ $row['type'] === 'expense' ? 'Expense' : 'Credit' }}</span>
                                 </td>
                                 <td class="px-3 py-3 text-right text-sm font-semibold {{ $row['balance'] >= 0 ? 'text-gray-800' : 'text-red-600' }}">
-                                    ₹{{ number_format($row['balance'], 2) }}
+                                    <div class="lg-cell"><span class="lg-line" style="--em: {{ $figEm($row['balance']) }}">₹{{ number_format($row['balance'], 2) }}</span></div>
                                 </td>
                                 <td class="px-3 py-3">                                    <div class="flex items-center justify-center gap-1">
                                         {{-- View is available for every row (auto + manual) --}}
@@ -370,9 +371,9 @@
                                 {{-- The two kinds, by name alone. --}}
                                 @foreach (['credit' => 'Credit', 'expense' => 'Expense'] as $value => $label)
                                     <button type="button" wire:click="chooseType('{{ $value }}')"
-                                        class="px-3.5 py-3 text-left border-2 rounded-md transition-all
-                                            {{ $modalType === $value ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50' }}">
-                                        <span class="block text-sm font-semibold text-gray-900">{{ $label }}</span>
+                                        class="px-3.5 py-3 text-left border-[1.5px] rounded-md transition-all
+                                            {{ $modalType === $value ? 'border-teal-600 text-teal-600' : 'border-gray-200 text-gray-900 hover:bg-gray-50' }}">
+                                        <span class="block text-sm font-semibold">{{ $label }}</span>
                                     </button>
                                 @endforeach
                             </div>
@@ -454,89 +455,7 @@
         </div>
     @endif
 
-    {{-- EXPORT STATEMENT POPUP — pick the period before the PDF is built. The
-         logout popup's card: in the middle of the window, everything behind it
-         (top bar and sidebar too, hence `lms-cover` while it is open) dimmed and
-         blurred. --}}
-    <div x-cloak x-show="showExport" :class="showExport && 'lms-cover'"
-        @click.self="exporting || (showExport = false)"
-        @keydown.escape.window="exporting || (showExport = false)"
-        class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4">
-        <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
-            <div class="flex items-center gap-3 mb-4">
-                <div class="w-9 h-9 bg-blue-50 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                    </svg>
-                </div>
-                <div>
-                    <h3 class="text-sm font-semibold text-gray-900">Export Statement</h3>
-                    <p class="text-xs text-gray-400">Choose the period the PDF should cover.</p>
-                </div>
-            </div>
-
-            <div class="space-y-4 mb-5">
-                {{-- All time first, and the one the popup opens on; then a single
-                     day, then a date range. --}}
-                <div class="flex items-center gap-1 p-1 bg-gray-100 rounded-lg">
-                    <button type="button" @click="expMode = 'all'"
-                        class="flex-1 px-3 py-1.5 text-xs font-medium rounded-md"
-                        :class="expMode === 'all' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'">
-                        All time
-                    </button>
-                    <button type="button" @click="expMode = 'day'"
-                        class="flex-1 px-3 py-1.5 text-xs font-medium rounded-md"
-                        :class="expMode === 'day' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'">
-                        Single day
-                    </button>
-                    <button type="button" @click="expMode = 'range'"
-                        class="flex-1 px-3 py-1.5 text-xs font-medium rounded-md"
-                        :class="expMode === 'range' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'">
-                        Date range
-                    </button>
-                </div>
-
-                <div x-show="expMode === 'range'" class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1.5">From</label>
-                        <input type="date" x-model="expFrom" :max="expTo"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 mb-1.5">To</label>
-                        <input type="date" x-model="expTo" :min="expFrom"
-                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                </div>
-
-                <div x-show="expMode === 'day'">
-                    <label class="block text-xs font-medium text-gray-600 mb-1.5">Date</label>
-                    <input type="date" x-model="expDay"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
-                </div>
-
-                <p x-show="expMode === 'all'" class="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-md px-3 py-2.5">
-                    Every transaction ever recorded, with no date window.
-                </p>
-            </div>
-
-            {{-- Cancel on the left, Download on the right. --}}
-            <div class="flex items-center gap-2">
-                <button type="button" @click="showExport = false" :disabled="exporting"
-                    class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm
-                           font-medium rounded-lg transition-colors disabled:opacity-50">
-                    Cancel
-                </button>
-                <button type="button" @click="download()" :disabled="! canExport() || exporting"
-                    class="flex-1 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm
-                           font-medium rounded-lg transition-colors disabled:opacity-50"
-                    x-text="exporting ? 'Preparing…' : 'Download PDF'">
-                    Download PDF
-                </button>
-            </div>
-        </div>
-    </div>
+    @include('partials.ledger-export-popup')
 
     {{-- VIEW TRANSACTION SLIDE-IN PANEL (client-side, works for every row).
          Same plain label/value layout as the Exams view panel. --}}

@@ -1196,15 +1196,15 @@
 
     {{-- ══════════ REJECT ══════════ --}}
     @if ($rejectId)
-        <div class="fixed inset-0 flex items-center justify-center z-[9999] px-4 lms-cover" style="background: rgba(12,38,32,.25); backdrop-filter: blur(3px)" wire:click.self="closeReject">
-            <div class="bg-white shadow-xl p-6 max-w-sm w-full" style="border-radius: 24px">
-                <h3 class="sa-card-title">Reject this request?</h3>
+        <div class="fixed inset-0 flex items-center justify-center z-[9999] px-4 lms-cover" wire:click.self="closeReject">
+            <div class="lms-pop bg-white shadow-xl p-6 max-w-sm w-full" style="border-radius: 24px">
+                <h3>Reject this request?</h3>
                 <p class="sa-card-sub">The school sees the reason on its Messaging page.</p>
                 <textarea wire:model="rejectReason" rows="3" placeholder="Payment not received…" class="mg-in mt-4 @error('rejectReason') err @enderror"></textarea>
                 @error('rejectReason')<p class="mg-err">{{ $message }}</p>@enderror
-                <div class="mt-4 flex items-center gap-2">
-                    <button type="button" wire:click="closeReject" class="mg-btn line flex-1">Cancel</button>
-                    <button type="button" wire:click="confirmReject" class="mg-btn rose flex-1">Reject</button>
+                <div class="lms-pop-btns mt-4 flex items-center gap-2">
+                    <button type="button" wire:click="closeReject">Cancel</button>
+                    <button type="button" wire:click="confirmReject" class="bg-red-600 text-white">Reject</button>
                 </div>
             </div>
         </div>

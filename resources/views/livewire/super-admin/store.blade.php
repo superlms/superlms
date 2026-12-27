@@ -934,7 +934,7 @@
     {{-- ══════════ SEND POPUP ══════════ --}}
     @if ($sendId)
         <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4 lms-cover" wire:click.self="closeSend">
-            <div class="bg-white rounded-2xl shadow-xl p-6 max-w-md w-full">
+            <div class="lms-pop bg-white rounded-2xl shadow-xl p-6 max-w-md w-full">
                 <h3 class="text-sm font-semibold text-gray-900">Email the invoice to the school</h3>
                 <p class="text-xs text-gray-500 mt-0.5">The PDF goes attached{{ ($sendInvoice = \App\Models\Store\StoreInvoice::find($sendId))?->hasAgreement() ? ', with the agreement' : '' }}, and a link to open it.</p>
                 <label class="block text-xs font-medium text-gray-700 mt-4 mb-1">To</label>
@@ -943,7 +943,7 @@
                 <label class="block text-xs font-medium text-gray-700 mt-3 mb-1">Message</label>
                 <textarea wire:model="sendMessage" rows="3" placeholder="Leave empty for the usual note" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm resize-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"></textarea>
                 @error('sendMessage')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                <div class="mt-4 flex items-center gap-2">
+                <div class="lms-pop-btns mt-4 flex items-center gap-2">
                     <button wire:click="closeSend" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg">Cancel</button>
                     <button wire:click="send" wire:loading.attr="disabled" wire:target="send" class="flex-1 py-2 bg-gray-900 hover:bg-gray-800 text-white text-sm font-medium rounded-lg disabled:opacity-60">
                         <span wire:loading.remove wire:target="send">Send</span>
@@ -957,7 +957,7 @@
     {{-- ══════════ MARK PAID POPUP ══════════ --}}
     @if ($paidId)
         <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4 lms-cover" wire:click.self="closePaid">
-            <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
+            <div class="lms-pop bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
                 <h3 class="text-sm font-semibold text-gray-900">Mark the invoice paid</h3>
                 <p class="text-xs text-gray-500 mt-0.5">The money the school paid for it.</p>
                 <div class="grid grid-cols-2 gap-3 mt-4">
@@ -978,7 +978,7 @@
                 <label class="block text-xs font-medium text-gray-700 mt-3 mb-1">Reference</label>
                 <input wire:model="paidReference" type="text" placeholder="UTR / cheque no." class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
                 @error('paidReference')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                <div class="mt-4 flex items-center gap-2">
+                <div class="lms-pop-btns mt-4 flex items-center gap-2">
                     <button wire:click="closePaid" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg">Cancel</button>
                     <button wire:click="markPaid" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">Mark Paid</button>
                 </div>
@@ -994,10 +994,10 @@
     ] as $c)
         @if ($c['show'])
             <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4 lms-cover" wire:click.self="{{ $c['cancel'] }}">
-                <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
+                <div class="lms-pop bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
                     <h3 class="text-sm font-semibold text-gray-900">{{ $c['title'] }}</h3>
                     <p class="text-xs text-gray-500 mt-1">{{ $c['text'] }}</p>
-                    <div class="mt-4 flex items-center gap-2">
+                    <div class="lms-pop-btns mt-4 flex items-center gap-2">
                         <button wire:click="{{ $c['cancel'] }}" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg">Keep</button>
                         <button wire:click="{{ $c['ok'] }}" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg">{{ $c['label'] }}</button>
                     </div>

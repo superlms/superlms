@@ -196,10 +196,22 @@ class SuperAdminLedgerMessagingTest extends TestCase
         // by source, a line of it lists just those entries and the same line again
         // shows everything; the old tiles under the header are gone.
         $page->call('clearFilters')->call('overall');
-        $text = $this->text($page);
-        foreach (['Credit by source', 'Expense by source', 'How the balance closes', 'Opening balance'] as $seen) {
-            $this->assertStringContainsString($seen, $text);
+        // (Plain rows since 2026-12-27: no heading or coloured badges; the name is read out only.)
+        $html = $page->html();
+        foreach (['aria-label="Credit by source"', 'aria-label="Expense by source"', 'aria-label="How the balance closes"', 'Opening balance'] as $seen) {
+            $this->assertStringContainsString($seen, $html);
         }
+        $this->assertStringNotContainsString('Credit by source', $this->text($page));
+        $this->assertStringNotContainsString('bg-orange-50 text-orange-600', $html);
+
+        // Export is an icon with its name under the pointer; the list's rows keep one height.
+        $this->assertMatchesRegularExpression('/@click="showExport = true" title="Export" aria-label="Export statement"/', $html);
+        $this->assertStringNotContainsString('>Export</span>', $html);
+        $this->assertStringContainsString('<table class="lg-rows ', $html);
+
+        // What is picked in Add takes the forms' teal edge.
+        $form = Livewire::test(Ledger::class)->call('openAdd')->call('chooseType', 'credit')->html();
+        $this->assertSame(1, substr_count($form, 'border-teal-600 text-teal-600'));
         $page->call('pickSource', 'expense', 'Salary')->assertSet('typeFilter', 'expense')->assertSet('sourceFilter', 'Salary');
         $this->assertStringNotContainsString('Set-up help', $this->text($page));
         $page->call('pickSource', 'expense', 'Salary')->assertSet('typeFilter', '')->assertSet('sourceFilter', '');

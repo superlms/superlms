@@ -148,10 +148,10 @@
 
     @if ($stopId)
         <div class="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-sm z-[9999] px-4 lms-cover" wire:click.self="$set('stopId', null)">
-            <div class="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
+            <div class="lms-pop bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full">
                 <h3 class="text-sm font-semibold text-gray-900">Stop Autopay for this student?</h3>
                 <p class="text-xs text-gray-500 mt-1">No more installments are taken from the parent's bank. A debit already told to the parent is not taken. The parent can set it up again in the app.</p>
-                <div class="mt-4 flex items-center gap-2">
+                <div class="lms-pop-btns mt-4 flex items-center gap-2">
                     <button wire:click="$set('stopId', null)" class="flex-1 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 text-sm font-medium rounded-lg">Keep</button>
                     <button wire:click="stop" class="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg">Stop Autopay</button>
                 </div>

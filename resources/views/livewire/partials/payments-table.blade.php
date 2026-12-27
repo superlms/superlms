@@ -118,7 +118,7 @@
         <div class="fixed inset-0 z-[9999] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="fee-del-title"
             x-data x-on:keydown.escape.window="$wire.keepFeePayment()">
             <div class="absolute inset-0 bg-black/30" wire:click="keepFeePayment"></div>
-            <div class="relative w-full max-w-sm bg-white rounded-xl shadow-2xl p-5">
+            <div class="lms-pop relative w-full max-w-sm bg-white rounded-xl shadow-2xl p-5">
                 <h3 id="fee-del-title" class="text-base font-semibold text-gray-900">Delete this payment?</h3>
                 <dl class="mt-3 text-sm divide-y divide-gray-100 border-y border-gray-100">
                     <div class="flex justify-between gap-3 py-2"><dt class="text-gray-500">Student</dt><dd class="text-gray-900 text-right">{{ $feePaymentToDelete['student'] }}</dd></div>
@@ -131,7 +131,7 @@
                     @endif
                 </dl>
                 <p class="mt-3 text-xs text-gray-500">The amount goes back to the student's dues and its receipt stops opening. This cannot be undone.</p>
-                <div class="mt-4 flex justify-end gap-2">
+                <div class="lms-pop-btns mt-4 flex justify-end gap-2">
                     <button type="button" wire:click="keepFeePayment" class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
                     <button type="button" wire:click="deleteFeePayment" wire:loading.attr="disabled" wire:target="deleteFeePayment"
                         class="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-md disabled:opacity-60">Delete</button>

@@ -538,15 +538,14 @@
         @endphp
         <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="make-current-title" data-make-current>
             <div class="absolute inset-0 bg-black/40" wire:click="closeSwitch"></div>
-            <div class="relative bg-white shadow-xl w-full max-w-md max-h-full overflow-y-auto" style="border-radius: 24px">
-                <div class="px-6 pt-6 pb-5 text-center border-b border-gray-100">
-                    <span class="ss-otp-ic mx-auto mb-3" style="width: 48px; height: 48px; border-radius: 16px"><x-icon name="shield-check" class="w-6 h-6" /></span>
+            <div class="lms-pop is-split relative bg-white shadow-xl w-full max-w-md max-h-full overflow-y-auto" style="border-radius: 24px">
+                <div class="px-6 pt-6 pb-5 border-b border-gray-100">
                     <h3 id="make-current-title" class="sk-display text-lg font-extrabold">Make {{ $switching->name }} the current session</h3>
                     <p class="text-sm text-gray-500 mt-1">Verify the email code and the mobile code — each on its own. {{ $switching->name }} becomes current once both are verified.</p>
                     @if ($current)
                         <p class="text-xs text-gray-400 mt-2">Now current: <strong class="text-gray-600">{{ $current->name }}</strong> → after this: <strong style="color: var(--sk-teal-700)">{{ $switching->name }}</strong></p>
                     @endif
-                    <div class="mt-4 flex items-center justify-center gap-2" data-otp-steps>
+                    <div class="mt-4 flex items-center gap-2" data-otp-steps>
                         @foreach ($codes as [$channel, , , , , $short])
                             <span class="ss-step {{ ($verified[$channel] ?? false) ? 'done' : '' }}">
                                 @if ($verified[$channel] ?? false){!! $tickIcon !!}@else<span class="tabular-nums">{{ $loop->iteration }}</span>@endif
