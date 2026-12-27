@@ -174,7 +174,7 @@ class SuperAdminPayrollTest extends TestCase
         // The date view lists everyone that day, the unmarked one too.
         $day = $this->text($page->html());
         $this->assertStringContainsString('Monday, 12 Oct 2026', $day);
-        $this->assertStringContainsString('Asha Verma Counsellor Present On a school visit', $day);
+        $this->assertStringContainsString('Asha Verma Counsellor · On a school visit Present', $day);
         $this->assertStringContainsString('Neha Singh Team Not marked', $day);
 
         // Everyone on Holiday needs the remark.

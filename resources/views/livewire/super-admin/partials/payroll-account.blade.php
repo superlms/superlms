@@ -24,31 +24,7 @@
 @endphp
 <div class="pr sa-skin sa-home space-y-5" style="background: transparent" data-no-empty-art>
 @if (!$salaryPerson || !$salaryAccount)
-    @php $lastYm = now()->subMonthNoOverflow(); @endphp
-    <div class="pr-grid" style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 18px">
-        @forelse ($salaryPeople as $p)
-            @php $row = $cardPay[$p->id] ?? null; @endphp
-            <button type="button" class="pr-card pr-acc" wire:key="acc-{{ $p->id }}" wire:click="$set('salaryEmpId', '{{ $p->id }}')" aria-label="Open {{ $p->name }}'s salary account">
-                <div class="flex items-center gap-3 min-w-0">
-                    @include('livewire.super-admin.partials.payroll-face', ['of' => $p, 'size' => 'md'])
-                    <div class="min-w-0"><h4 class="truncate">{{ $p->name }}</h4><p class="role truncate">{{ $payRole($p) }}</p></div>
-                </div>
-                <div class="figs">
-                    <div><span>Monthly salary</span><b>{{ $money($p->salary) }}</b></div>
-                    <div><span>{{ now()->format('M') }} so far</span><b style="color:#0f766e">{{ $p->is_active ? $money($nowPay[$p->id] ?? 0) : '—' }}</b></div>
-                </div>
-                <div class="foot">
-                    @if (!$row)<span class="pr-tag">{{ $p->is_active ? 'Not on ' . $lastYm->format('M') . "'s payroll" : 'Left' }}</span>
-                    @elseif ($row['going'] > 0)<span class="pr-tag warn">{{ $lastYm->format('M') }}: on its way</span>
-                    @elseif ($row['left'] > 0)<span class="pr-tag {{ $row['status'] === 'overdue' ? 'bad' : 'warn' }}">{{ $lastYm->format('M') }}: {{ $money($row['left']) }} to pay</span>
-                    @else<span class="pr-tag ok">{{ $lastYm->format('M') }} paid</span>@endif
-                    <x-icon name="chevron-right" />
-                </div>
-            </button>
-        @empty
-            <p class="pr-none">No employees found</p>
-        @endforelse
-    </div>
+    @include('livewire.super-admin.partials.payroll-cards', ['employeesList' => $salaryPeople, 'account' => true])
 @elseif ($m)
     {{-- ─── A MONTH'S OWN SCREEN ─── --}}
     @php

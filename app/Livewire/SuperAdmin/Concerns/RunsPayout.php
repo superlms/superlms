@@ -578,16 +578,11 @@ trait RunsPayout
 
     private function payoutView($all): array
     {
-        $out = ['payoutTrend' => [], 'payoutRows' => collect(), 'payoutSum' => [], 'olderDues' => [], 'cardPay' => [], 'poRow' => null, 'poExtras' => collect(), 'payAllRows' => collect(), 'machines' => collect()];
+        $out = ['payoutTrend' => [], 'payoutRows' => collect(), 'payoutSum' => [], 'olderDues' => [], 'poRow' => null, 'poExtras' => collect(), 'payAllRows' => collect(), 'machines' => collect(), 'machinePeople' => collect()];
 
         $out += $this->raiseView();
         if (!StaffPayroll::isMonth($this->payoutMonth)) {
             $this->payoutMonth = now()->format('Y-m');
-        }
-
-        if ($this->activeTab === 'salary' && $this->salaryEmpId === '') {
-            // On each person's card before one is picked: the month now payable.
-            $out['cardPay'] = StaffPayroll::payout($all, now()->subMonthNoOverflow()->format('Y-m'))->keyBy(fn ($r) => $r['emp']->id)->all();
         }
 
         if ($this->activeTab === 'payout') {
@@ -629,6 +624,7 @@ trait RunsPayout
         }
         if ($this->showPaySettings && StaffBiometric::ready()) {
             $out['machines'] = StaffBiometricDevice::orderBy('id')->get();
+            $out['machinePeople'] = $all->where('is_active', true)->whereNotNull('biometric_no')->sortBy('biometric_no')->values();
         }
 
         return $out;

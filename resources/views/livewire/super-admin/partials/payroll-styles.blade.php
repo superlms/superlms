@@ -70,14 +70,9 @@
     .pr-list tbody tr { cursor: pointer; } .pr-list tbody tr:hover { background: #f8fbfa; } .pr-list td b { color: #0c2620; font-weight: 600; } .pr-list small { display: block; font-size: 12px; color: #7b8b85; }
     .pr-list .no { color: #a9b5b1; }
 
-    /* 2026-12-27: Salary Account's cards, lists that open, the pay card and the codes. */
+    /* 2026-12-27: lists that open, the pay card and the codes. */
     .pr-three { display: grid; gap: 18px; } @media (min-width: 1100px) { .pr-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .pr-three > section { display: flex; flex-direction: column; }
-    .pr-acc { display: flex; flex-direction: column; width: 100%; padding: 18px; border-radius: 22px; }
-    .pr-acc h4 { font-size: 16px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; color: #0c2620; } .pr-acc .role { font-size: 13px; line-height: 1.4; color: #6b7c76; }
-    .pr-acc .figs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 14px; }
-    .pr-acc .figs span { display: block; font-size: 12px; color: #6b7c76; } .pr-acc .figs b { display: block; margin-top: 2px; font-size: 17px; line-height: 1.25; font-weight: 700; letter-spacing: -.02em; color: #0c2620; font-variant-numeric: tabular-nums; }
-    .pr-acc .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; } .pr-acc .foot svg { width: 16px; height: 16px; color: #95a39e; flex: none; }
     .pr-ic[disabled] { opacity: .4; cursor: not-allowed; background: #f1f4f3; color: #95a39e; }
     .pr-list .n { text-align: right; white-space: nowrap; } .pr-list.still tbody tr { cursor: default; } .pr-list .acts { display: flex; justify-content: flex-end; gap: 8px; }
     .pr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 20px 16px; } .pr-stats div { padding: 11px 12px; border-radius: 14px; background: #f6f8f7; } .pr-stats span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6b7c76; white-space: nowrap; }
@@ -91,14 +86,30 @@
     .pr-file { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border: 1px dashed #b9cbc5; border-radius: 12px; font-size: 13.5px; color: #44544f; cursor: pointer; background: #fbfdfc; } .pr-file:hover { border-color: #0d9488; background: #f1faf7; } .pr-file:focus-within { outline: 2px solid #0d9488; outline-offset: 2px; } .pr-file svg { width: 17px; height: 17px; color: #0d9488; flex: none; } .pr-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pr-plus { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 99px; background: #0d9488; color: #fff; } .pr-plus:hover { background: #0f766e; } .pr-plus:disabled { opacity: .4; } .pr-plus svg { width: 20px; height: 20px; }
 
-    /* One day's attendance: every status counted, then a card a person, two to a row. */
-    .pr-day6 { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); } @media (min-width: 640px) { .pr-day6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (min-width: 1100px) { .pr-day6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-    .pr-day6 div { padding: 12px 14px; border: 1px solid #e6ecea; border-radius: 16px; background: #fff; } .pr-day6 span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #6b7c76; white-space: nowrap; } .pr-day6 span::before { content: ''; width: 8px; height: 8px; border-radius: 9px; background: var(--dot); flex: none; }
-    .pr-day6 b { display: block; margin-top: 3px; font-size: 22px; line-height: 1.2; font-weight: 700; color: #0c2620; font-variant-numeric: tabular-nums; }
-    .pr-duo { display: grid; gap: 14px; } @media (min-width: 860px) { .pr-duo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .pr-today { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; width: 100%; } .pr-today h4 { font-size: 15px; line-height: 1.3; font-weight: 700; color: #0c2620; letter-spacing: -.015em; } .pr-today .role { font-size: 12.5px; color: #6b7c76; }
-    .pr-today dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; margin-top: auto; border-top: 1px solid #eef2f0; } .pr-today dt { font-size: 12px; color: #7b8b85; } .pr-today dd { margin-top: 1px; font-size: 14px; font-weight: 600; color: #1d352d; font-variant-numeric: tabular-nums; } .pr-today dd small { font-size: 12px; font-weight: 500; color: #b45309; }
-    .pr-today .note { font-size: 12.5px; color: #6b7c76; overflow-wrap: anywhere; }
+    /* One day's attendance: the figures in one line, then everyone, two to a row. */
+    .pr-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); padding: 4px 8px 14px; } .pr-figs div { padding: 2px 12px; min-width: 0; } .pr-figs div + div { border-left: 1px solid #eef2f0; }
+    .pr-figs dt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #6b7c76; white-space: nowrap; } .pr-figs .pr-spot::before { content: ''; width: 7px; height: 7px; border-radius: 9px; background: var(--dot); flex: none; }
+    .pr-figs dd { margin-top: 1px; font-size: 19px; line-height: 1.25; font-weight: 700; color: #0c2620; font-variant-numeric: tabular-nums; }
+    @media (max-width: 640px) { .pr-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 10px; } .pr-figs div { padding: 0 8px; } .pr-figs div:nth-child(4n + 1) { border-left: 0; } .pr-figs dt { font-size: 11.5px; gap: 4px; } }
+    .pr-roll { min-width: 520px; display: grid; }
+    .pr-roll .row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 88px 84px 84px; align-items: center; width: 100%; padding: 10px 8px 10px 0; border-top: 1px solid #eef2f0; text-align: left; font-size: 13.5px; color: #44544f; font-variant-numeric: tabular-nums; }
+    .pr-roll .row > span { padding: 0 6px; min-width: 0; } .pr-roll .row > span:first-child { padding-left: 20px; }
+    .pr-roll .head { padding-block: 11px; background: #f8faf9; font-size: 12px; font-weight: 600; color: #7b8b85; } .pr-roll .second { display: none; }
+    .pr-roll button.row:hover { background: #f8fbfa; } .pr-roll button.row:focus-visible { outline: 2px solid #0d9488; outline-offset: -2px; }
+    .pr-roll b { font-weight: 600; color: #0c2620; } .pr-roll small { font-size: 12px; color: #7b8b85; } .pr-roll .no { color: #95a39e; } .pr-roll .bad { color: #dc2626; font-weight: 500; } .pr-roll .late { color: #b45309; } .pr-roll .still { display: none; }
+    @media (min-width: 1200px) { .pr-roll.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pr-roll.two .second, .pr-roll.two .still { display: grid; } .pr-roll.two > :nth-child(even) { border-left: 1px solid #e6ecea; } }
+
+    /* Analytics: Highest Salaries, a line a person. */
+    .pr-top { display: grid; grid-template-columns: 18px 36px minmax(0, 210px) minmax(0, 1fr) 96px; align-items: center; gap: 12px; width: 100%; padding: 11px 0; text-align: left; } .pr-top:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+    .pr-top .no { font-size: 13px; color: #95a39e; font-variant-numeric: tabular-nums; } .pr-top b, .pr-top small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pr-top b { font-size: 14px; font-weight: 600; color: #0c2620; } .pr-top small { font-size: 12px; color: #7b8b85; }
+    .pr-top:hover .who b { color: #0f766e; } .pr-top .bar { height: 6px; border-radius: 99px; background: #eef3f1; overflow: hidden; } .pr-top .bar i { display: block; height: 100%; border-radius: 99px; background: #0d9488; } .pr-top .pay { text-align: right; font-variant-numeric: tabular-nums; }
+    @media (max-width: 640px) { .pr-top { grid-template-columns: 14px 36px minmax(0, 1fr) auto; row-gap: 8px; } .pr-top .bar { grid-area: 2 / 3 / 3 / 5; } }
+
+    /* The View's split: small round boxes. Add Documents: a line a document. */
+    .pr-split .pr-row { grid-template-columns: minmax(0, 1fr) 112px 28px; } .pr-split .pr-in { height: 32px; min-height: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; }
+    .pr-docs .one { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; padding: 14px 0; } .pr-docs .one.many { grid-template-columns: repeat(2, minmax(0, 1fr)) 28px; } .pr-docs .one:first-child { padding-top: 0; } .pr-docs .one + .one { border-top: 1px solid #e6ecea; }
+    .pr-docs .pr-in, .pr-docs .pr-file { height: 38px; min-height: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; } .pr-docs .pr-x { margin-top: 5px; }
+    @media (max-width: 480px) { .pr-docs .one { grid-template-columns: minmax(0, 1fr); } .pr-docs .one.many { grid-template-columns: minmax(0, 1fr) 28px; } .pr-docs .one.many > div { grid-column: 1; } .pr-docs .one.many > .pr-x { grid-area: 1 / 2; } }
 
     /* The View panel: one white sheet, its parts apart by a line. */
     .pr-part { padding: 20px 24px; } .pr-part + .pr-part { border-top: 1px solid #e6ecea; } .pr-part > h3 { font-size: 15px; font-weight: 700; letter-spacing: -.015em; color: #0c2620; } .pr-part .pr-dl { padding: 6px 0 0; } .pr-part .pr-dl > div { border-top: 0; padding: 6px 0; }

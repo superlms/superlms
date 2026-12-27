@@ -8,7 +8,7 @@
         ['Employee Details', [
             'Employee ID' => $e->code, 'Mobile' => $e->mobile, 'Email' => $e->email,
             'Joining Date' => $e->joining_date ? \Carbon\Carbon::parse($e->joining_date)->format('d M Y') : null,
-            'PAN' => $e->pan, 'UAN' => $e->uan, 'Machine No.' => $e->biometric_no, 'Address' => $e->address,
+            'PAN' => $e->pan, 'UAN' => $e->uan, 'Address' => $e->address,
         ]],
         ['Bank Details', [
             'Bank' => $e->bank_name, 'Account Holder' => $e->bank_holder_name, 'Account No.' => $e->bank_account_no, 'IFSC' => $e->bank_ifsc, 'Branch' => $e->bank_branch,
@@ -37,7 +37,7 @@
             <section class="pr-part" x-data="{ n: v => parseFloat(v) || 0, own(k) { return ($wire.splitMore || []).filter(x => x.kind === k).reduce((s, x) => s + this.n(x.amount), 0) }, inr: v => '₹' + Math.round(v).toLocaleString('en-IN') }">
                 <h3>Salary Split</h3>
                 <p class="text-[13px]" style="color:#6b7c76">₹{{ number_format($e->salary, 0) }} a month · printed on the salary slip</p>
-                <div class="pt-4 space-y-4">
+                <div class="pr-split pt-4 space-y-4">
                     @foreach (['earning' => ['Earnings', 'Add earning'], 'deduction' => ['Cut every month', 'Add deduction']] as $kind => [$head, $add])
                         <div class="space-y-2">
                             <p class="text-[13px] font-semibold" style="color:#0c2620">{{ $head }}</p>
@@ -75,8 +75,8 @@
         </div>
 
         <div class="px-5 py-3.5 bg-white border-t border-gray-200 flex items-center justify-end gap-6 flex-shrink-0">
-            <button type="button" class="pr-link" wire:click="openEmpModal({{ $e->id }})"><x-icon name="pencil-square" /> Edit</button>
-            <button type="button" class="pr-link del" wire:click="confirmDeleteEmployee({{ $e->id }})"><x-icon name="trash" /> Delete</button>
+            <button type="button" class="pr-link" wire:click="openEmpModal({{ $e->id }})">Edit</button>
+            <button type="button" class="pr-link del" wire:click="confirmDeleteEmployee({{ $e->id }})">Delete</button>
         </div>
     </div>
 </div>

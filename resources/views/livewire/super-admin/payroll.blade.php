@@ -439,6 +439,7 @@
                             <tr>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 w-10">#</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Employee</th>
+                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Type</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Month</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Amount</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500">Mode</th>
@@ -454,8 +455,8 @@
                                     <td class="px-4 py-3 text-xs text-gray-400">{{ $i + 1 }}</td>
                                     <td class="px-4 py-3">
                                         <p class="text-sm font-medium text-gray-800">{{ $payment->employee?->name ?? '—' }}</p>
-                                        <p class="text-xs text-gray-400">{{ $payment->employee ? $typeName($payment->employee->type) : '' }}</p>
                                     </td>
+                                    <td class="px-4 py-3 text-sm text-gray-600">{{ $payment->employee ? $typeName($payment->employee->type) : '—' }}</td>
                                     <td class="px-4 py-3 text-sm text-gray-700">{{ \Carbon\Carbon::parse($payment->month . '-01')->format('M Y') }}</td>
                                     <td class="px-4 py-3 text-sm font-bold text-gray-800">₹{{ number_format($payment->amount, 0) }}</td>
                                     <td class="px-4 py-3 text-sm text-gray-600 capitalize">{{ str_replace('_', ' ', $payment->payment_mode) }}@if ($payment->transaction_id)<p class="text-xs text-gray-400 normal-case">{{ $payment->transaction_id }}</p>@endif</td>
@@ -477,7 +478,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <tr><td colspan="9" class="px-4 py-10 text-center text-sm text-gray-400">No payment records found</td></tr>
+                                <tr><td colspan="10" class="px-4 py-10 text-center text-sm text-gray-400">No payment records found</td></tr>
                             @endforelse
                         </tbody>
                     </table>

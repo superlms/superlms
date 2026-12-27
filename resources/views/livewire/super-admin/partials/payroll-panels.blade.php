@@ -180,8 +180,13 @@
                         <ol class="list-decimal pl-5 text-xs text-gray-500 space-y-1">
                             <li>Point the machine at this server, as the schools' machines are (server IP and port 80).</li>
                             <li>Add its serial number here.</li>
-                            <li>On the machine, register each person's finger or card under the Machine No. on their card.</li>
+                            <li>On the machine, register each person's finger or card under their number below.</li>
                         </ol>
+                        @if ($machinePeople->isNotEmpty())
+                            <dl class="grid sm:grid-cols-2 gap-x-6 text-[13px]">
+                                @foreach ($machinePeople as $mp)<div class="flex justify-between gap-3 py-1"><dt class="text-gray-600 truncate">{{ $mp->name }}</dt><dd class="font-semibold text-gray-900 tabular-nums">No. {{ $mp->biometric_no }}</dd></div>@endforeach
+                            </dl>
+                        @endif
                     </div>
 
                     <div class="space-y-3 border-t border-gray-100 pt-5">

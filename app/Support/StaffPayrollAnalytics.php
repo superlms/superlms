@@ -144,8 +144,31 @@ class StaffPayrollAnalytics
                     'data'   => $days->map($sum)->values()->all(),
                     'names'  => $days->map(fn ($g) => $g->take(6)->map(fn ($p) => ($p->employee?->name ?? 'Staff') . ' · ₹' . number_format((float) $p->amount, 0))->values()->all())->values()->all(),
                 ],
+                'dayBars' => self::dayBars($days->map($sum)->all(), $days->map(fn ($g) => $g->take(6)->map(fn ($p) => ($p->employee?->name ?? 'Staff') . ' · ₹' . number_format((float) $p->amount, 0))->values()->all())->all()),
                 'daily'  => $daily,
             ],
+        ];
+    }
+
+    /**
+     * The pay days as the chart draws them: with only a few, the latest days are
+     * drawn too (at ₹0), so a lone bar has its place in time, not the middle of the card.
+     */
+    private static function dayBars(array $sums, array $names, int $least = 15): array
+    {
+        if ($sums) {
+            for ($d = now()->startOfDay(); count($sums) < $least; $d = $d->copy()->subDay()) {
+                $sums[$d->format('Y-m-d')] ??= 0;
+            }
+            ksort($sums);
+        }
+        $at = array_map(fn ($d) => Carbon::parse($d), array_keys($sums));
+
+        return [
+            'labels' => array_map(fn ($d) => $d->format('j M'), $at),
+            'full'   => array_map(fn ($d) => $d->format('l, d M Y'), $at),
+            'data'   => array_values($sums),
+            'names'  => array_map(fn ($d) => $names[$d] ?? [], array_keys($sums)),
         ];
     }
 

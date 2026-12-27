@@ -34,12 +34,12 @@
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div class="sa-card p-5 xl:col-span-2 min-w-0">
+        <div class="sa-card p-5 xl:col-span-2 min-w-0 flex flex-col">
             <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
                 <div><h3 class="sa-card-title">Salary and Payments</h3><p class="sa-card-sub">Each month's net salary beside what was paid for it · last 12 months</p></div>
                 <div class="flex items-center gap-3 text-xs text-gray-500"><span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#99e0d3"></span>Salary</span><span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#0d9488"></span>Paid</span></div>
             </div>
-            <div class="h-64 relative" wire:ignore wire:key="chart-prMonths"><canvas id="prMonths"></canvas></div>
+            <div class="relative flex-1" style="min-height: 240px" wire:ignore wire:key="chart-prMonths"><div class="absolute inset-0"><canvas id="prMonths"></canvas></div></div>
         </div>
         <div class="sa-card p-5 min-w-0 flex flex-col">
             <h3 class="sa-card-title">{{ $s['prevLabel'] }} Payroll</h3>
@@ -56,25 +56,25 @@
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div class="sa-card p-5 xl:col-span-2 min-w-0">
-            <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div class="sa-card p-5 xl:col-span-2 min-w-0 flex flex-col">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div><h3 class="sa-card-title">When Salaries Were Paid</h3><p class="sa-card-sub">Each day money went out · last 12 months</p></div>
                 <span class="sa-chip">{{ $inr($s['yearPaid']) }} this session</span>
             </div>
-            <div class="h-56 relative">
-                <div class="h-full relative" wire:ignore wire:key="chart-prDays"><canvas id="prDays"></canvas></div>
+            <div class="relative flex-1" style="min-height: 160px">
+                <div class="absolute inset-0" wire:ignore wire:key="chart-prDays"><canvas id="prDays"></canvas></div>
                 @unless ($s['charts']['days']['data'])<p class="absolute inset-0 flex items-center justify-center text-sm text-gray-400 pointer-events-none">No salary paid in the last 12 months</p>@endunless
             </div>
         </div>
         <div class="sa-card p-5 min-w-0">
             <h3 class="sa-card-title">{{ now()->format('F') }} So Far</h3>
             <p class="sa-card-sub">Salary earned by today, on the attendance marked</p>
-            <p class="mt-5 text-[28px] leading-none font-semibold text-gray-900 tabular-nums">{{ $inr($s['soFar']) }}</p>
+            <p class="mt-4 text-[26px] leading-none font-semibold text-gray-900 tabular-nums">{{ $inr($s['soFar']) }}</p>
             <p class="mt-2 text-xs text-gray-400">of {{ $inr($s['full']) }} net for the full month, pay by {{ $s['nextDue']->format('d M Y') }}</p>
             <div class="mt-3 h-2 rounded-full bg-gray-100"><div class="h-2 rounded-full" style="width: {{ $s['full'] > 0 ? min(100, round($s['soFar'] / $s['full'] * 100)) : 0 }}%; background: #0d9488"></div></div>
-            <dl class="mt-5 divide-y divide-gray-100 text-sm">
+            <dl class="mt-2.5 divide-y divide-gray-100 text-sm">
                 @foreach ([['Average salary', $s['average']], ['Highest', $s['highest']], ['Lowest', $s['lowest']]] as [$l, $v])
-                    <div class="flex justify-between gap-2 py-2.5"><dt class="text-gray-500">{{ $l }}</dt><dd class="font-semibold text-gray-900 tabular-nums">{{ $inr($v) }}</dd></div>
+                    <div class="flex justify-between gap-2 py-1.5"><dt class="text-gray-500">{{ $l }}</dt><dd class="font-semibold text-gray-900 tabular-nums">{{ $inr($v) }}</dd></div>
                 @endforeach
             </dl>
         </div>
@@ -152,14 +152,24 @@
     </div>
 
     <div class="sa-card p-5 min-w-0">
-        <h3 class="sa-card-title">Highest Salaries</h3><p class="sa-card-sub mb-4">The {{ $s['top']->count() === 1 ? 'one person' : 'top ' . $s['top']->count() }} on the payroll, by monthly salary</p>
-        <div class="grid gap-x-8 gap-y-3.5 md:grid-cols-2">
-            @foreach ($s['top'] as $e)
-                <button type="button" class="block text-left min-w-0" wire:click="viewEmployee({{ $e->id }})">
-                    <span class="flex justify-between gap-3 text-sm"><span class="font-medium text-gray-800 truncate">{{ $e->name }} <span class="font-normal text-gray-400">· {{ $e->designation ?: $typeName($e->type) }}</span></span><span class="font-semibold text-gray-900 tabular-nums">{{ $inr($e->salary) }}</span></span>
-                    <span class="block mt-1.5 h-1.5 rounded-full bg-gray-100"><span class="block h-1.5 rounded-full" style="width: {{ $s['highest'] > 0 ? round($e->salary / $s['highest'] * 100) : 0 }}%; background: {{ $loop->first ? '#0d9488' : '#99e0d3' }}"></span></span>
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
+            <div><h3 class="sa-card-title">Highest Salaries</h3><p class="sa-card-sub">Each salary and its share of the monthly {{ $inr($s['bill']) }}</p></div>
+            @if ($s['people']['active'] > $s['top']->count())<span class="sa-chip">Top {{ $s['top']->count() }} of {{ $s['people']['active'] }}</span>@endif
+        </div>
+        <div class="divide-y divide-gray-100">
+            @forelse ($s['top'] as $e)
+                @php $share = $s['bill'] > 0 ? round($e->salary / $s['bill'] * 100, 1) : 0; @endphp
+                <button type="button" class="pr-top" wire:key="top-{{ $e->id }}" wire:click="viewEmployee({{ $e->id }})" aria-label="View {{ $e->name }}">
+                    <span class="no">{{ $loop->iteration }}</span>
+                    @include('livewire.super-admin.partials.payroll-face', ['of' => $e, 'size' => 'sm'])
+                    <span class="who"><b>{{ $e->name }}</b><small>{{ $payRole($e) }}</small></span>
+                    <span class="bar"><i style="width: {{ $s['highest'] > 0 ? round($e->salary / $s['highest'] * 100) : 0 }}%"></i></span>
+                    <span class="pay"><b>{{ $inr($e->salary) }}</b><small>{{ $share }}%</small></span>
                 </button>
-            @endforeach
+            @empty
+                <p class="py-8 text-center text-sm text-gray-400">No employees yet</p>
+            @endforelse
         </div>
     </div>
 </div>
+@include('livewire.super-admin.partials.dash-charts-js')

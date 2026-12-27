@@ -8,17 +8,19 @@
     @else
         <div class="pr-list">
             <table>
-                <thead><tr><th>Employee</th><th>Mobile</th><th>Documents</th><th>Last added</th><th class="n">Actions</th></tr></thead>
+                <thead><tr><th style="width: 52px">#</th><th>Employee</th><th>Type</th><th>Mobile</th><th>Documents</th><th>Last added</th><th class="n">Actions</th></tr></thead>
                 <tbody>
                     @foreach ($docList as $p)
                         @php $c = $docCounts[$p->id] ?? null; $n = (int) ($c->n ?? 0); @endphp
                         <tr wire:key="doc-emp-{{ $p->id }}" wire:click="openDocPanel({{ $p->id }})">
+                            <td class="no">{{ $loop->iteration }}</td>
                             <td><div class="flex items-center gap-3">
                                 @include('livewire.super-admin.partials.payroll-face', ['of' => $p, 'size' => 'sm'])
-                                <div class="min-w-0"><b>{{ $p->name }}</b> <small>{{ $payRole($p) }}</small></div>
+                                <div class="min-w-0"><b>{{ $p->name }}</b></div>
                             </div></td>
+                            <td>{{ $typeName($p->type) }}</td>
                             <td>{{ $p->mobile ?: '—' }}</td>
-                            <td><span class="pr-tag {{ $n ? 'ok' : '' }}">{{ $n ? $n . ($n === 1 ? ' document' : ' documents') : 'None yet' }}</span></td>
+                            <td title="{{ $n === 1 ? '1 document' : $n . ' documents' }}">@if ($n)<b>{{ $n }}</b>@else<span class="no">0</span>@endif</td>
                             <td>{{ $n ? \Carbon\Carbon::parse($c->last)->format('d M Y') : '—' }}</td>
                             <td><div class="acts">
                                 <button type="button" class="pr-ic" wire:click.stop="openDocPanel({{ $p->id }})" title="View documents" aria-label="View {{ $p->name }}'s documents"><x-icon name="eye" /></button>
@@ -49,32 +51,30 @@
 
             <div class="flex-1 overflow-y-auto overflow-x-hidden px-6 py-5">
                 @if ($docPanel === 'add')
-                    <div class="space-y-4">
+                    {{-- One plain line a document: title, file; the next one apart by a line. --}}
+                    <div class="pr-docs">
                         @foreach ($docRows as $i => $row)
                             @php $rowFile = $docRowFiles[$row['id']] ?? null; $f = 'docRowFiles.' . $row['id']; @endphp
-                            <div class="pr-otp space-y-3" wire:key="doc-row-{{ $row['id'] }}">
-                                <div class="flex items-center justify-between"><span class="text-[13px] font-semibold" style="color:#0c2620">Document {{ $loop->iteration }}</span>
-                                    @if (count($docRows) > 1)<button type="button" class="pr-x" wire:click="removeDocRow({{ $row['id'] }})" title="Remove" aria-label="Remove document {{ $loop->iteration }}"><x-icon name="x-mark" /></button>@endif</div>
+                            <div class="one {{ count($docRows) > 1 ? 'many' : '' }}" wire:key="doc-row-{{ $row['id'] }}">
                                 <div>
-                                    <label for="doc-title-{{ $row['id'] }}" class="block text-sm font-medium text-gray-700 mb-1.5">Title <span class="text-red-500">*</span></label>
-                                    <input id="doc-title-{{ $row['id'] }}" type="text" maxlength="255" wire:model="docRows.{{ $i }}.title" placeholder="e.g. Aadhaar Card" class="pr-in" style="height: 42px">
+                                    <input type="text" maxlength="255" wire:model="docRows.{{ $i }}.title" placeholder="Title, e.g. Aadhaar Card" aria-label="Title of document {{ $loop->iteration }}" class="pr-in">
                                     @error("docRows.$i.title")<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                                 </div>
                                 <div>
-                                    <span class="block text-sm font-medium text-gray-700 mb-1.5">Document <span class="text-red-500">*</span></span>
-                                    <label class="pr-file"><x-icon name="arrow-up-tray" />
-                                        <span wire:loading.remove wire:target="{{ $f }}">{{ $rowFile ? $rowFile->getClientOriginalName() : 'Choose a file (up to 5 MB)' }}</span>
+                                    <label class="pr-file" @if ($rowFile) title="{{ $rowFile->getClientOriginalName() }}" @endif><x-icon name="arrow-up-tray" />
+                                        <span wire:loading.remove wire:target="{{ $f }}">{{ $rowFile ? $rowFile->getClientOriginalName() : 'Choose file' }}</span>
                                         <span wire:loading wire:target="{{ $f }}">Uploading…</span>
-                                        <input type="file" class="sr-only" wire:model="{{ $f }}"></label>
+                                        <input type="file" class="sr-only" wire:model="{{ $f }}" aria-label="File of document {{ $loop->iteration }}"></label>
                                     @error($f)<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                                 </div>
+                                @if (count($docRows) > 1)<button type="button" class="pr-x" wire:click="removeDocRow({{ $row['id'] }})" title="Remove" aria-label="Remove document {{ $loop->iteration }}"><x-icon name="x-mark" /></button>@endif
                             </div>
                         @endforeach
-                        @error('docRows')<p class="text-sm text-red-500">{{ $message }}</p>@enderror
-                        <div class="flex flex-col items-center gap-1.5 pt-1">
-                            <button type="button" class="pr-plus" wire:click="addDocRow" @disabled(count($docRows) >= 20) title="Add another document" aria-label="Add another document"><x-icon name="plus" /></button>
-                            <span class="text-xs" style="color:#6b7c76">Add another document</span>
-                        </div>
+                    </div>
+                    @error('docRows')<p class="mt-3 text-sm text-red-500">{{ $message }}</p>@enderror
+                    <div class="mt-4 flex items-center justify-between gap-3">
+                        <button type="button" wire:click="addDocRow" @disabled(count($docRows) >= 20) class="text-[13px] font-semibold hover:underline disabled:opacity-40" style="color:#0f766e">+ Add another document</button>
+                        <span class="text-xs" style="color:#6b7c76">Up to 5 MB each</span>
                     </div>
                 @elseif ($docPanel === 'edit')
                     @php $now = $docs->firstWhere('id', $editDocId); @endphp

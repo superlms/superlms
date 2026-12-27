@@ -170,6 +170,12 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $this->assertSame([2, 50000.0, 20000.0, 48200.0], [$s['people']['active'], $s['bill'], $s['left'], $s['net']]);
         $this->assertSame([28200.0, 48200.0, 2], [(float) $s['thisMonth']->sum('amount'), (float) $s['lastMonth']->sum('amount'), $s['lastMonth']->count()]);
         $this->assertSame(['5 Sep', '6 Sep', '7 Oct'], $s['charts']['days']['labels']);
+        // Drawn with the latest days beside them, so the few bars are not alone in the middle.
+        $bars = $s['charts']['dayBars'];
+        $this->assertCount(15, $bars['labels']);
+        $this->assertSame(['5 Sep', '6 Sep'], array_slice($bars['labels'], 0, 2));
+        $this->assertSame(now()->format('j M'), end($bars['labels']));
+        $this->assertEquals(array_sum($s['charts']['days']['data']), array_sum($bars['data']));
         // Nothing before they joined in April; the running month's 12 of 31 days.
         $this->assertSame(0.0, $s['months']['salary'][4]);
         $this->assertSame(round(30000 / 31 * 12) + round(20000 / 31 * 12), $s['soFar']);
@@ -237,7 +243,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         Storage::fake('s3');
         $e = $this->emp();
         $page = Livewire::test(Payroll::class)->set('activeTab', 'documents')->call('openDocPanel', 999)->assertSet('docPanel', '');
-        $this->assertStringContainsString('Asha Verma Management — None yet', $this->plain($page));
+        $this->assertStringContainsString('1 A Asha Verma Management — 0 —', $this->plain($page));
 
         // A row, the plus for another; the file's name fills a blank title, a typed one stays.
         $page->call('openDocPanel', $e->id, 'add')->assertCount('docRows', 1)->call('saveStaffDocs')->assertHasErrors('docRows');
@@ -250,7 +256,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $rows = DB::table('super_admin_employee_documents')->orderBy('id')->get();
         $this->assertSame(['Aadhaar card', 'PAN Card'], $rows->pluck('title')->all());
         Storage::disk('s3')->assertExists($rows[0]->file_path);
-        $this->assertStringContainsString('2 documents', $this->plain($page));
+        $this->assertStringContainsString('title="2 documents"', $page->html());
 
         $page->call('downloadStaffDoc', $rows[1]->id)->assertFileDownloaded('PAN Card.jpg');
         // Edit: the title alone keeps the file; a new file takes the old one's place.
@@ -332,12 +338,12 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $page = Livewire::test(Payroll::class)->set('activeTab', 'attendance');
         $text = $this->plain($page);
         $this->assertStringContainsString('Monday, 12 Oct 2026', $text);
-        $this->assertStringContainsString('Present 2 Absent 0 Half day 0 Leave 0 Holiday 0 Not marked 1', $text);
+        $this->assertStringContainsString('Staff Attendance · Monday, 12 Oct 2026 Sundays off Total 3 Present 2 Absent 0 Half day 0 Leave 0 Holiday 0 Not marked 1 Attendance 100%', $text);
         $this->assertStringNotContainsString('Payroll settings', $page->html());
-        $this->assertStringContainsString('Asha Verma Management Present Punch in 10:20 AM Late Punch out 05:10 PM Left early', $text);
-        $this->assertStringContainsString('Ravi Management Present Punch in — Punch out —', $text);
-        $this->assertStringContainsString('Zoya Management Not marked Punch in — Punch out —', $text);
-        $this->assertStringContainsString('Zoya Management Weekly off Punch in — Punch out —', $this->plain($page->set('attendanceDate', '2026-10-11')));
+        $this->assertStringContainsString('Asha Verma Management Present 10:20 AM Late 05:10 PM Left early', $text);
+        $this->assertStringContainsString('Ravi Management Present — —', $text);
+        $this->assertStringContainsString('Zoya Management Not marked — —', $text);
+        $this->assertStringContainsString('Zoya Management Weekly off — —', $this->plain($page->set('attendanceDate', '2026-10-11')));
     }
 
     public function test_the_slip_starts_with_the_platform_and_shows_what_was_paid(): void
@@ -376,6 +382,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
             ->assertViewHas('payoutTrend', fn ($t) => $t['labels'][5] === 'Aug 26' && $t['paid'][5] == 30000 && $t['left'][5] == 10000 && $t['settled'][5] === 1);
         $page->call('clearPayoutFilters')->assertSet('payoutMonth', '2026-10')->assertSet('payoutType', '')->assertViewHas('payoutRows', fn ($r) => $r->count() === 2);
         $this->assertStringContainsString('openRaise(' . $e->id . ')', $page->call('viewEmployee', $e->id)->html());
+        $this->assertStringNotContainsString('Machine No.', $page->html());
         $this->assertStringNotContainsString('Machine No. (biometric)', $page->call('openEmpModal', $e->id)->html());
     }
 
@@ -386,6 +393,12 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $e = $this->emp();
         $id = DB::table('super_admin_salary_payments')->insertGetId(['super_admin_employee_id' => $e->id, 'month' => '2026-09', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'bank_transfer', 'payment_date' => '2026-10-05', 'transaction_id' => 'UTR77']);
         $page = Livewire::test(Payroll::class)->set('activeTab', 'payments');
+        $this->assertStringContainsString('Asha Verma Management Sep 2026 ₹30,000', $this->plain($page));      // the type in its own column
+        // Salary Account opens on the Employees tab's own cards; View there opens the account.
+        $cards = Livewire::test(Payroll::class)->set('activeTab', 'salary')->html();
+        $this->assertStringContainsString('pr-card pr-emp', $cards);
+        $this->assertStringContainsString("\$set('salaryEmpId', '{$e->id}')", html_entity_decode($cards, ENT_QUOTES));
+        $this->assertStringNotContainsString('viewEmployee(', $cards);
         foreach (['editPayment(', 'deletePayment('] as $gone) {
             $this->assertStringNotContainsString($gone, $page->html());
         }
