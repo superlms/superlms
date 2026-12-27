@@ -261,6 +261,9 @@ class AdminPushNotificationTest extends TestCase
         Livewire::test(PushNotification::class)
             ->call('viewCampaign', $sent->id)
             ->assertSee('Notification Details')
+            // As plain as the Add form (2026-12-27): its fields, read-only, then who received it.
+            ->assertSeeHtml('readonly value="School closed"')
+            ->assertSeeInOrder(['Who received this?', 'Sent to', 'Recipients', 'App devices', 'Bells', 'App delivery', 'Sent by'])
             ->call('confirmDelete', $sent->id)
             ->assertSet('deleteFromBells', true)
             ->call('deleteCampaign');

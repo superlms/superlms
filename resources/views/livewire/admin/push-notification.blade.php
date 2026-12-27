@@ -301,41 +301,36 @@
                     </button>
                 </div>
 
-                <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4">
-                    <div class="rounded-xl border border-gray-200 divide-y divide-gray-100">
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">Title</p>
-                            <p class="mt-1 text-sm font-semibold text-gray-900 break-words">{{ $viewing->title }}</p>
-                        </div>
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">Message</p>
-                            <p class="mt-1 text-sm text-gray-800 whitespace-pre-line leading-relaxed break-words">{{ $viewing->body }}</p>
-                        </div>
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">Sent To</p>
-                            <p class="mt-1 text-sm text-gray-800 break-words">{{ $viewing->audience_label ?: (\App\Models\SchoolPushNotification::AUDIENCES[$viewing->audience] ?? '—') }}</p>
-                        </div>
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">Sent By</p>
-                            <p class="mt-1 text-sm text-gray-800">{{ $viewing->sender?->name ?? '—' }}</p>
-                        </div>
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">Reach</p>
-                            <p class="mt-1 text-sm text-gray-800">
-                                {{ number_format($viewing->recipient_count) }} recipients
-                                <span class="mx-1 text-gray-300">·</span>{{ number_format($viewing->device_count) }} app devices
-                                <span class="mx-1 text-gray-300">·</span>{{ number_format($viewing->web_count) }} bells
-                            </p>
-                            @if ($platforms !== '')
-                                <p class="text-xs text-gray-500 mt-0.5">{{ $platforms }}</p>
-                            @endif
-                        </div>
-                        <div class="px-4 py-3">
-                            <p class="text-[11px] text-gray-400 uppercase tracking-wider">App Delivery</p>
-                            <p class="mt-1 text-sm font-medium {{ $viewing->delivered ? 'text-emerald-600' : 'text-amber-600' }}">
-                                {{ $viewing->delivered ? 'Delivered to devices' : 'No reachable devices' }}
-                            </p>
-                        </div>
+                {{-- As plain as Add Notification: its fields, filled and read-only, then who received it. --}}
+                <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4" data-push-view>
+                    @php $field = 'w-full text-sm bg-white border border-gray-200 rounded-lg px-3 py-2 text-gray-800 focus:outline-none'; @endphp
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Title</label>
+                        <input type="text" readonly value="{{ $viewing->title }}" title="{{ $viewing->title }}" class="{{ $field }}">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Message</label>
+                        {{-- As tall as its words (the rows stand in where the browser can't size it). --}}
+                        <textarea readonly rows="{{ min(12, max(4, substr_count($viewing->body, "\n") + 1 + intdiv(mb_strlen($viewing->body), 70))) }}" style="field-sizing: content; min-height: 6rem; resize: none" class="{{ $field }}">{{ $viewing->body }}</textarea>
+                    </div>
+
+                    <div class="border-t border-gray-100 pt-4">
+                        <p class="block text-xs font-semibold text-gray-600 mb-2">Who received this?</p>
+                        <dl class="space-y-2.5 text-sm">
+                            @foreach ([
+                                'Sent to'      => $viewing->audience_label ?: (\App\Models\SchoolPushNotification::AUDIENCES[$viewing->audience] ?? '—'),
+                                'Recipients'   => number_format($viewing->recipient_count),
+                                'App devices'  => number_format($viewing->device_count) . ($platforms !== '' ? ' (' . $platforms . ')' : ''),
+                                'Bells'        => number_format($viewing->web_count),
+                                'App delivery' => $viewing->delivered ? 'Delivered to devices' : 'No reachable devices',
+                                'Sent by'      => $viewing->sender?->name ?? '—',
+                            ] as $label => $value)
+                                <div class="flex gap-2.5">
+                                    <dt class="w-32 flex-shrink-0 text-gray-500">{{ $label }}</dt> <span class="text-gray-400" aria-hidden="true">:</span>
+                                    <dd class="min-w-0 text-gray-800 break-words">{{ $value }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
                     </div>
                 </div>
 
