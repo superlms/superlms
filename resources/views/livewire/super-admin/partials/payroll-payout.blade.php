@@ -1,159 +1,121 @@
-{{-- Payroll → Payout (2026-12-26): one month at a time — what is to be paid,
-     what has been, what is left and by when — then a row for everyone: their
-     days, earnings, deductions, net pay and where it stands, with Pay, the
-     month's extras and the salary slip. Sums: App\Support\StaffPayroll. --}}
+{{-- Payroll → Payout in Home's look (2026-12-27): the month's figures as cards,
+     the months before it as a chart and where everyone stands, then a row for
+     each person with Pay, the month's extras and the salary slip. The month,
+     status, type and name are picked in the header's filters; it opens on this
+     month, everyone. Sums: App\Support\StaffPayroll. --}}
+@include('livewire.super-admin.partials.dash-styles')
+@include('livewire.super-admin.partials.home-skin')
+@include('livewire.super-admin.partials.payroll-styles')
 @php
     $inr    = fn ($v) => '₹' . number_format((float) $v, 0);
+    $short  = fn ($v) => \App\Support\DashboardChart::inrShort((float) $v);
     $sum    = $payoutSum;
+    $t      = $payoutTrend;
     $label  = \Carbon\Carbon::parse($payoutMonth . '-01')->format('F Y');
-    $atEnd  = $payoutMonth >= now()->format('Y-m');
-    $chips  = ['paid' => ['Paid', 'po-ok'], 'nil' => ['Nothing due', 'po-mute'], 'running' => ['Month running', 'po-mute'],
-               'part' => ['Part paid', 'po-warn'], 'due' => ['To pay', 'po-warn'], 'overdue' => ['Overdue', 'po-bad']];
+    $chips  = ['paid' => ['Paid', 'ok', '#0d9488'], 'going' => ['On its way', 'warn', '#38bdf8'], 'part' => ['Part paid', 'warn', '#f59e0b'], 'due' => ['To pay', 'warn', '#fbbf24'],
+               'overdue' => ['Overdue', 'bad', '#ef4444'], 'running' => ['Month running', '', '#99e0d3'], 'nil' => ['Nothing due', '', '#cbd5e1']];
+    $gap    = (int) now()->startOfDay()->diffInDays($sum['due'], false);
+    $when   = $gap < 0 ? abs($gap) . (abs($gap) === 1 ? ' day' : ' days') . ' late' : ($gap === 0 ? 'today' : 'in ' . $gap . ($gap === 1 ? ' day' : ' days'));
     $pct    = $sum['net'] > 0 ? min(100, round($sum['paid'] / $sum['net'] * 100)) : 0;
-    $older  = collect($olderDues);
+    $kpi    = ['color' => 'teal', 'trend' => null, 'flat' => false];
+    $parts  = collect($chips)->map(fn ($c, $k) => ['label' => $c[0], 'value' => (int) ($sum['states'][$k] ?? 0), 'color' => $c[2]])->where('value', '>', 0)->values()->all();
 @endphp
-<style>
-    .po { font-family: 'Geist', 'Segoe UI', system-ui, sans-serif; color: #2b433b; }
-    .po-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .po-month { display: inline-flex; align-items: center; background: #fff; border: 1px solid #e9eeec; border-radius: 999px; padding: 3px; }
-    .po-month b { min-width: 132px; text-align: center; font-size: 14px; font-weight: 700; color: #0c2620; }
-    .po-month button { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; color: #0f766e; }
-    .po-month button:hover:not(:disabled) { background: #e8f6f2; } .po-month button:disabled { opacity: .3; }
-    .po-seg { display: inline-flex; background: #fff; border: 1px solid #e9eeec; border-radius: 999px; padding: 3px; }
-    .po-seg button { height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500; color: #6b7c76; }
-    .po-seg button.on { background: #e8f6f2; color: #0f766e; font-weight: 600; }
-    .po-find { height: 38px !important; border-radius: 999px !important; border: 1px solid #e9eeec !important; background: #fff; padding: 0 16px !important; font-size: 13px !important; }
-    .po-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    @media (min-width: 1024px) { .po-kpis { grid-template-columns: 1.5fr 1fr 1fr 1fr; } }
-    .po-kpi { background: #fff; border: 1px solid #e9eeec; border-radius: 16px; padding: 14px 16px; min-width: 0; }
-    .po-kpi p { font-size: 12px; color: #6b7c76; } .po-kpi strong { display: block; margin: 3px 0 2px; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; color: #0c2620; font-variant-numeric: tabular-nums; }
-    .po-prog { height: 6px; margin-top: 8px; border-radius: 999px; background: #eef1f0; overflow: hidden; } .po-prog i { display: block; height: 100%; border-radius: 999px; background: #0d9488; }
-    .po-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 14px; background: #fff8ec; border: 1px solid #fbe6c2; font-size: 13px; color: #92400e; }
-    .po-old button { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-    .po-list { background: #fff; border: 1px solid #e9eeec; border-radius: 16px; overflow-x: auto; }
-    .po-list table { width: 100%; min-width: 960px; border-collapse: collapse; }
-    .po-list th { padding: 11px 12px; font-size: 11.5px; font-weight: 600; color: #8b9893; text-align: left; border-bottom: 1px solid #eef1f0; white-space: nowrap; }
-    .po-list td { padding: 11px 12px; font-size: 13px; border-bottom: 1px solid #f3f6f5; vertical-align: middle; font-variant-numeric: tabular-nums; }
-    .po-list tbody tr:last-child td { border-bottom: 0; } .po-list tbody tr:hover { background: #fafcfb; }
-    .po-list .n { text-align: right; white-space: nowrap; } .po-list small { display: block; font-size: 11.5px; color: #8b9893; }
-    .po-list tfoot td { border-top: 1px solid #eef1f0; border-bottom: 0; font-weight: 700; color: #0c2620; }
-    .po-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-    .po-ok { background: #e6f7ef; color: #047857; } .po-warn { background: #fff4e0; color: #b45309; } .po-bad { background: #fdecec; color: #dc2626; } .po-mute { background: #f1f4f3; color: #6b7c76; }
-    .po-acts { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-    .po-pay { height: 30px; padding: 0 14px; border-radius: 999px; background: #0d9488; color: #fff; font-size: 12.5px; font-weight: 600; } .po-pay:hover { background: #0f766e; }
-</style>
-@include('livewire.admin._partials.class-card-styles')
+<div class="pr sa-skin sa-home space-y-5" style="background: transparent" data-no-empty-art>
+    <div data-sa-charts="payout" data-payload="{{ json_encode($t) }}" class="hidden"></div>
 
-<div class="po space-y-4">
-    <div class="po-bar">
-        <div class="po-month">
-            <button type="button" wire:click="shiftPayoutMonth(-1)" aria-label="Month before"><x-icon name="chevron-left" class="w-4 h-4" /></button>
-            <b>{{ $label }}</b>
-            <button type="button" wire:click="shiftPayoutMonth(1)" @disabled($atEnd) aria-label="Month after"><x-icon name="chevron-right" class="w-4 h-4" /></button>
-        </div>
-        <div class="po-seg">
-            @foreach (['' => 'Everyone', 'due' => 'To pay', 'paid' => 'Paid'] as $key => $text)
-                <button type="button" wire:click="$set('payoutStatus', '{{ $key }}')" class="{{ $payoutStatus === $key ? 'on' : '' }}">{{ $text }}</button>
-            @endforeach
-        </div>
-        <select wire:model.live="payoutType" class="po-find" style="padding-right: 34px !important" aria-label="Type">
-            <option value="">All types</option>
-            @foreach ($typeOptions as $val => $text)<option value="{{ $val }}">{{ $text }}</option>@endforeach
-        </select>
-        <input type="text" wire:model.live.debounce.300ms="payoutSearch" placeholder="Search employee..." class="po-find flex-1 min-w-[9rem] max-w-xs">
-        @if ($sum['left'] > 0)
-            <button type="button" wire:click="bankSheet" class="ml-auto text-sm font-semibold text-blue-600 hover:underline" title="Names, account numbers, IFSC and amounts still to pay (Excel)">Bank sheet</button>
-        @endif
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        @include('livewire.super-admin.partials.dash-kpi', $kpi + ['label' => 'Net Salary', 'value' => $short($sum['net']), 'icon' => 'banknotes', 'series' => $t['net'], 'sub' => 'Earnings ' . $inr($sum['gross']) . ' · deductions ' . $inr($sum['cut'])])
+        @include('livewire.super-admin.partials.dash-kpi', $kpi + ['label' => 'Paid', 'value' => $short($sum['paid']), 'icon' => 'check-circle', 'series' => $t['paid'], 'sub' => $pct . '% of the net salary'])
+        @include('livewire.super-admin.partials.dash-kpi', $kpi + ['label' => 'Left to Pay', 'value' => $short($sum['left']), 'icon' => 'clock', 'series' => $t['left'], 'sub' => $sum['left'] > 0 ? 'Pay by ' . $sum['due']->format('d M Y') . ' · ' . $when : 'All settled'])
+        @include('livewire.super-admin.partials.dash-kpi', $kpi + ['label' => 'People Settled', 'value' => $sum['done'] . ' / ' . $sum['people'], 'icon' => 'users', 'series' => $t['settled'], 'sub' => ($sum['people'] - $sum['done']) . ' still to be settled'])
     </div>
 
-    <div class="po-kpis">
-        <div class="po-kpi">
-            <p>Net salary · {{ $label }}</p>
-            <strong>{{ $inr($sum['net']) }}</strong>
-            <p>Earnings {{ $inr($sum['gross']) }} · deductions {{ $inr($sum['cut']) }}</p>
-            <div class="po-prog"><i style="width: {{ $pct }}%"></i></div>
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <div class="sa-card p-5 xl:col-span-2 min-w-0">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+                <div><h3 class="sa-card-title">Salary and Payments</h3><p class="sa-card-sub">Each month's net salary beside what was paid for it</p></div>
+                <div class="flex items-center gap-3 text-xs text-gray-500"><span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#99e0d3"></span>Salary</span><span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#0d9488"></span>Paid</span></div>
+            </div>
+            <div class="h-56 relative" wire:ignore wire:key="chart-poMonths"><canvas id="poMonths"></canvas></div>
         </div>
-        <div class="po-kpi"><p>Paid</p><strong style="color:#0f766e">{{ $inr($sum['paid']) }}</strong><p>{{ $sum['done'] }} of {{ $sum['people'] }} settled</p></div>
-        <div class="po-kpi"><p>Left to pay</p><strong style="color:{{ $sum['left'] > 0 ? '#b45309' : '#0c2620' }}">{{ $inr($sum['left']) }}</strong><p>{{ $sum['people'] - $sum['done'] }} {{ $sum['people'] - $sum['done'] === 1 ? 'person' : 'people' }}</p></div>
-        <div class="po-kpi">
-            <p>Pay by</p><strong>{{ $sum['due']->format('d M Y') }}</strong>
-            @php $gap = (int) now()->startOfDay()->diffInDays($sum['due'], false); @endphp
-            <p>
-                @if ($sum['left'] <= 0) All settled
-                @elseif ($gap < 0) <span style="color:#dc2626">{{ abs($gap) }} {{ abs($gap) === 1 ? 'day' : 'days' }} late</span>
-                @elseif ($gap === 0) Today
-                @else In {{ $gap }} {{ $gap === 1 ? 'day' : 'days' }}
-                @endif
-            </p>
+        <div class="sa-card p-5 min-w-0">
+            <h3 class="sa-card-title">Where Everyone Stands</h3><p class="sa-card-sub mb-5">{{ $label }}</p>
+            @if ($parts)
+                @include('livewire.super-admin.partials.dash-donut', ['segments' => $parts, 'center' => (string) $sum['people'], 'centerLabel' => $sum['people'] === 1 ? 'person' : 'people', 'size' => 140, 'legend' => true, 'format' => fn ($v) => (string) (int) $v])
+            @else<p class="py-8 text-center text-sm text-gray-400">Nobody on the payroll</p>@endif
         </div>
     </div>
 
-    @if ($older->isNotEmpty())
-        <div class="po-old">
+    @if ($olderDues)
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3 rounded-2xl text-[13.5px]" style="background:#fff8ec;color:#92400e">
             <span>Still unpaid from earlier:</span>
-            @foreach ($older as $ym => $amount)
-                <button type="button" wire:click="openPayoutMonth('{{ $ym }}', 'due')">{{ \Carbon\Carbon::parse($ym . '-01')->format('M Y') }} {{ $inr($amount) }}</button>
+            @foreach ($olderDues as $ym => $amount)
+                <button type="button" class="font-semibold underline underline-offset-2" wire:click="openPayoutMonth('{{ $ym }}', 'due')">{{ \Carbon\Carbon::parse($ym . '-01')->format('M Y') }} {{ $inr($amount) }}</button>
             @endforeach
         </div>
     @endif
 
-    @if ($payoutRows->isEmpty())
-        <div class="bg-white rounded-xl border border-gray-200 px-4 py-16 text-center">
-            <p class="text-sm font-medium text-gray-600">{{ $sum['people'] ? 'Nobody matches' : 'Nobody on the payroll for ' . $label }}</p>
+    <section class="sa-card min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-3">
+            <div><h3 class="sa-card-title">Employees · {{ $label }}</h3><p class="sa-card-sub">{{ $payoutRows->count() }} of {{ $sum['people'] }} shown</p></div>
+            @if ($sum['left'] > 0)
+                <button type="button" wire:click="bankSheet" class="pr-link" title="Names, account numbers, IFSC and amounts still to pay (Excel)"><x-icon name="arrow-down-tray" /> Bank sheet</button>
+            @endif
         </div>
-    @else
-        <div class="po-list">
-            <table>
-                <thead><tr><th>Employee</th><th>Monthly salary</th><th>Paid days</th><th class="n">Earnings</th><th class="n">Deductions</th><th class="n">Net pay</th><th class="n">Paid</th><th>Status</th><th></th></tr></thead>
-                <tbody>
-                    @foreach ($payoutRows as $r)
-                        @php $e = $r['emp']; $f = $r['f']; [$text, $tone] = $chips[$r['status']]; @endphp
-                        <tr wire:key="po-{{ $payoutMonth }}-{{ $e->id }}">
-                            <td>
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    @if ($e->photo)<img class="sc-face sm" style="cursor:default" src="{{ $e->photo }}" alt="">@else<span class="sc-face sm" aria-hidden="true">{{ mb_strtoupper(mb_substr($e->name, 0, 1)) }}</span>@endif
-                                    <div class="min-w-0"><span class="font-semibold" style="color:#0c2620">{{ $e->name }}</span><small>{{ $e->code }} · {{ $e->designation ?: $typeName($e->type) }}</small></div>
-                                </div>
-                            </td>
-                            <td><b style="color:#0c2620">{{ $inr($f['base']) }}</b>
-                                <small><button type="button" wire:click="openRaise({{ $e->id }})" class="font-semibold hover:underline whitespace-nowrap" style="color:#0f766e">Increase / decrease</button></small></td>
-                            <td>{{ \App\Support\StaffPayroll::days($f['paid_days']) }} / {{ $f['days'] }}
-                                <small>
+        @if ($payoutRows->isEmpty())
+            <p class="pr-none">{{ $sum['people'] ? 'Nobody matches' : 'Nobody on the payroll for ' . $label }}</p>
+        @else
+            <div class="pr-list still">
+                <table style="min-width: 980px">
+                    <thead><tr><th>Employee</th><th>Monthly salary</th><th>Paid days</th><th class="n">Earnings</th><th class="n">Deductions</th><th class="n">Net pay</th><th class="n">Paid</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach ($payoutRows as $r)
+                            @php $e = $r['emp']; $f = $r['f']; [$text, $tone] = $chips[$r['going'] > 0 ? 'going' : $r['status']]; @endphp
+                            <tr wire:key="po-{{ $payoutMonth }}-{{ $e->id }}">
+                                <td><div class="flex items-center gap-3 min-w-0">
+                                    @include('livewire.super-admin.partials.payroll-face', ['of' => $e, 'size' => 'sm'])
+                                    <div class="min-w-0"><b>{{ $e->name }}</b><small>{{ $e->code }} · {{ $e->designation ?: $typeName($e->type) }}</small></div>
+                                </div></td>
+                                <td><b>{{ $inr($f['base']) }}</b></td>
+                                <td>{{ \App\Support\StaffPayroll::days($f['paid_days']) }} / {{ $f['days'] }}
                                     @if ($f['stale'])
-                                        Attendance changed · <button type="button" wire:click="recalculate({{ $e->id }})" class="text-blue-600 hover:underline">Recalculate</button>
-                                    @elseif ($f['present'] + $f['absent'] + $f['half'] + $f['leave'] === 0)
-                                        Attendance not marked
-                                    @else
-                                        P {{ $f['present'] }} · A {{ $f['absent'] }}@if ($f['half']) · ½ {{ $f['half'] }}@endif
+                                        <small>Attendance changed · <button type="button" wire:click="recalculate({{ $e->id }})" class="font-semibold hover:underline" style="color:#0f766e">Recalculate</button></small>
+                                    @elseif ($f['present'] + $f['absent'] + $f['half'] + $f['leave'] > 0)
+                                        <small>P {{ $f['present'] }} · A {{ $f['absent'] }}@if ($f['half']) · ½ {{ $f['half'] }}@endif</small>
                                     @endif
-                                </small>
-                            </td>
-                            <td class="n">{{ $inr($f['gross']) }}</td>
-                            <td class="n">{{ $f['cut'] > 0 ? $inr($f['cut']) : '—' }}</td>
-                            <td class="n font-bold" style="color:#0c2620">{{ $inr($f['net']) }}</td>
-                            <td class="n">{{ $r['paid'] > 0 ? $inr($r['paid']) : '—' }}
-                                @if ($r['paid'] > 0 && $r['left'] > 0)<small>{{ $inr($r['left']) }} left</small>@elseif ($r['extra'] > 0)<small style="color:#b45309">{{ $inr($r['extra']) }} extra</small>@elseif ($r['last'])<small>{{ \Carbon\Carbon::parse($r['last'])->format('d M Y') }}</small>@endif
-                            </td>
-                            <td><span class="po-chip {{ $tone }}">{{ $text }}</span></td>
-                            <td>
-                                <div class="po-acts">
-                                    @if ($r['left'] > 0)<button type="button" wire:click="openPayout({{ $e->id }})" class="po-pay">Pay</button>@endif
-                                    <button type="button" wire:click="openExtras({{ $e->id }})" class="sc-btn" title="Bonus, advance and other extras" aria-label="Bonus, advance and other extras"><x-icon name="plus" /></button>
-                                    @if ($sum['over'])<button type="button" wire:click="downloadSlip({{ $e->id }}, '{{ $payoutMonth }}')" class="sc-btn" title="Salary slip" aria-label="Salary slip"><x-icon name="arrow-down-tray" /></button>@endif
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-                <tfoot><tr>
-                    <td colspan="3">Total · {{ $payoutRows->count() }} {{ $payoutRows->count() === 1 ? 'employee' : 'employees' }}</td>
-                    <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['gross'])) }}</td>
-                    <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['cut'])) }}</td>
-                    <td class="n">{{ $inr($payoutRows->sum(fn ($r) => $r['f']['net'])) }}</td>
-                    <td class="n">{{ $inr($payoutRows->sum('paid')) }}</td>
-                    <td colspan="2"></td>
-                </tr></tfoot>
-            </table>
-        </div>
-    @endif
+                                </td>
+                                <td class="n">{{ $inr($f['gross']) }}</td>
+                                <td class="n">{{ $f['cut'] > 0 ? $inr($f['cut']) : '—' }}</td>
+                                <td class="n"><b>{{ $inr($f['net']) }}</b></td>
+                                <td class="n">{{ $r['paid'] > 0 ? $inr($r['paid']) : '—' }}
+                                    @if ($r['paid'] > 0 && $r['left'] > 0)<small>{{ $inr($r['left']) }} left</small>@elseif ($r['extra'] > 0)<small style="color:#b45309">{{ $inr($r['extra']) }} extra</small>@elseif ($r['last'])<small>{{ \Carbon\Carbon::parse($r['last'])->format('d M Y') }}</small>@endif
+                                </td>
+                                <td><span class="pr-tag {{ $tone }}">{{ $text }}</span></td>
+                                <td><div class="acts">
+                                    @if ($r['left'] > 0 && $r['going'] <= 0)
+                                        @if ($rzpOn && $sum['over'])
+                                            <button type="button" wire:click="openRazorpay({{ $e->id }})" class="pr-btn" style="height: 34px">Pay</button>
+                                            <button type="button" wire:click="openPayout({{ $e->id }})" class="pr-ic" title="Record a payment made outside Razorpay" aria-label="Record a payment made outside Razorpay"><x-icon name="pencil-square" /></button>
+                                        @else
+                                            <button type="button" wire:click="openPayout({{ $e->id }})" class="pr-btn" style="height: 34px">Pay</button>
+                                        @endif
+                                    @endif
+                                    <button type="button" wire:click="openExtras({{ $e->id }})" class="pr-ic" title="Bonus, advance and other extras" aria-label="Bonus, advance and other extras"><x-icon name="plus" /></button>
+                                    @if ($sum['over'])<button type="button" wire:click="downloadSlip({{ $e->id }}, '{{ $payoutMonth }}')" class="pr-ic" title="Salary slip" aria-label="Salary slip"><x-icon name="arrow-down-tray" /></button>@endif
+                                </div></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot><tr style="border-top: 1px solid #e6ecea">
+                        <td colspan="3"><b>Total · {{ $payoutRows->count() }} {{ $payoutRows->count() === 1 ? 'employee' : 'employees' }}</b></td>
+                        <td class="n"><b>{{ $inr($payoutRows->sum(fn ($r) => $r['f']['gross'])) }}</b></td>
+                        <td class="n"><b>{{ $inr($payoutRows->sum(fn ($r) => $r['f']['cut'])) }}</b></td>
+                        <td class="n"><b>{{ $inr($payoutRows->sum(fn ($r) => $r['f']['net'])) }}</b></td>
+                        <td class="n"><b>{{ $inr($payoutRows->sum('paid')) }}</b></td>
+                        <td colspan="2"></td>
+                    </tr></tfoot>
+                </table>
+            </div>
+        @endif
+    </section>
 </div>

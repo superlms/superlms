@@ -27,5 +27,10 @@
                 data: { labels: p.months.labels, datasets: [{ label: 'Present', data: p.months.present, borderColor: TEAL, backgroundColor: 'rgba(13,148,136,.12)', fill: true, tension: .35, borderWidth: 2, pointRadius: 3 }] },
                 options: options(Object.assign(y({ callback: v => v + '%' }), { max: 100 }), { label: c => c.parsed.y + '% present' }) }),
         });
+        saCharts.define('payout', {
+            poMonths: p => ({ type: 'bar',
+                data: { labels: p.labels, datasets: [bar('Salary', p.net, '#99e0d3'), bar('Paid', p.paid, TEAL)] },
+                options: options(y({ callback: v => '₹' + short(v) }), { label: c => c.dataset.label + ' ' + inr(c.parsed.y) }) }),
+        });
     })();
 </script>

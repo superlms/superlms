@@ -199,9 +199,10 @@ class SuperAdminPayrollTest extends TestCase
         $text = $this->text(Livewire::test(Payroll::class)->set('activeTab', 'attendance')
             ->set('filterAttendanceType', 'counsellor')->set('attEmpId', (string) $asha)->html());
 
-        $this->assertStringContainsString('Asha Verma Counsellor · Apr 2026 – Mar 2027', $text);
-        $this->assertStringContainsString('Working days 2 · Present 1 · Absent 1', $text);
-        $this->assertStringContainsString('October 2026 W 2 · P 1 · A 1', $text);
+        $this->assertStringContainsString('Asha Verma · Apr 2026 – Mar 2027', $text);
+        $this->assertStringContainsString('Working 2 · Present 1 · Absent 1', $text);
+        // As the school's own cards: a Sunday is a holiday, a day nobody marked is not.
+        $this->assertStringContainsString('October 2026 P 1 · A 1 · H 2 · 50%', $text);
     }
 
     public function test_mark_salary_is_one_persons_account_with_a_paid_leave(): void
@@ -218,7 +219,7 @@ class SuperAdminPayrollTest extends TestCase
 
         // Months from the joining month (August) to this one.
         $this->assertStringContainsString('Salary by month', $text);
-        $this->assertStringContainsString('August 2026Present 0 · Absent 2 · Half 1 Unpaid ₹29,500 ₹31,000 less ₹1,500 cut', $text);
+        $this->assertStringContainsString('August 2026 Present 0 · Absent 2 · Half 1 ₹31,000 ₹1,500 ₹29,500 — Unpaid', $text);
         $this->assertStringNotContainsString('July 2026', $text);
 
         // A month's screen, and two payments in it.

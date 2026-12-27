@@ -1,23 +1,23 @@
-{{-- Payroll → an employee's View: who they are, the salary's split (saved here,
-     printed on the slip), their bank, and Edit / Delete at the foot. --}}
+{{-- Payroll → an employee's View: who they are, their bank, the salary's split
+     (saved here, printed on the slip), and Edit / Delete at the foot. --}}
 @include('livewire.super-admin.partials.payroll-styles')
 @php
     $e     = $selectedEmployee;
     $basic = 'Math.max(0, ' . (float) $e->salary . ' - ' . collect(['hra', 'conveyance', 'special_allowance'])->map(fn ($c) => "n(\$wire.split.$c)")->implode(' - ') . " - own('earning'))";
     $cards = [
-        ['Employee Details', 'identification', [
+        ['Employee Details', [
             'Employee ID' => $e->code, 'Mobile' => $e->mobile, 'Email' => $e->email,
             'Joining Date' => $e->joining_date ? \Carbon\Carbon::parse($e->joining_date)->format('d M Y') : null,
             'PAN' => $e->pan, 'UAN' => $e->uan, 'Machine No.' => $e->biometric_no, 'Address' => $e->address,
         ]],
-        ['Bank Details', 'building-library', [
+        ['Bank Details', [
             'Bank' => $e->bank_name, 'Account Holder' => $e->bank_holder_name, 'Account No.' => $e->bank_account_no, 'IFSC' => $e->bank_ifsc, 'Branch' => $e->bank_branch,
         ]],
     ];
 @endphp
 <div class="pr fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data @keydown.escape.window="$wire.closeEmpDetailModal()" wire:key="emp-view-{{ $e->id }}">
     <div class="absolute inset-0 bg-black/[0.06] backdrop-blur-[1.5px]" wire:click="closeEmpDetailModal"></div>
-    <div class="absolute top-0 right-0 bottom-0 w-full max-w-xl shadow-2xl flex flex-col" style="background: #f7faf9">
+    <div class="absolute top-0 right-0 bottom-0 w-full max-w-xl bg-white shadow-2xl flex flex-col">
         <div class="flex items-center gap-3 px-5 py-4 bg-white border-b border-gray-200 flex-shrink-0">
             @include('livewire.super-admin.partials.payroll-face', ['of' => $e, 'size' => 'md'])
             <div class="min-w-0 flex-1">
@@ -27,10 +27,17 @@
             <button type="button" wire:click="closeEmpDetailModal" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0"><x-icon name="x-mark" class="w-5 h-5" /></button>
         </div>
 
-        <div class="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4">
-            <section class="pr-card" x-data="{ n: v => parseFloat(v) || 0, own(k) { return ($wire.splitMore || []).filter(x => x.kind === k).reduce((s, x) => s + this.n(x.amount), 0) }, inr: v => '₹' + Math.round(v).toLocaleString('en-IN') }">
-                <div class="pr-h"><x-icon name="banknotes" /><div><h3>Salary Split</h3><small>₹{{ number_format($e->salary, 0) }} a month · printed on the salary slip</small></div></div>
-                <div class="px-[18px] pb-[18px] space-y-4">
+        <div class="flex-1 overflow-y-auto overflow-x-hidden">
+            @foreach ($cards as [$title, $lines])
+                <section class="pr-part">
+                    <h3>{{ $title }}</h3>
+                    <dl class="pr-dl">@foreach ($lines as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value ?: '—' }}</dd></div>@endforeach</dl>
+                </section>
+            @endforeach
+            <section class="pr-part" x-data="{ n: v => parseFloat(v) || 0, own(k) { return ($wire.splitMore || []).filter(x => x.kind === k).reduce((s, x) => s + this.n(x.amount), 0) }, inr: v => '₹' + Math.round(v).toLocaleString('en-IN') }">
+                <h3>Salary Split</h3>
+                <p class="text-[13px]" style="color:#6b7c76">₹{{ number_format($e->salary, 0) }} a month · printed on the salary slip</p>
+                <div class="pt-4 space-y-4">
                     @foreach (['earning' => ['Earnings', 'Add earning'], 'deduction' => ['Cut every month', 'Add deduction']] as $kind => [$head, $add])
                         <div class="space-y-2">
                             <p class="text-[13px] font-semibold" style="color:#0c2620">{{ $head }}</p>
@@ -61,18 +68,15 @@
                 </div>
             </section>
 
-            @foreach ($cards as [$title, $icon, $lines])
-                <section class="pr-card">
-                    <div class="pr-h"><x-icon name="{{ $icon }}" /><div><h3>{{ $title }}</h3></div></div>
-                    <dl class="pr-dl">@foreach ($lines as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value ?: '—' }}</dd></div>@endforeach</dl>
-                </section>
-            @endforeach
-            <button type="button" wire:click="toggleEmployee({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#6b7c76">{{ $e->is_active ? 'Left the company? Take them off the payouts' : 'Working again? Put them back on the payouts' }}</button>
+            <section class="pr-part flex flex-wrap gap-x-6 gap-y-2">
+                <button type="button" wire:click="openRaise({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#0f766e">Increase / decrease salary</button>
+                <button type="button" wire:click="toggleEmployee({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#6b7c76">{{ $e->is_active ? 'Left the company? Take them off the payouts' : 'Working again? Put them back on the payouts' }}</button>
+            </section>
         </div>
 
-        <div class="px-5 py-3.5 bg-white border-t border-gray-200 grid grid-cols-2 gap-3 flex-shrink-0">
-            <button type="button" class="pr-btn soft" wire:click="openEmpModal({{ $e->id }})"><x-icon name="pencil-square" /> Edit</button>
-            <button type="button" class="pr-btn del" wire:click="confirmDeleteEmployee({{ $e->id }})"><x-icon name="trash" /> Delete</button>
+        <div class="px-5 py-3.5 bg-white border-t border-gray-200 flex items-center justify-end gap-6 flex-shrink-0">
+            <button type="button" class="pr-link" wire:click="openEmpModal({{ $e->id }})"><x-icon name="pencil-square" /> Edit</button>
+            <button type="button" class="pr-link del" wire:click="confirmDeleteEmployee({{ $e->id }})"><x-icon name="trash" /> Delete</button>
         </div>
     </div>
 </div>

@@ -22,22 +22,28 @@ class StaffPayrollAnalytics
         $prev   = now()->subMonthNoOverflow()->format('Y-m');
         $from   = now()->startOfMonth()->subMonthsNoOverflow(self::MONTHS - 1);
         $active = $all->where('is_active', true)->values();
-        $starts = fn ($e) => $e->joining_date
-            ? Carbon::parse($e->joining_date)->format('Y-m')
-            : ($e->created_at ? $e->created_at->format('Y-m') : $now);
+        $begins = [];
+        foreach ($all as $e) {
+            $begins[$e->id] = $e->joining_date
+                ? Carbon::parse($e->joining_date)->format('Y-m')
+                : ($e->created_at ? $e->created_at->format('Y-m') : $now);
+        }
+        $starts = fn ($e) => $begins[$e->id];
 
         $payments = SuperAdminSalaryPayment::with('employee')->where('status', 'paid')
             ->orderByDesc('payment_date')->orderByDesc('id')->get();
-        $paidIn   = fn (string $ym) => $payments->filter(fn ($p) => $p->payment_date?->format('Y-m') === $ym)->values();
+        $byDate   = $payments->groupBy(fn ($p) => $p->payment_date?->format('Y-m') ?? '');
+        $paidIn   = fn (string $ym) => $byDate->get($ym, collect())->values();
         $sum      = fn ($c) => round((float) $c->sum('amount'), 2);
 
         // ── Month by month ──
-        $figures = StaffPayroll::figures($active, $from->format('Y-m'), $now);
+        // Worked out once, for everyone: the payout and the older dues below read the same.
+        $figures = StaffPayroll::figures($all, min($from->format('Y-m'), AcademicYear::start()->format('Y-m')), $now);
         $months  = ['labels' => [], 'salary' => [], 'paid' => [], 'out' => [], 'count' => [], 'people' => [], 'present' => []];
         $byFor   = $payments->groupBy('month');
         $marks   = SuperAdminAttendance::whereDate('date', '>=', $from->toDateString())
-            ->whereDate('date', '<=', now()->toDateString())->get(['super_admin_employee_id', 'date', 'status']);
-        $marksBy = $marks->groupBy(fn ($r) => Carbon::parse($r->date)->format('Y-m'));
+            ->whereDate('date', '<=', now()->toDateString())->toBase()->get(['date', 'status']);
+        $marksBy = $marks->groupBy(fn ($r) => substr((string) $r->date, 0, 7));
         for ($m = $from->copy(); $m->format('Y-m') <= $now; $m->addMonthNoOverflow()) {
             $ym  = $m->format('Y-m');
             $net = 0.0;
@@ -55,8 +61,8 @@ class StaffPayrollAnalytics
         }
 
         // ── What is due now: the month over, and older ones still open ──
-        $rows  = StaffPayroll::payout($all, $prev);
-        $older = StaffPayroll::olderDues($all, $prev);
+        $rows  = StaffPayroll::payout($all, $prev, $figures);
+        $older = StaffPayroll::olderDues($all, $prev, $figures);
         $left  = (float) $rows->sum('left');
 
         // ── The month running ──
@@ -86,7 +92,7 @@ class StaffPayrollAnalytics
 
         // ── Attendance of the running month, day by day ──
         $daily = ['labels' => [], 'present' => [], 'half_day' => [], 'absent' => [], 'leave' => []];
-        $thisM = $marksBy->get($now, collect())->groupBy(fn ($r) => (int) Carbon::parse($r->date)->format('j'));
+        $thisM = $marksBy->get($now, collect())->groupBy(fn ($r) => (int) substr((string) $r->date, 8, 2));
         for ($d = 1; $d <= now()->day; $d++) {
             $n = $thisM->get($d, collect())->countBy('status');
             $daily['labels'][] = $d;

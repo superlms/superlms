@@ -69,6 +69,16 @@ return [
         'webhook_password' => env('PHONEPE_WEBHOOK_PASSWORD'),
     ],
 
+    // RazorpayX Payouts: the Super Admin's own staff salaries, sent to their
+    // banks (App\Support\SalaryPayouts). Payroll → Settings saves these too, and
+    // what is saved there wins. rzp_test_… keys move no money.
+    'razorpayx' => [
+        'key_id'         => env('RAZORPAYX_KEY_ID'),
+        'key_secret'     => env('RAZORPAYX_KEY_SECRET'),
+        'account_number' => env('RAZORPAYX_ACCOUNT_NUMBER'),
+        'webhook_secret' => env('RAZORPAYX_WEBHOOK_SECRET'),
+    ],
+
     // Google Calendar, for a booked website demo's Google Meet link
     // (App\Services\MeetLink). The OAuth client from Google Cloud Console
     // (redirect URI https://<site>/calendar/google/callback); the account is

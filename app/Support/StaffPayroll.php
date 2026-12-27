@@ -259,7 +259,8 @@ class StaffPayroll
         $marks = SuperAdminAttendance::whereIn('super_admin_employee_id', $ids)
             ->whereDate('date', '>=', $from . '-01')
             ->whereDate('date', '<=', Carbon::parse($to . '-01')->endOfMonth()->toDateString())
-            ->get()->groupBy(fn ($r) => $key($r->super_admin_employee_id, Carbon::parse($r->date)->format('Y-m')));
+            ->toBase()->get(['super_admin_employee_id', 'date', 'status'])      // thousands of rows: plain ones, the month read off the date
+            ->groupBy(fn ($r) => $key($r->super_admin_employee_id, substr((string) $r->date, 0, 7)));
 
         $extras = $slips = collect();
         if (self::ready()) {
@@ -320,17 +321,19 @@ class StaffPayroll
     /**
      * The month's payout: a row for everyone on the payroll that month —
      * working, joined by its end, or paid in it — with what is due and by when.
+     * $figures: everyone's, already worked out for this month among others.
      */
-    public static function payout(Collection $all, string $month): Collection
+    public static function payout(Collection $all, string $month, ?array $figures = null): Collection
     {
         $end      = Carbon::parse($month . '-01')->endOfMonth();
         $payments = SuperAdminSalaryPayment::where('month', $month)->where('status', 'paid')->get()->groupBy('super_admin_employee_id');
         $people   = $all->filter(fn ($e) => $payments->has($e->id)
             || ($e->is_active && (!$e->joining_date || Carbon::parse($e->joining_date)->lte($end))))->values();
-        $figures  = self::figures($people, $month, $month);
+        $figures ??= self::figures($people, $month, $month);
         $due      = self::dueDate($month);
+        $going    = SalaryPayouts::goingIn($month);
 
-        return $people->map(function ($emp) use ($figures, $payments, $month, $due) {
+        return $people->map(function ($emp) use ($figures, $payments, $month, $due, $going) {
             $f    = $figures[$emp->id][$month];
             $paid = round((float) $payments->get($emp->id, collect())->sum('amount'), 2);
             $left = max(0, round($f['net'] - $paid, 2));
@@ -340,6 +343,7 @@ class StaffPayroll
                 'f'      => $f,
                 'paid'   => $paid,
                 'left'   => $left,
+                'going'  => (float) ($going[$emp->id] ?? 0),       // on its way through Razorpay
                 'extra'  => max(0, round($paid - $f['net'], 2)),
                 'last'   => $payments->get($emp->id, collect())->max('payment_date'),
                 'status' => match (true) {
@@ -359,9 +363,10 @@ class StaffPayroll
      * than the month before they were added here: what was paid before Payroll
      * knew them is not a due.
      *
+     * @param  array|null  $figures  everyone's, already worked out from the session's start to that month
      * @return array<string, float>
      */
-    public static function olderDues(Collection $all, string $before): array
+    public static function olderDues(Collection $all, string $before, ?array $figures = null): array
     {
         $from = AcademicYear::start()->format('Y-m');
         $to   = Carbon::parse($before . '-01')->subMonthNoOverflow()->format('Y-m');
@@ -374,8 +379,10 @@ class StaffPayroll
             ->groupBy(fn ($p) => $p->super_admin_employee_id . '|' . $p->month)->map->sum('amount');
 
         $out = [];
-        foreach (self::figures($live, $from, $to) as $id => $months) {
-            $emp    = $live->firstWhere('id', $id);
+        $figures ??= self::figures($live, $from, $to);
+        foreach ($live as $emp) {
+            $id     = $emp->id;
+            $months = array_filter($figures[$id] ?? [], fn ($ym) => $ym >= $from && $ym <= $to, ARRAY_FILTER_USE_KEY);
             $starts = max(
                 $emp->joining_date ? Carbon::parse($emp->joining_date)->format('Y-m') : $from,
                 $emp->created_at ? $emp->created_at->copy()->subMonthNoOverflow()->format('Y-m') : $from,
@@ -390,6 +397,54 @@ class StaffPayroll
         ksort($out);
 
         return $out;
+    }
+
+    /**
+     * The months up to this one, oldest first, for the Payout tab's cards and
+     * chart: what was to be paid, what was, what is left, and who is settled.
+     *
+     * @param  array  $figures  everyone's for those months
+     */
+    public static function trend(Collection $all, string $month, array $figures, int $months = 6): array
+    {
+        $first = Carbon::parse($month . '-01')->subMonthsNoOverflow($months - 1);
+        $paid  = SuperAdminSalaryPayment::where('status', 'paid')->whereBetween('month', [$first->format('Y-m'), $month])->toBase()
+            ->get(['super_admin_employee_id', 'month', 'amount'])->groupBy(fn ($p) => $p->super_admin_employee_id . '|' . $p->month)->map(fn ($g) => (float) $g->sum('amount'));
+        $out   = ['labels' => [], 'net' => [], 'paid' => [], 'left' => [], 'settled' => []];
+        for ($m = $first; $m->format('Y-m') <= $month; $m->addMonthNoOverflow()) {
+            $ym  = $m->format('Y-m');
+            $end = $m->copy()->endOfMonth();
+            $net = $gone = $left = $settled = 0;
+            foreach ($all as $e) {
+                $got = $paid[$e->id . '|' . $ym] ?? null;
+                if ($got === null && !($e->is_active && (!$e->joining_date || Carbon::parse($e->joining_date)->lte($end)))) {
+                    continue;
+                }
+                $due      = max(0, round($figures[$e->id][$ym]['net'] - (float) $got, 2));
+                $net     += $figures[$e->id][$ym]['net'];
+                $gone    += (float) $got;
+                $left    += $due;
+                $settled += $due <= 0 ? 1 : 0;
+            }
+            foreach (['labels' => $m->format('M y'), 'net' => $net, 'paid' => $gone, 'left' => $left, 'settled' => $settled] as $k => $v) {
+                $out[$k][] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** The company's CIN: Profile → Platform Details, or About App's when none is given there. */
+    private static function cin(string $saved): string
+    {
+        if ($saved !== '') {
+            return $saved;
+        }
+        try {
+            return trim((string) \App\Models\AboutApp::query()->value('company_cin'));
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
 
     /** The employee's details as the slip prints them. */
@@ -415,8 +470,9 @@ class StaffPayroll
         self::fix($emp, $month);
         $kept    = self::ready() ? SuperAdminPayslip::where('super_admin_employee_id', $emp->id)->where('month', $month)->first() : null;
         $logo    = public_path('admin-image/SuperLMS logo.png');
+        $company = \App\Services\SuperAdminLedgerService::platformDetails();
         $data    = [
-            'platform' => \App\Services\SuperAdminLedgerService::platformDetails(),
+            'platform' => ['cin' => self::cin($company['cin'])] + $company,
             'logoSrc'  => is_file($logo) ? $logo : null,
             'month'    => Carbon::parse($month . '-01'),
             'number'   => 'PS-' . str_replace('-', '', $month) . '-' . $emp->code,

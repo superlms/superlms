@@ -52,5 +52,9 @@ Route::prefix('website')->group(function () {
 Route::get('/whatsapp/webhook', [WhatsAppWebhookController::class, 'verify']);
 Route::post('/whatsapp/webhook', [WhatsAppWebhookController::class, 'handle']);
 
+// RazorpayX's webhook (public; signed): the Super Admin's salary transfers
+// (App\Support\SalaryPayouts).
+Route::post('/razorpay/payouts/webhook', \App\Http\Controllers\RazorpayPayoutWebhookController::class);
+
 //v1 api
 require __DIR__ . '/v1.php';

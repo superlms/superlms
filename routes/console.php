@@ -88,3 +88,9 @@ Schedule::command('payroll:mark-absent')
     ->dailyAt('23:45')
     ->timezone('Asia/Kolkata')
     ->withoutOverlapping();
+
+// Every 5 minutes: the salary transfers still on their way through Razorpay are
+// asked about, in case a webhook was lost. See App\Support\SalaryPayouts.
+Schedule::command('payroll:sync-payouts')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10);

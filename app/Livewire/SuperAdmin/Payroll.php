@@ -118,6 +118,7 @@ class Payroll extends Component
     public string $filterPaymentEmpId = '';
     public string $filterPaymentMonth = '';
     public string $paymentSearch      = '';
+    public ?int   $viewPaymentId      = null;   // the payment open in the View slide-in
 
     // ─────────────────────────────────────────────────────────────────────────
     public function mount(): void
@@ -234,6 +235,11 @@ class Payroll extends Component
     {
         if ($this->pendingDeleteEmpId) {
             $emp = SuperAdminEmployee::find($this->pendingDeleteEmpId);
+            if ($emp && \App\Support\SalaryPayouts::isGoing($emp->id)) {
+                $this->pendingDeleteEmpId = null;
+                $this->notification()->error('Not deleted', 'A salary sent through Razorpay is still on its way to ' . $emp->name . '.');
+                return;
+            }
             if ($emp?->photo) {
                 Storage::disk('s3')->delete(ltrim(parse_url($emp->photo, PHP_URL_PATH), '/'));
             }
@@ -308,6 +314,7 @@ class Payroll extends Component
         $this->salaryMonthView    = '';
         $this->closePayoutPanels();
         $this->closeDocPanel();
+        $this->viewPaymentId = null;
     }
 
     // ─── Mark Attendance panel: everyone at once (the school Payroll's) ───────
@@ -760,6 +767,7 @@ class Payroll extends Component
                     'day'       => $n,
                     'date'      => $ds,
                     'status'    => $status,
+                    'marked'    => isset($map[$ds]),
                     'in_period' => true,
                     'dim'       => $this->attStatus !== '' && $status !== $this->attStatus,
                 ];
@@ -786,6 +794,12 @@ class Payroll extends Component
     public function clearPaymentFilters(): void
     {
         $this->reset(['paymentSearch', 'filterPaymentType', 'filterPaymentEmpId', 'filterPaymentMonth']);
+    }
+
+    /** Payments: the eye on a row; null closes it. */
+    public function viewPayment(?int $id = null): void
+    {
+        $this->viewPaymentId = $id && SuperAdminSalaryPayment::whereKey($id)->exists() ? $id : null;
     }
 
     /** Another type starts over on its people. */
@@ -1025,6 +1039,9 @@ class Payroll extends Component
         if ($this->spMonth !== '' && (!preg_match('/^\d{4}-\d{2}$/', $this->spMonth) || $this->spMonth > now()->format('Y-m'))) {
             $this->spMonth = '';
         }
+        if ($this->transferGoing($emp->id, $this->spMonth !== '' ? $this->spMonth : Carbon::parse($this->spDate)->format('Y-m'))) {
+            return;
+        }
 
         SuperAdminSalaryPayment::create([
             'super_admin_employee_id' => $emp->id,
@@ -1105,6 +1122,11 @@ class Payroll extends Component
             'payTransactionId' => 'nullable|string|max:100',
             'payRemark'        => 'nullable|string|max:500',
         ], [], ['payPaidBy' => 'paid by', 'payTransactionId' => 'transaction id']);
+
+        $had = SuperAdminSalaryPayment::where('super_admin_employee_id', $this->payEmployeeId)->where('month', $this->salaryMonth)->value('id');
+        if ($this->transferGoing((int) $this->payEmployeeId, $this->salaryMonth) || ($had && $this->madeByRazorpay((int) $had))) {
+            return;
+        }
 
         // For online / bank transfer the money moves to the employee's account and
         // the payment is credited immediately; other modes are recorded as paid too.
@@ -1218,7 +1240,7 @@ class Payroll extends Component
             ->get()->groupBy('super_admin_employee_id');
 
         $salaryBreakdowns = [];
-        foreach ($salaryEmployees as $emp) {
+        foreach ($this->activeTab === 'salary' ? $salaryEmployees : [] as $emp) {
             $salaryBreakdowns[$emp->id] = $this->salaryBreakdown($emp, $salaryGrouped);
         }
 
@@ -1256,7 +1278,8 @@ class Payroll extends Component
         $paymentPeople = $byName($this->filterPaymentType !== '' ? $allEmployees->where('type', $this->filterPaymentType) : $allEmployees);
 
         // ── Payments History ──────────────────────────────────────────────────
-        $payments = SuperAdminSalaryPayment::with('employee')
+        // Only its own tab lists them: every other tab opens without reading them all.
+        $payments = $this->activeTab !== 'payments' ? collect() : SuperAdminSalaryPayment::with('employee')
             ->when($this->filterPaymentType !== '' && !$this->filterPaymentEmpId, fn ($q) => $q->whereIn('super_admin_employee_id', $paymentPeople->pluck('id')))
             ->when($this->filterPaymentEmpId, fn($q) => $q->where('super_admin_employee_id', $this->filterPaymentEmpId))
             ->when($this->filterPaymentMonth,  fn($q) => $q->forMonth($this->filterPaymentMonth))
@@ -1292,6 +1315,6 @@ class Payroll extends Component
             'salaryPerson',
             'salaryAccount',
             'paymentPeople',
-        ) + $this->payoutView($allEmployees) + $this->recordsView($allEmployees, $salaryPerson));
+        ) + $this->payoutView($allEmployees) + $this->recordsView($allEmployees, $salaryPerson) + $this->razorpayView($salaryPerson));
     }
 }

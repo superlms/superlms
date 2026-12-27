@@ -60,14 +60,18 @@
                 @endif
 
                 {{-- The office's machine, its timings and the pay day --}}
-                @if (in_array($activeTab, ['attendance', 'payout'], true))
+                @if (in_array($activeTab, ['payout', 'salary'], true))
                     <button type="button" wire:click="openPaySettings" title="Payroll settings" aria-label="Payroll settings"
                         class="inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-full transition-colors">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $payIcon }}" /></svg>
                     </button>
                 @endif
                 @if ($activeTab === 'payout' && ($payoutSum['left'] ?? 0) > 0 && ($payoutSum['over'] ?? false))
-                    <button type="button" wire:click="openPayAll"
+                    @if ($rzpOn)
+                        <button type="button" wire:click="openPayAll" title="Payments already made outside Razorpay"
+                            class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-lg transition-colors">Record All</button>
+                    @endif
+                    <button type="button" wire:click="{{ $rzpOn ? 'openRazorpayAll' : 'openPayAll' }}"
                         class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
                         Pay All Due
                     </button>
@@ -77,10 +81,6 @@
                      (the months list has none) --}}
                 @if ($activeTab === 'salary' && $salaryPerson && $salaryMonthView !== ''
                     && collect($salaryAccount['months'] ?? [])->contains('ym', $salaryMonthView))
-                    @if ($salaryMonthView < now()->format('Y-m'))
-                        <button type="button" wire:click="downloadSlip({{ $salaryPerson->id }}, '{{ $salaryMonthView }}')"
-                            class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-lg transition-colors">Salary Slip</button>
-                    @endif
                     <button wire:click="openSalaryPayment('{{ $salaryMonthView }}')"
                         class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-blue-600 hover:bg-blue-700
                                text-white text-sm font-semibold rounded-lg shadow-sm transition-colors">
@@ -190,6 +190,35 @@
                 </div>
                 @if ($attendanceDate || $filterAttendanceType || $attEmpId)
                     <button wire:click="clearAttFilters" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                        Clear
+                    </button>
+                @endif
+            </div>
+        </div>
+
+    @elseif ($activeTab === 'payout')
+        {{-- The month (this one as it opens), who is still to be paid, the type and a name. --}}
+        <div class="bg-gray-50 border-b border-gray-200 px-4 sm:px-6 py-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <div class="flex items-center gap-1.5 text-sm font-semibold text-gray-700">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $filterIcon }}" /></svg>
+                    Filter by:
+                </div>
+                <input type="month" wire:model.live="payoutMonth" max="{{ now()->format('Y-m') }}" aria-label="Month" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700" />
+                <select wire:model.live="payoutStatus" aria-label="Status" class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
+                    <option value="">Everyone</option>
+                    <option value="due">To pay</option>
+                    <option value="paid">Paid</option>
+                </select>
+                <select wire:model.live="payoutType" aria-label="Type" class="text-xs min-w-0 max-w-[13rem] bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
+                    <option value="">All types</option>
+                    @foreach ($typeOptions as $val => $label)<option value="{{ $val }}">{{ $label }}</option>@endforeach
+                </select>
+                <input type="text" wire:model.live.debounce.300ms="payoutSearch" placeholder="Search employee…"
+                    class="text-xs bg-white border border-gray-200 rounded-md px-3 py-1.5 text-gray-700 flex-[1_1_8rem] min-w-0 max-w-64" />
+                @if ($payoutMonth !== now()->format('Y-m') || $payoutStatus !== '' || $payoutType !== '' || $payoutSearch !== '')
+                    <button wire:click="clearPayoutFilters" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50">
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                         Clear
                     </button>
@@ -376,95 +405,8 @@
                 @include('livewire.super-admin.partials.payroll-attendance-all', ['date' => $attendanceDate, 'people' => $dayEmployees, 'marks' => $dayMarks])
 
             @elseif ($attView === 'employee' && $attEmp)
-                {{-- ─── EMPLOYEE VIEW: the session's months, a quiet card each ─── --}}
-                @php
-                    // Soft tints and plain numbers: a day says what it was without shouting.
-                    $dayCell = [
-                        'present'  => 'bg-emerald-50 text-emerald-700',
-                        'absent'   => 'bg-red-50 text-red-600',
-                        'half_day' => 'bg-amber-50 text-amber-700',
-                        'leave'    => 'bg-blue-50 text-blue-700',
-                        'holiday'  => 'text-gray-300',
-                    ];
-                @endphp
-                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
-                    <div class="min-w-0">
-                        <h3 class="text-sm font-semibold text-gray-800 truncate">{{ $attEmp->name }}</h3>
-                        <p class="text-xs text-gray-400">{{ $typeName($attEmp->type) }} · {{ $attPeriodLabel }}</p>
-                    </div>
-                    {{-- Working days are the days the person was marked on (holidays apart). --}}
-                    <p class="text-xs text-gray-400 tabular-nums">
-                        Working days <span class="text-gray-700 font-medium">{{ $attCounts['marked'] ?? 0 }}</span><span class="text-gray-300"> · </span>
-                        Present <span class="text-gray-700 font-medium">{{ $attCounts['present'] ?? 0 }}</span><span class="text-gray-300"> · </span>
-                        Absent <span class="text-gray-700 font-medium">{{ $attCounts['absent'] ?? 0 }}</span><span class="text-gray-300"> · </span>
-                        @if (($attCounts['half_day'] ?? 0) > 0)
-                            Half day <span class="text-gray-700 font-medium">{{ $attCounts['half_day'] }}</span><span class="text-gray-300"> · </span>
-                        @endif
-                        @if (($attCounts['leave'] ?? 0) > 0)
-                            Leave <span class="text-gray-700 font-medium">{{ $attCounts['leave'] }}</span><span class="text-gray-300"> · </span>
-                        @endif
-                        Holiday <span class="text-gray-700 font-medium">{{ $attCounts['holiday'] ?? 0 }}</span>
-                    </p>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    @forelse ($attMonths as $ym => $m)
-                        @php $mc = $m['counts']; @endphp
-                        <div class="bg-white rounded-xl border border-gray-200 p-4" wire:key="cal-{{ $ym }}">
-                            {{-- Beside the month, in short: working days, present, absent and
-                                 holidays (a half day only when there is one). --}}
-                            <div class="flex items-baseline justify-between gap-2 mb-3">
-                                <p class="text-xs font-medium text-gray-700 whitespace-nowrap">{{ $m['label'] }}</p>
-                                <p class="text-[10px] text-gray-400 tabular-nums whitespace-nowrap">
-                                    <span title="Working days">W <span class="text-gray-700 font-medium">{{ $mc['marked'] }}</span></span><span class="text-gray-300"> · </span>
-                                    <span title="Present">P <span class="text-gray-700 font-medium">{{ $mc['present'] }}</span></span><span class="text-gray-300"> · </span>
-                                    <span title="Absent">A <span class="text-gray-700 font-medium">{{ $mc['absent'] }}</span></span><span class="text-gray-300"> · </span>
-                                    @if ($mc['half_day'] > 0)
-                                        <span title="Half day">½ <span class="text-gray-700 font-medium">{{ $mc['half_day'] }}</span></span><span class="text-gray-300"> · </span>
-                                    @endif
-                                    <span title="Holiday / not marked">H <span class="text-gray-700 font-medium">{{ $mc['holiday'] }}</span></span>
-                                </p>
-                            </div>
-
-                            {{-- Sunday-first weekday header --}}
-                            <div class="grid grid-cols-7 gap-1 mb-1">
-                                @foreach (['S', 'M', 'T', 'W', 'T', 'F', 'S'] as $dow)
-                                    <div class="text-center text-[9px] text-gray-300">{{ $dow }}</div>
-                                @endforeach
-                            </div>
-
-                            <div class="grid grid-cols-7 gap-1">
-                                {{-- Blanks before the 1st so the weekdays line up --}}
-                                @for ($b = 0; $b < $m['lead']; $b++)
-                                    <div></div>
-                                @endfor
-
-                                @foreach ($m['cells'] as $d)
-                                    @if (!$d['in_period'])
-                                        <div class="py-1 text-center text-[10px] leading-none text-gray-200 tabular-nums">{{ $d['day'] }}</div>
-                                    @else
-                                        <div class="rounded py-1 text-center text-[10px] leading-none tabular-nums {{ $dayCell[$d['status']] ?? $dayCell['holiday'] }} {{ $d['dim'] ? 'opacity-30' : '' }}"
-                                            title="{{ \Carbon\Carbon::parse($d['date'])->format('D, d M Y') }} · {{ ucfirst(str_replace('_', ' ', $d['status'])) }}">
-                                            {{ $d['day'] }}
-                                        </div>
-                                    @endif
-                                @endforeach
-                            </div>
-
-                        </div>
-                    @empty
-                        <p class="sm:col-span-2 lg:col-span-3 text-sm text-gray-400 text-center py-6">Nothing to show for this period.</p>
-                    @endforelse
-                </div>
-
-                <div class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-400 px-1">
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-100 align-middle"></span> Present</span>
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-red-100 align-middle"></span> Absent</span>
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-100 align-middle"></span> Half day</span>
-                    <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-white border border-gray-200 align-middle"></span> Holiday / not marked</span>
-                    <span class="text-gray-300">·</span>
-                    <span>W working days · P present · A absent · H holiday</span>
-                </div>
+                {{-- ─── EMPLOYEE VIEW: the school Attendance's own month cards ─── --}}
+                @include('livewire.super-admin.partials.payroll-attendance-months')
             @else
                 {{-- Nobody and no date picked: everyone today --}}
                 @include('livewire.super-admin.partials.payroll-attendance-all', ['date' => now()->toDateString(), 'people' => $attEmployees, 'marks' => $attNow])
@@ -487,6 +429,8 @@
 
         {{-- ══════════ PAYMENTS TAB ══════════ --}}
         @if ($activeTab === 'payments')
+            @include('livewire.super-admin.partials.payroll-styles')
+            @include('livewire.super-admin.partials.payroll-payment-view')
 
             <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <div class="overflow-x-auto">
@@ -524,13 +468,11 @@
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 text-xs text-gray-600">{{ $payment->payment_date?->format('d M Y') ?? '—' }}</td>
-                                    <td class="px-4 py-3">
-                                        <div class="flex items-center justify-center gap-1">
-                                            @if ($payment->employee && $payment->month < now()->format('Y-m'))
-                                                <button type="button" wire:click="downloadSlip({{ $payment->super_admin_employee_id }}, '{{ $payment->month }}')" title="Salary slip" aria-label="Salary slip" class="p-1.5 rounded-md text-blue-600 hover:bg-blue-50"><x-icon name="arrow-down-tray" class="w-4 h-4" /></button>
-                                            @endif
-                                            <button type="button" wire:click="editPayment({{ $payment->id }})" title="Edit" aria-label="Edit" class="p-1.5 rounded-md text-amber-600 hover:bg-amber-50"><x-icon name="pencil-square" class="w-4 h-4" /></button>
-                                            <button type="button" wire:click="deletePayment({{ $payment->id }})" wire:confirm="Delete this payment of ₹{{ number_format($payment->amount, 0) }} to {{ $payment->employee?->name ?? 'staff' }}? It also leaves the Ledger." title="Delete" aria-label="Delete" class="p-1.5 rounded-md text-red-600 hover:bg-red-50"><x-icon name="trash" class="w-4 h-4" /></button>
+                                    <td class="px-4 py-2.5">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <button type="button" class="pr-ic" wire:click="viewPayment({{ $payment->id }})" title="View" aria-label="View payment to {{ $payment->employee?->name }}"><x-icon name="eye" /></button>
+                                            @php $hasSlip = $payment->employee && $payment->month < now()->format('Y-m'); @endphp
+                                            <button type="button" class="pr-ic" @disabled(!$hasSlip) wire:click="downloadSlip({{ $payment->super_admin_employee_id }}, '{{ $payment->month }}')" title="{{ $hasSlip ? 'Download salary slip' : 'The slip is ready once the month is over' }}" aria-label="Download salary slip"><x-icon name="arrow-down-tray" /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -633,8 +575,8 @@
                     @include('livewire.super-admin.partials.payroll-pay-fields')
 
                     {{-- Bank details --}}
-                    <div class="border border-gray-200 rounded-xl p-4 space-y-4 bg-gray-50">
-                        <h4 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Bank Details</h4>
+                    <div class="border-t border-gray-200 pt-5 space-y-4">
+                        <h4 class="text-[15px] font-semibold text-gray-900">Bank Details</h4>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-1">Bank Name</label>
@@ -980,6 +922,7 @@
     @endif
 
     @include('livewire.super-admin.partials.payroll-panels')
+    @include('livewire.super-admin.partials.payroll-razorpay')
 
     {{-- ══════════ DELETE EMPLOYEE CONFIRM ══════════ --}}
     @if ($pendingDeleteEmpId)

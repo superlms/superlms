@@ -2,7 +2,6 @@
 
 namespace App\Livewire\SuperAdmin\Concerns;
 
-use App\Livewire\Concerns\PicksManyDocuments;
 use App\Models\SuperAdmin\SuperAdminAttendance;
 use App\Models\SuperAdmin\SuperAdminEmployee;
 use App\Models\SuperAdmin\SuperAdminEmployeeDocument;
@@ -20,8 +19,6 @@ use Illuminate\Support\Str;
  */
 trait KeepsStaffRecords
 {
-    use PicksManyDocuments;
-
     /** The split's usual heads: column => [name, kind]. */
     public const SPLIT = [
         'hra'               => ['HRA', 'earning'],
@@ -39,9 +36,15 @@ trait KeepsStaffRecords
     // ─── Documents tab ────────────────────────────────────────────────────────
     public string $docType     = '';
     public string $docEmpId    = '';
-    public bool   $showDocPanel = false;
-    public ?int   $renameDocId = null;
-    public string $renameDocTitle = '';
+    public string $docPanel    = '';        // the slide-in: '' | view | add | edit
+    public ?int   $docPanelEmp = null;
+    public array  $docRows      = [];       // Add: [['id' => 1, 'title' => ''], …], a document each
+    public array  $docRowFiles  = [];       // row id => its file
+    public ?int   $editDocId    = null;
+    public string $editDocTitle = '';
+    public        $editDocFile  = null;     // a new file in the old one's place (optional)
+
+    private const MAX_DOC_ROWS = 20;
 
     // ─── The salary's split ───────────────────────────────────────────────────
 
@@ -123,75 +126,133 @@ trait KeepsStaffRecords
         $this->closeDocPanel();
     }
 
-    public function updatedDocEmpId(): void
-    {
-        $this->closeDocPanel();
-    }
-
     public function clearDocFilters(): void
     {
         $this->reset(['docType', 'docEmpId']);
         $this->closeDocPanel();
     }
 
-    public function openDocPanel(): void
+    /** The View slide-in of one employee's documents, or Add's with one empty row. */
+    public function openDocPanel(int $empId, string $panel = 'view'): void
     {
-        if ($this->docEmpId !== '' && StaffPayroll::docsReady() && SuperAdminEmployee::whereKey((int) $this->docEmpId)->exists()) {
-            $this->closeDocPanel();
-            $this->showDocPanel = true;
+        if (!StaffPayroll::docsReady() || !SuperAdminEmployee::whereKey($empId)->exists()) {
+            return;
+        }
+        $this->closeDocPanel();
+        $this->docPanel    = $panel === 'add' ? 'add' : 'view';
+        $this->docPanelEmp = $empId;
+        if ($this->docPanel === 'add') {
+            $this->addDocRow();
         }
     }
 
     public function closeDocPanel(): void
     {
-        $this->showDocPanel = false;
-        $this->renameDocId  = null;
-        $this->resetManyDocs();
+        $this->reset(['docPanel', 'docPanelEmp', 'docRows', 'docRowFiles', 'editDocId', 'editDocTitle', 'editDocFile']);
         $this->resetValidation();
     }
 
-    /** Each file picked becomes a document of its own, under its title. */
+    /** The plus under the rows: one more document. */
+    public function addDocRow(): void
+    {
+        if (count($this->docRows) < self::MAX_DOC_ROWS) {
+            $this->docRows[] = ['id' => (int) max([0, ...array_column($this->docRows, 'id')]) + 1, 'title' => ''];
+        }
+    }
+
+    public function removeDocRow(int $id): void
+    {
+        $this->docRows = array_values(array_filter($this->docRows, fn ($r) => (int) $r['id'] !== $id));
+        unset($this->docRowFiles[$id]);
+        $this->resetValidation();
+        if (!$this->docRows) {
+            $this->addDocRow();
+        }
+    }
+
+    /** A file picked: too large is told at once; a row with no title takes the file's name. */
+    public function updatedDocRowFiles($file, $key): void
+    {
+        $id = (int) $key;
+        $this->resetErrorBag("docRowFiles.$id");
+        if (!$file instanceof \Illuminate\Http\UploadedFile) {
+            return;
+        }
+        if ($file->getSize() > 5 * 1024 * 1024) {
+            unset($this->docRowFiles[$id]);
+            $this->addError("docRowFiles.$id", 'This file is larger than 5 MB.');
+            return;
+        }
+        foreach ($this->docRows as $i => $row) {
+            if ((int) $row['id'] === $id && trim($row['title']) === '') {
+                $name = str_replace(['_', '-', '.'], ' ', pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME));
+                $this->docRows[$i]['title'] = Str::limit(Str::ucfirst(trim(preg_replace('/\s+/', ' ', $name))), 250, '');
+                $this->resetErrorBag("docRows.$i.title");
+            }
+        }
+    }
+
+    /** Each row becomes a document of its own; a row left wholly empty is skipped. */
     public function saveStaffDocs(): void
     {
-        $emp = SuperAdminEmployee::find((int) $this->docEmpId);
-        if (!$emp || !StaffPayroll::docsReady()) {
+        $emp = SuperAdminEmployee::find($this->docPanelEmp);
+        if (!$emp || $this->docPanel !== 'add' || !StaffPayroll::docsReady()) {
             $this->closeDocPanel();
             return;
         }
-        $this->validate($this->manyDocsRules(), $this->manyDocsMessages());
 
-        $saved = 0;
-        foreach ($this->docFiles as $i => $file) {
+        $this->resetValidation();
+        $full = array_filter($this->docRows, fn ($r) => trim($r['title']) !== '' || isset($this->docRowFiles[$r['id']]));
+        if (!$full) {
+            $this->addError('docRows', 'Add a title and its file.');
+            return;
+        }
+        $rules = $names = [];
+        foreach ($full as $i => $r) {
+            $rules["docRows.$i.title"]        = 'required|string|max:255';
+            $rules["docRowFiles.{$r['id']}"]  = 'required|file|max:5120';
+            $names["docRows.$i.title"]        = 'title';
+            $names["docRowFiles.{$r['id']}"]  = 'file';
+        }
+        $this->validate($rules, ['required' => 'The :attribute is needed.'], $names);
+
+        $saved = $failed = 0;
+        foreach ($full as $r) {
+            $file = $this->docRowFiles[$r['id']];
             try {
-                // Not storeDoc(): that makes the file public, and these are a person's own papers.
-                $key = $file->store('superadmin/payroll/documents/' . $emp->id, 's3');
-                if (!$key || !Storage::disk('s3')->exists($key)) {
-                    throw new \RuntimeException('the file could not be stored');
-                }
-                SuperAdminEmployeeDocument::create([
-                    'super_admin_employee_id' => $emp->id,
-                    'title'                   => trim($this->docTitles[$i]),
-                    'file_path'               => $key,
-                    'file_name'               => Str::limit($file->getClientOriginalName(), 250, ''),
-                    'file_size'               => (int) $file->getSize(),
-                    'mime_type'               => $file->getMimeType(),
-                    'uploaded_by'             => Auth::id() ?: null,
-                ]);
-                $this->forgetDoc($i);
+                SuperAdminEmployeeDocument::create(['super_admin_employee_id' => $emp->id, 'title' => trim($r['title']), 'uploaded_by' => Auth::id() ?: null]
+                    + $this->keepStaffFile($file, $emp->id));
+                unset($this->docRowFiles[$r['id']]);
+                $this->docRows = array_values(array_filter($this->docRows, fn ($x) => $x['id'] !== $r['id']));
                 $saved++;
             } catch (\Throwable $e) {
                 report($e);
+                $failed++;
             }
         }
-
-        $this->docFiles  = array_values($this->docFiles);
-        $this->docTitles = array_values($this->docTitles);
-        if ($this->docFiles) {
-            $this->addError('docFiles', count($this->docFiles) . ' not saved — they are still here, try again.');
+        if ($failed) {
+            $this->addError('docRows', $failed . ' not saved. ' . ($failed === 1 ? 'It is' : 'They are') . ' still here, try again.');
             return;
         }
-        $this->closeDocPanel();
+
+        $this->openDocPanel($emp->id);
         $this->notification()->success($saved === 1 ? 'Document added' : $saved . ' documents added', 'Kept for ' . $emp->name . '.');
+    }
+
+    /** Store a file privately (these are a person's own papers). @return array the document's file columns */
+    private function keepStaffFile($file, int $empId): array
+    {
+        $key = $file->store('superadmin/payroll/documents/' . $empId, 's3');
+        if (!$key || !Storage::disk('s3')->exists($key)) {
+            throw new \RuntimeException('the file could not be stored');
+        }
+
+        return [
+            'file_path' => $key,
+            'file_name' => Str::limit($file->getClientOriginalName(), 250, ''),
+            'file_size' => (int) $file->getSize(),
+            'mime_type' => $file->getMimeType(),
+        ];
     }
 
     public function downloadStaffDoc(int $id)
@@ -209,19 +270,44 @@ trait KeepsStaffRecords
         return null;
     }
 
-    public function startRenameDoc(int $id): void
+    public function editStaffDoc(int $id): void
     {
         $doc = SuperAdminEmployeeDocument::find($id);
-        $this->renameDocId    = $doc?->id;
-        $this->renameDocTitle = (string) $doc?->title;
-        $this->resetValidation();
+        if ($doc) {
+            $this->closeDocPanel();
+            $this->docPanel     = 'edit';
+            $this->docPanelEmp  = (int) $doc->super_admin_employee_id;
+            $this->editDocId    = $doc->id;
+            $this->editDocTitle = (string) $doc->title;
+        }
     }
 
-    public function saveRenameDoc(): void
+    public function saveStaffDoc(): void
     {
-        $this->validate(['renameDocTitle' => 'required|string|max:255'], [], ['renameDocTitle' => 'title']);
-        SuperAdminEmployeeDocument::whereKey($this->renameDocId)->update(['title' => trim($this->renameDocTitle)]);
-        $this->renameDocId = null;
+        $doc = SuperAdminEmployeeDocument::find($this->editDocId);
+        if (!$doc) {
+            $this->closeDocPanel();
+            return;
+        }
+        $this->validate(['editDocTitle' => 'required|string|max:255', 'editDocFile' => 'nullable|file|max:5120'],
+            ['editDocFile.max' => 'The file may be up to 5 MB.'], ['editDocTitle' => 'title', 'editDocFile' => 'file']);
+
+        $old = null;
+        $new = ['title' => trim($this->editDocTitle)];
+        if ($this->editDocFile) {
+            try {
+                $new += $this->keepStaffFile($this->editDocFile, (int) $doc->super_admin_employee_id);
+                $old  = $doc->file_path;
+            } catch (\Throwable $e) {
+                report($e);
+                $this->addError('editDocFile', 'The file could not be saved. Try again.');
+                return;
+            }
+        }
+        $doc->update($new);
+        $this->dropStaffFiles([$old]);
+        $this->openDocPanel((int) $doc->super_admin_employee_id);
+        $this->notification()->success('Document updated', $doc->title);
     }
 
     public function deleteStaffDoc(int $id): void
@@ -259,7 +345,7 @@ trait KeepsStaffRecords
 
     private function recordsView($all, $salaryPerson): array
     {
-        $out = ['stats' => null, 'nowPay' => [], 'attNow' => [], 'monthDays' => null, 'docPeople' => collect(), 'docEmp' => null, 'docs' => collect(), 'docCounts' => collect()];
+        $out = ['stats' => null, 'nowPay' => [], 'attNow' => [], 'monthDays' => null, 'docPeople' => collect(), 'docList' => collect(), 'docEmp' => null, 'docs' => collect(), 'docCounts' => collect()];
         $now = now()->format('Y-m');
 
         if ($this->activeTab === 'analytics') {
@@ -286,7 +372,8 @@ trait KeepsStaffRecords
             $out['docPeople'] = $all->when($this->docType !== '', fn ($c) => $c->where('type', $this->docType))->values();
             $out['docCounts'] = SuperAdminEmployeeDocument::selectRaw('super_admin_employee_id, COUNT(*) as n, MAX(created_at) as last')
                 ->groupBy('super_admin_employee_id')->get()->keyBy('super_admin_employee_id');
-            $out['docEmp'] = $this->docEmpId !== '' ? $all->firstWhere('id', (int) $this->docEmpId) : null;
+            $out['docList'] = $this->docEmpId !== '' ? $out['docPeople']->where('id', (int) $this->docEmpId)->values() : $out['docPeople'];
+            $out['docEmp'] = $this->docPanel !== '' ? $all->firstWhere('id', (int) $this->docPanelEmp) : null;
             if ($out['docEmp']) {
                 $out['docs'] = SuperAdminEmployeeDocument::where('super_admin_employee_id', $out['docEmp']->id)->latest('id')->get();
             }

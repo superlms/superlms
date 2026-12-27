@@ -6,12 +6,15 @@ use App\Livewire\SuperAdmin\Payroll;
 use App\Models\SuperAdmin\StaffBiometricDevice;
 use App\Models\SuperAdmin\SuperAdminEmployee;
 use App\Support\BiometricFk;
+use App\Models\User;
 use App\Support\Platform;
+use App\Support\SalaryPayouts;
 use App\Support\StaffBiometric;
 use App\Support\StaffPayroll;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -86,8 +89,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $e = $this->emp();
         $page = Livewire::test(Payroll::class)->set('activeTab', 'attendance');
         $this->assertStringNotContainsString('Select a type first', $page->html());
-        $this->assertStringContainsString('Asha Verma · ', str_replace('Management · Apr', '· ', 'Asha Verma · ') . $this->plain($page->set('attEmpId', (string) $e->id)));
-        $this->assertStringContainsString('Management · Apr 2026', $this->plain($page));
+        $this->assertStringContainsString('Asha Verma · Apr 2026', $this->plain($page->set('attEmpId', (string) $e->id)));
         $this->assertStringContainsString('Salary by month', $this->plain($page->set('activeTab', 'salary')->set('salaryEmpId', (string) $e->id)));
         $this->assertStringContainsString('Asha Verma', $this->plain($page->set('activeTab', 'payments')));
     }
@@ -99,7 +101,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         foreach (['2026-09-01', '2026-09-02', '2026-09-03'] as $d) {
             $this->att($e->id, $d, 'absent');
         }
-        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->assertSet('payoutMonth', '2026-09');
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->assertSet('payoutMonth', '2026-10')->set('payoutMonth', '2026-09');
         $page->call('openExtras', $e->id)->set('exLabel', 'Bonus')->set('exAmount', 5000)->call('addExtra')->assertHasNoErrors()->call('closePayoutPanels');
         // 30000 + 5000 − 2000 − 1800
         $text = $this->plain($page);
@@ -110,7 +112,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $page->call('openPayout', $e->id)->assertSet('poAmount', '31200')->set('poAmount', 1200)->call('savePayout')->assertHasNoErrors();
         $page->call('openPayAll')->assertSet('payAllIds', [(string) $e->id])->call('savePayAll')->call('savePayAll');
         $this->assertSame([1200.0, 30000.0], DB::table('super_admin_salary_payments')->orderBy('id')->pluck('amount')->map(fn ($v) => (float) $v)->all());
-        $this->assertStringContainsString('1 of 1 settled', $this->plain($page));
+        $this->assertStringContainsString('People Settled 1 / 1', $this->plain($page));
 
         // A raise does not rewrite a month already paid; the next one has it.
         $e->update(['salary' => 60000]);
@@ -139,7 +141,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
     public function test_the_salary_slip_and_the_bank_sheet(): void
     {
         $e = $this->emp(['designation' => 'Manager', 'bank_account_no' => '001234567890', 'bank_ifsc' => 'HDFC0001234']);
-        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout');
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->set('payoutMonth', '2026-09');
         $page->call('bankSheet')->assertFileDownloaded('salary_bank_sheet_2026_09.csv');
         [$bytes, $name] = StaffPayroll::slip($e, '2026-09');
         $this->assertStringStartsWith('%PDF', $bytes);
@@ -234,21 +236,33 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
     {
         Storage::fake('s3');
         $e = $this->emp();
-        $page = Livewire::test(Payroll::class)->set('activeTab', 'documents')->call('openDocPanel')->assertSet('showDocPanel', false)
-            ->set('docEmpId', (string) $e->id)->call('openDocPanel')->assertSet('showDocPanel', true)
-            ->set('docPick', UploadedFile::fake()->create('aadhaar_card.pdf', 40, 'application/pdf'))
-            ->set('docPick', UploadedFile::fake()->image('pan.jpg'))
-            ->set('docTitles.1', 'PAN Card')->call('saveStaffDocs')->assertHasNoErrors()->assertSet('showDocPanel', false);
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'documents')->call('openDocPanel', 999)->assertSet('docPanel', '');
+        $this->assertStringContainsString('Asha Verma Management — None yet', $this->plain($page));
+
+        // A row, the plus for another; the file's name fills a blank title, a typed one stays.
+        $page->call('openDocPanel', $e->id, 'add')->assertCount('docRows', 1)->call('saveStaffDocs')->assertHasErrors('docRows');
+        $page->set('docRowFiles.1', UploadedFile::fake()->create('aadhaar_card.pdf', 40, 'application/pdf'))->assertSet('docRows.0.title', 'Aadhaar card')
+            ->call('addDocRow')->set('docRows.1.title', 'PAN Card')->call('saveStaffDocs')->assertHasErrors('docRowFiles.2');
+        $this->assertSame(0, DB::table('super_admin_employee_documents')->count());
+        $page->set('docRowFiles.2', UploadedFile::fake()->create('big.pdf', 6000))->assertHasErrors('docRowFiles.2');
+        $page->set('docRowFiles.2', UploadedFile::fake()->image('pan.jpg'))->assertSet('docRows.1.title', 'PAN Card')
+            ->call('addDocRow')->call('saveStaffDocs')->assertHasNoErrors()->assertSet('docPanel', 'view');
         $rows = DB::table('super_admin_employee_documents')->orderBy('id')->get();
         $this->assertSame(['Aadhaar card', 'PAN Card'], $rows->pluck('title')->all());
         Storage::disk('s3')->assertExists($rows[0]->file_path);
         $this->assertStringContainsString('2 documents', $this->plain($page));
 
         $page->call('downloadStaffDoc', $rows[1]->id)->assertFileDownloaded('PAN Card.jpg');
-        $page->call('startRenameDoc', $rows[1]->id)->set('renameDocTitle', 'PAN')->call('saveRenameDoc');
-        $this->assertSame('PAN', DB::table('super_admin_employee_documents')->where('id', $rows[1]->id)->value('title'));
-        $page->call('deleteStaffDoc', $rows[1]->id);
+        // Edit: the title alone keeps the file; a new file takes the old one's place.
+        $page->call('editStaffDoc', $rows[1]->id)->assertSet('docPanel', 'edit')->set('editDocTitle', 'PAN')->call('saveStaffDoc')->assertSet('docPanel', 'view');
+        $doc = fn () => DB::table('super_admin_employee_documents')->where('id', $rows[1]->id)->first();
+        $this->assertSame(['PAN', $rows[1]->file_path], [$doc()->title, $doc()->file_path]);
+        $page->call('editStaffDoc', $rows[1]->id)->set('editDocFile', UploadedFile::fake()->create('new.pdf', 10))->call('saveStaffDoc')->assertHasNoErrors();
+        $this->assertSame('new.pdf', $doc()->file_name);
         Storage::disk('s3')->assertMissing($rows[1]->file_path);
+        Storage::disk('s3')->assertExists($new = $doc()->file_path);
+        $page->call('deleteStaffDoc', $rows[1]->id);
+        Storage::disk('s3')->assertMissing($new);
 
         // The person deleted from the View panel: their files go too.
         $page->call('viewEmployee', $e->id)->call('confirmDeleteEmployee', $e->id)->call('executeDeleteEmployee')->assertSet('showEmpDetailModal', false);
@@ -286,7 +300,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-08', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-09-05']);
         StaffPayroll::fix($e, '2026-09');          // a slip given, not paid
 
-        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->call('openRaise', $e->id)->assertSet('rsFrom', '2026-09');
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->set('payoutMonth', '2026-09')->call('openRaise', $e->id)->assertSet('rsFrom', '2026-09');
         $page->set('rsFrom', '2026-08')->set('rsValue', 10)->call('saveRaise')->assertHasErrors('rsFrom');      // paid already
         $page->set('rsFrom', '2026-09')->set('rsBy', 'percent')->assertSee('₹33,000')->call('saveRaise')->assertHasNoErrors()->assertSet('showRaise', false);
         $net = fn ($m) => (float) StaffPayroll::of($e->fresh(), $m)['net'];
@@ -318,10 +332,12 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $page = Livewire::test(Payroll::class)->set('activeTab', 'attendance');
         $text = $this->plain($page);
         $this->assertStringContainsString('Monday, 12 Oct 2026', $text);
-        $this->assertStringContainsString('Asha Verma Management Present 10:20 AM Late 05:10 PM Left early', $text);
-        $this->assertStringContainsString('Ravi Management Present — —', $text);
-        $this->assertStringContainsString('Zoya Management Not marked — —', $text);
-        $this->assertStringContainsString('Zoya Management Weekly off — —', $this->plain($page->set('attendanceDate', '2026-10-11')));
+        $this->assertStringContainsString('Present 2 Absent 0 Half day 0 Leave 0 Holiday 0 Not marked 1', $text);
+        $this->assertStringNotContainsString('Payroll settings', $page->html());
+        $this->assertStringContainsString('Asha Verma Management Present Punch in 10:20 AM Late Punch out 05:10 PM Left early', $text);
+        $this->assertStringContainsString('Ravi Management Present Punch in — Punch out —', $text);
+        $this->assertStringContainsString('Zoya Management Not marked Punch in — Punch out —', $text);
+        $this->assertStringContainsString('Zoya Management Weekly off Punch in — Punch out —', $this->plain($page->set('attendanceDate', '2026-10-11')));
     }
 
     public function test_the_slip_starts_with_the_platform_and_shows_what_was_paid(): void
@@ -333,6 +349,10 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
             StaffPayroll::slip($e, '2026-09');
             return preg_replace('/\s+/', ' ', strip_tags(str_replace('<', ' <', preg_replace('#<style.*?</style>#s', '', view('pdf.super-admin.salary-slip', ['fontCss' => ''] + $seen)->render()))));
         };
+        // Not given in Platform Details: About App's own.
+        Schema::create('about_apps', function ($t) { $t->id(); $t->string('company_cin')->nullable(); $t->timestamps(); });
+        DB::table('about_apps')->insert(['company_cin' => 'U80904UP2023PTC000001']);
+        $this->assertStringContainsString('CIN: U80904UP2023PTC000001', $html());
         Platform::set('company_cin', 'U80301UP2021PTC123456');
         Platform::set('company_website', 'https://superlms.in');
         $this->assertStringContainsString('Net Pay (not paid yet)', $html());
@@ -341,6 +361,257 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $this->assertMatchesRegularExpression('/SuperLMS Super Learnings Private Limited CIN: U80301UP2021PTC123456 .*@.* \| .*\| superlms\.in Salary Slip for September 2026/', $text);
         $this->assertStringContainsString('₹ 20,000.00', $text);
         $this->assertStringContainsString('Balance to be paid 10,000.00', $text);
+    }
+
+    public function test_payout_opens_on_this_month_and_its_filters_clear(): void
+    {
+        $e = $this->emp();
+        $this->emp(['name' => 'Ravi', 'type' => 'team', 'salary' => 10000]);
+        DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-08', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-09-05']);
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->assertSet('payoutMonth', '2026-10')->assertViewHas('payoutRows', fn ($r) => $r->count() === 2);
+        foreach (['Increase / decrease', 'Attendance not marked'] as $gone) {
+            $this->assertStringNotContainsString($gone, $page->html());
+        }
+        $page->set('payoutType', 'team')->set('payoutMonth', '2026-08')->assertViewHas('payoutRows', fn ($r) => $r->count() === 1)
+            ->assertViewHas('payoutTrend', fn ($t) => $t['labels'][5] === 'Aug 26' && $t['paid'][5] == 30000 && $t['left'][5] == 10000 && $t['settled'][5] === 1);
+        $page->call('clearPayoutFilters')->assertSet('payoutMonth', '2026-10')->assertSet('payoutType', '')->assertViewHas('payoutRows', fn ($r) => $r->count() === 2);
+        $this->assertStringContainsString('openRaise(' . $e->id . ')', $page->call('viewEmployee', $e->id)->html());
+        $this->assertStringNotContainsString('Machine No. (biometric)', $page->call('openEmpModal', $e->id)->html());
+    }
+
+    // ── Payments: View and Download; Salary Account's cards (2026-12-27) ─────
+
+    public function test_payments_have_view_and_download_only(): void
+    {
+        $e = $this->emp();
+        $id = DB::table('super_admin_salary_payments')->insertGetId(['super_admin_employee_id' => $e->id, 'month' => '2026-09', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'bank_transfer', 'payment_date' => '2026-10-05', 'transaction_id' => 'UTR77']);
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payments');
+        foreach (['editPayment(', 'deletePayment('] as $gone) {
+            $this->assertStringNotContainsString($gone, $page->html());
+        }
+        $this->assertStringContainsString("downloadSlip({$e->id}, '2026-09')", $page->html());
+        $this->assertStringContainsString('Transaction no. UTR77', $this->plain($page->call('viewPayment', $id)));
+        $page->call('viewPayment', null)->assertSet('viewPaymentId', null);
+    }
+
+    public function test_an_unpaid_month_offers_to_pay_and_a_paid_one_its_slip(): void
+    {
+        $e = $this->emp(['hra' => 9000, 'pf' => 1800, 'bank_name' => 'Sample Bank', 'bank_account_no' => '001234567890']);
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'salary')->set('salaryEmpId', (string) $e->id);
+        $text = $this->plain($page);
+        foreach (['Employee Details', 'Bank Details', 'Salary Split', 'Basic Salary ₹21,000 HRA ₹9,000 Monthly salary ₹30,000 Provident Fund (PF) − ₹1,800'] as $line) {
+            $this->assertStringContainsString($line, $text);
+        }
+        $text = $this->plain($page->call('openSalaryMonth', '2026-09'));
+        $this->assertStringContainsString('Pay Salary Not paid yet · pay by 07 Oct 2026 ₹28,200', $text);
+        $this->assertStringContainsString('Connect Razorpay', $text);
+        $page->call('openPayout', $e->id, '2026-09')->call('savePayout')->assertHasNoErrors();
+        $text = $this->plain($page);
+        $this->assertStringContainsString('Salary Slip PS-202609-' . $e->code . ' ₹28,200', $text);
+        $this->assertStringNotContainsString('Pay Salary', $text);
+        $this->assertStringNotContainsString('Razorpay Payout', $text);
+    }
+
+    // ── Razorpay ──────────────────────────────────────────────────────────────
+
+    /** Codes sent, newest last: ['email' => …, 'whatsapp' => …]. */
+    private array $codes = [];
+
+    private function razorpay(string $key = 'rzp_live_abc'): User
+    {
+        Schema::table('users', fn ($t) => $t->string('mobile_number')->nullable());
+        (require database_path('migrations/2026_12_27_100000_create_super_admin_salary_payouts_table.php'))->up();
+        $this->app->forgetInstance('staff.payroll.payouts');
+        config(['services.zeptomail.otp_template_key' => 'k', 'services.zeptomail.api_token' => 't', 'services.whatsapp.token' => 't', 'services.whatsapp.phone_number_id' => '1']);
+        $boss = User::forceCreate(['name' => 'Boss', 'email' => 'boss@example.com', 'role' => 'super-admin', 'mobile_number' => '9000000001']);
+        $this->actingAs($boss);
+        SalaryPayouts::saveConfig($key, 'sec', '7878780080316316', 'whsecret1');
+
+        return $boss;
+    }
+
+    /** Razorpay as $answer says it; the codes are read off the mails and messages. */
+    private function fakeRazorpay(\Closure $answer): void
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(function ($request) use ($answer) {
+            if (str_contains($request->url(), 'api.razorpay.com')) {
+                return $answer($request);
+            }
+            preg_match_all('/(?<!\d)\d{6}(?!\d)/', $request->body(), $m);
+            $this->codes[str_contains($request->url(), 'facebook') ? 'whatsapp' : 'email'] = $m[0][0] ?? '';
+
+            return Http::response(['messages' => [['id' => 'wamid.1']], 'data' => []], 200);
+        });
+    }
+
+    private function said($request, string $status, array $more = [])
+    {
+        return Http::response($more + ['id' => 'pout_1', 'entity' => 'payout', 'status' => $status, 'amount' => $request['amount'] ?? 3000000, 'reference_id' => $request['reference_id'] ?? null, 'utr' => null]);
+    }
+
+    private function approve($page)
+    {
+        $page->call('sendRazorpayCodes')->assertHasNoErrors();
+        $this->assertNotSame($this->codes['email'], $this->codes['whatsapp']);
+
+        return $page->set('rzpEmailOtp', $this->codes['email'])->call('verifyRazorpayCode', 'email')->assertHasNoErrors()
+            ->set('rzpWhatsappOtp', $this->codes['whatsapp'])->call('verifyRazorpayCode', 'whatsapp')->assertHasNoErrors();
+    }
+
+    private function hook(array $entity, string $secret = 'whsecret1')
+    {
+        $body = json_encode(['event' => 'payout.' . $entity['status'], 'payload' => ['payout' => ['entity' => $entity]]]);
+
+        return $this->call('POST', '/api/razorpay/payouts/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_RAZORPAY_SIGNATURE' => hash_hmac('sha256', $body, $secret)], $body);
+    }
+
+    private const BANK = ['bank_account_no' => '001234567890', 'bank_ifsc' => 'HDFC0001234', 'bank_holder_name' => 'Asha Verma'];
+
+    private function payments(): array
+    {
+        return DB::table('super_admin_salary_payments')->orderBy('id')->get()->map(fn ($p) => [(float) $p->amount, $p->month, $p->transaction_id])->all();
+    }
+
+    public function test_razorpay_pays_only_after_both_codes_and_records_it_when_the_bank_has_it(): void
+    {
+        $this->razorpay();
+        $e    = $this->emp(self::BANK);
+        $sent = [];
+        $this->fakeRazorpay(function ($r) use (&$sent) { $sent[] = $r; return $this->said($r, 'processing'); });
+
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'salary')->set('salaryEmpId', (string) $e->id)->call('openSalaryMonth', '2026-09');
+        $page->call('openRazorpay', $e->id, '2026-10')->assertSet('showRzp', false);       // the month is not over
+        $page->call('openRazorpay', $e->id, '2026-09')->assertSet('rzpAmount', '30000')->set('rzpAmount', 30001)->call('sendRazorpayCodes')->assertHasErrors('rzpAmount');
+        $page->set('rzpAmount', 30000)->call('sendRazorpayCodes')->assertHasNoErrors();
+        $page->call('payByRazorpay')->assertHasErrors('rzp');                               // nothing verified
+        $page->call('sendRazorpayCodes')->set('rzpEmailOtp', $this->codes['email'])->call('verifyRazorpayCode', 'email');
+        $page->set('rzpWhatsappOtp', $this->codes['email'])->call('verifyRazorpayCode', 'whatsapp')->assertHasErrors('rzpWhatsappOtp');   // the other's code
+        $page->call('payByRazorpay')->assertHasErrors('rzp');                               // one is not enough
+        $this->assertSame([], $sent);
+
+        $this->approve($page)->call('payByRazorpay')->assertHasNoErrors()->assertSet('showRzp', false);
+        $this->assertCount(1, $sent);
+        $r = $sent[0];
+        $this->assertSame([3000000, 'IMPS', 'salary', '7878780080316316', '001234567890', 'HDFC0001234', 'Asha Verma', 'employee', 'Salary Sep 2026'],
+            [$r['amount'], $r['mode'], $r['purpose'], $r['account_number'], $r['fund_account']['bank_account']['account_number'], $r['fund_account']['bank_account']['ifsc'], $r['fund_account']['bank_account']['name'], $r['fund_account']['contact']['type'], $r['narration']]);
+        $this->assertSame([$r['reference_id']], $r->header('X-Payout-Idempotency'));
+        $this->assertStringNotContainsString('001234567890', (string) DB::table('super_admin_salary_payouts')->value('beneficiary'));
+
+        // On its way: no payment yet, and the month takes no other.
+        $this->assertSame([], $this->payments());
+        $this->assertStringContainsString('With the bank', $this->plain($page));
+        $page->call('openRazorpay', $e->id, '2026-09')->call('sendRazorpayCodes')->assertHasErrors('rzp');
+        $page->call('openPayout', $e->id, '2026-09')->call('savePayout');
+        $page->set('payoutMonth', '2026-09')->call('openPayAll')->assertSet('showPayAll', false);
+        $page->call('openSalaryPayment', '2026-09')->set('spAmount', 100)->call('saveSalaryPayment');
+        $page->call('confirmDeleteEmployee', $e->id)->call('executeDeleteEmployee');
+        $this->assertSame([[], 1], [$this->payments(), SuperAdminEmployee::count()]);
+
+        // The webhook: signed, once, never backwards.
+        $done = ['id' => 'pout_1', 'status' => 'processed', 'amount' => 3000000, 'reference_id' => $r['reference_id'], 'utr' => null];
+        $this->hook($done, 'wrong')->assertStatus(401);
+        $this->hook(['amount' => 100] + $done)->assertOk();
+        $this->assertSame([], $this->payments());
+        $this->hook($done)->assertOk();
+        $this->hook($done)->assertOk();
+        $this->hook(['utr' => 'HDFCN01'] + $done)->assertOk();
+        $this->hook(['status' => 'processing'] + $done)->assertOk();
+        $this->assertSame([[30000.0, '2026-09', 'HDFCN01']], $this->payments());
+        $this->assertStringContainsString('Salary Slip PS-202609', $this->plain($page->call('openSalaryMonth', '2026-09')));
+
+        // Razorpay's record is not changed by hand.
+        $pid = DB::table('super_admin_salary_payments')->value('id');
+        $page->call('closePayoutPanels')->call('editPayment', $pid)->assertSet('showPayout', false)->call('deletePayment', $pid);
+        $this->assertCount(1, $this->payments());
+
+        // The bank gives it back: the salary is due again.
+        $this->hook(['status' => 'reversed', 'status_details' => ['description' => 'Account closed']] + $done)->assertOk();
+        $this->assertSame([], $this->payments());
+        $this->hook($done)->assertOk();
+        $this->assertSame([], $this->payments());
+        $this->assertStringContainsString('Account closed', $this->plain($page->call('openSalaryMonth', '2026-09')));
+    }
+
+    public function test_a_lost_answer_is_asked_again_with_the_same_key_and_never_paid_twice(): void
+    {
+        $this->razorpay();
+        $e    = $this->emp(self::BANK);
+        $keys = [];
+        $mode = 'lost';
+        $this->fakeRazorpay(function ($r) use (&$keys, &$mode) {
+            if ($r->method() === 'GET') {
+                return Http::response(['items' => []]);
+            }
+            $keys[] = $r->header('X-Payout-Idempotency')[0];
+            return match ($mode) {
+                'lost'    => throw new \Illuminate\Http\Client\ConnectionException('timed out'),
+                'down'    => Http::response('', 502),
+                'refused' => Http::response(['error' => ['description' => 'Bad request']], 400),
+                default   => $this->said($r, 'processed', ['utr' => 'U1']),
+            };
+        });
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->set('payoutMonth', '2026-09')->call('openRazorpay', $e->id);
+        $this->approve($page)->call('payByRazorpay');
+        $status = fn () => DB::table('super_admin_salary_payouts')->orderByDesc('id')->value('status');
+        $this->assertSame('sending', $status());
+        $this->assertStringContainsString('On its way', $this->plain($page));
+
+        foreach (['down', 'refused'] as $mode) {          // unclear, or refused after an earlier call: not "failed" yet
+            $this->artisan('payroll:sync-payouts')->assertSuccessful();
+            $this->assertSame('sending', $status());
+        }
+        $mode = 'ok';
+        $this->artisan('payroll:sync-payouts')->assertSuccessful();
+        $this->artisan('payroll:sync-payouts')->assertSuccessful();
+        $this->assertSame(['processed', 1, 4], [$status(), count(array_unique($keys)), count($keys)]);
+        $this->assertSame([[30000.0, '2026-09', 'U1']], $this->payments());
+
+        // Refused on the first call: nothing went, and it can be paid again.
+        $mode = 'refused';
+        $page->set('payoutMonth', '2026-08')->call('openRazorpay', $e->id);
+        $this->approve($page)->call('payByRazorpay');
+        $this->assertSame(['failed', 'Bad request'], [$status(), DB::table('super_admin_salary_payouts')->orderByDesc('id')->value('error')]);
+        $this->assertFalse(SalaryPayouts::isGoing($e->id, '2026-08'));
+    }
+
+    public function test_pay_all_leaves_out_who_has_no_bank_and_what_changed_after_the_codes(): void
+    {
+        $this->razorpay();
+        $a = $this->emp(self::BANK);
+        $b = $this->emp(['name' => 'Ravi Kumar', 'bank_holder_name' => 'Ravi Kumar', 'bank_account_no' => '555555555'] + self::BANK);
+        $c = $this->emp(['name' => 'Zoya']);
+        $n = 0;
+        $this->fakeRazorpay(function ($r) use (&$n) { $n++; return $this->said($r, 'processed', ['id' => 'pout_' . $n]); });
+
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->set('payoutMonth', '2026-09')->call('openRazorpayAll')->assertSet('rzpIds', [(string) $a->id, (string) $b->id]);
+        $this->assertStringContainsString('Bank account or IFSC missing', $this->plain($page));
+        $this->approve($page->set('rzpIds', [(string) $a->id, (string) $b->id, (string) $c->id]));
+        $b->update(['bank_account_no' => '666666666']);
+        $page->call('payByRazorpay');
+        $this->assertSame([1, 1], [$n, count($this->payments())]);
+        $page->call('payByRazorpay')->assertHasErrors('rzp');       // the approval is used up
+        $this->assertSame(1, $n);
+    }
+
+    public function test_test_keys_record_nothing_and_only_the_main_admin_sets_keys(): void
+    {
+        $boss = $this->razorpay('rzp_test_abc');
+        $e    = $this->emp(self::BANK);
+        $this->fakeRazorpay(fn ($r) => $this->said($r, 'processed'));
+        $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->set('payoutMonth', '2026-09')->call('openRazorpay', $e->id);
+        $this->approve($page)->call('payByRazorpay');
+        $this->assertSame([[], 'processed'], [$this->payments(), DB::table('super_admin_salary_payouts')->value('status')]);
+
+        $page->call('openPaySettings')->assertSet('rzpKeyId', 'rzp_test_abc')->assertSet('rzpKeySecret', '');
+        $page->set('rzpKeyId', 'rzp_live_new')->call('saveRazorpaySettings')->assertHasErrors('rzpKeySecret');
+        $page->set('rzpKeySecret', 'newsecret')->call('saveRazorpaySettings')->assertHasNoErrors();
+        $this->assertSame(['rzp_live_new', 'newsecret', 'whsecret1'], [SalaryPayouts::config()['key_id'], SalaryPayouts::config()['key_secret'], SalaryPayouts::config()['webhook_secret']]);
+        $this->assertStringNotContainsString('newsecret', $page->html() . DB::table('platform_settings')->pluck('value')->implode(' '));
+
+        $this->actingAs(User::forceCreate(['name' => 'Sub', 'email' => 's@example.com', 'role' => 'sub-super-admin']));
+        Livewire::test(Payroll::class)->set('activeTab', 'payout')->call('openPaySettings')->assertSet('rzpKeyId', '')->set('rzpKeyId', 'rzp_live_x')->set('rzpKeySecret', 'x')->call('saveRazorpaySettings');
+        $this->assertSame('rzp_live_new', SalaryPayouts::config()['key_id']);
     }
 
     // ── The office's machine

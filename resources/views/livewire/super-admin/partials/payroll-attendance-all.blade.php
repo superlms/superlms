@@ -1,9 +1,10 @@
-{{-- Payroll → Attendance for one day, everyone in a list (2026-12-26): photo,
-     name, status, and the machine's punch in and out; a day marked by hand has
-     a dash there. Opens on today; a row opens that person's calendar. --}}
+{{-- Payroll → Attendance for one day (2026-12-27): how many of every status,
+     then a card for each person, two to a row: photo, name, status, and the
+     machine's punch in and out; a day marked by hand has a dash there. Opens
+     on today; a card opens that person's calendar. --}}
 @include('livewire.super-admin.partials.payroll-styles')
 @php
-    $names  = ['present' => ['Present', 'ok'], 'absent' => ['Absent', 'bad'], 'half_day' => ['Half day', 'warn'], 'leave' => ['Leave', ''], 'holiday' => ['Holiday', '']];
+    $names  = ['present' => ['Present', 'ok', '#0d9488'], 'absent' => ['Absent', 'bad', '#ef4444'], 'half_day' => ['Half day', 'warn', '#f59e0b'], 'leave' => ['Leave', '', '#3b82f6'], 'holiday' => ['Holiday', '', '#818cf8']];
     $rules  = \App\Support\StaffBiometric::settings();
     $on     = \Carbon\Carbon::parse($date);
     $off    = in_array($on->dayOfWeek, $rules['weekly_offs'], true);
@@ -11,38 +12,34 @@
     $clock  = fn ($t) => \Carbon\Carbon::parse($t)->format('h:i A');
     $count  = $people->countBy(fn ($p) => ($marks[$p->id]['status'] ?? null) ?: 'none');
 @endphp
-<div class="pr pr-card overflow-hidden">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3.5" style="border-bottom: 1px solid #eef2f0">
-        <h3 class="text-[15px] font-bold" style="color:#0c2620">{{ $on->format('l, d M Y') }}</h3>
-        <p class="text-[13px] tabular-nums" style="color:#6b7c76">
-            @foreach ($names as $key => [$text]) @if (in_array($key, ['present', 'absent', 'half_day'], true) || ($count[$key] ?? 0)){{ $text }} <b style="color:#0c2620">{{ $count[$key] ?? 0 }}</b> · @endif @endforeach
-            {{ $off ? 'Weekly off' : 'Not marked' }} <b style="color:#0c2620">{{ $count['none'] ?? 0 }}</b>
-        </p>
+<div class="pr space-y-4">
+    <h3 class="text-[17px] font-bold" style="color:#0c2620">{{ $on->format('l, d M Y') }}@if ($on->isToday()) <span class="font-medium text-[13.5px]" style="color:#6b7c76">Today</span>@endif</h3>
+    <div class="pr-day6">
+        @foreach ($names as $key => [$text, , $dot])<div><span style="--dot: {{ $dot }}">{{ $text }}</span><b>{{ $count[$key] ?? 0 }}</b></div>@endforeach
+        <div><span style="--dot: #cbd5d1">{{ $off ? 'Weekly off' : 'Not marked' }}</span><b>{{ $count['none'] ?? 0 }}</b></div>
     </div>
     @if ($people->isEmpty())
-        <p class="pr-none">No employees found</p>
+        <p class="pr-card pr-none">No employees found</p>
     @else
-        <div class="pr-list">
-            <table>
-                <thead><tr><th>Employee</th><th>Status</th><th>Punch in</th><th>Punch out</th></tr></thead>
-                <tbody>
-                    @foreach ($people as $p)
-                        @php
-                            $k = $marks[$p->id] ?? ['status' => null, 'remark' => '', 'in' => '', 'out' => ''];
-                            [$text, $tone] = $names[$k['status'] ?? ''] ?? [$k['status'] ? ucfirst($k['status']) : ($off ? 'Weekly off' : 'Not marked'), ''];
-                        @endphp
-                        <tr wire:key="att-{{ $date }}-{{ $p->id }}" wire:click="$set('attEmpId', '{{ $p->id }}')" title="{{ $k['remark'] }}">
-                            <td><div class="flex items-center gap-3">
-                                @include('livewire.super-admin.partials.payroll-face', ['of' => $p, 'size' => 'sm'])
-                                <div class="min-w-0"><b>{{ $p->name }}</b> <small>{{ $payRole($p) }}</small></div>
-                            </div></td>
-                            <td><span class="pr-tag {{ $tone }}">{{ $text }}</span> @if ($k["remark"] !== "" && !preg_match("/^(In \\d|No punch)/", $k["remark"]))<small class="mt-1">{{ $k["remark"] }}</small>@endif</td>
-                            <td>@if ($k['in'] !== ''){{ $clock($k['in']) }} @if (substr($k['in'], 0, 5) > $rules['late_after'])<small style="color:#b45309">Late</small>@endif @else<span class="no">—</span>@endif</td>
-                            <td>@if ($k['out'] !== ''){{ $clock($k['out']) }} @if ($dayOver && substr($k['out'], 0, 5) < $rules['punch_out'])<small style="color:#b45309">Left early</small>@endif @else<span class="no">—</span>@endif</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+        <div class="pr-duo">
+            @foreach ($people as $p)
+                @php
+                    $k = $marks[$p->id] ?? ['status' => null, 'remark' => '', 'in' => '', 'out' => ''];
+                    [$text, $tone] = $names[$k['status'] ?? ''] ?? [$k['status'] ? ucfirst($k['status']) : ($off ? 'Weekly off' : 'Not marked'), ''];
+                @endphp
+                <button type="button" class="pr-card pr-today" wire:key="att-{{ $date }}-{{ $p->id }}" wire:click="$set('attEmpId', '{{ $p->id }}')" aria-label="Open {{ $p->name }}'s attendance">
+                    <div class="flex items-center gap-3 min-w-0 w-full">
+                        @include('livewire.super-admin.partials.payroll-face', ['of' => $p, 'size' => 'sm'])
+                        <div class="min-w-0 flex-1"><h4 class="truncate">{{ $p->name }}</h4> <p class="role truncate">{{ $payRole($p) }}</p></div>
+                        <span class="pr-tag {{ $tone }}">{{ $text }}</span>
+                    </div>
+                    @if ($k['remark'] !== '' && !preg_match('/^(In \d|No punch)/', $k['remark']))<p class="note">{{ $k['remark'] }}</p>@endif
+                    <dl>
+                        <div><dt>Punch in</dt><dd>{{ $k['in'] !== '' ? $clock($k['in']) : '—' }} @if ($k['in'] !== '' && substr($k['in'], 0, 5) > $rules['late_after'])<small>Late</small>@endif</dd></div>
+                        <div><dt>Punch out</dt><dd>{{ $k['out'] !== '' ? $clock($k['out']) : '—' }} @if ($k['out'] !== '' && $dayOver && substr($k['out'], 0, 5) < $rules['punch_out'])<small>Left early</small>@endif</dd></div>
+                    </dl>
+                </button>
+            @endforeach
         </div>
     @endif
 </div>

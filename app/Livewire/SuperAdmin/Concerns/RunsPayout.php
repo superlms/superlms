@@ -6,6 +6,7 @@ use App\Models\SuperAdmin\StaffBiometricDevice;
 use App\Models\SuperAdmin\SuperAdminEmployee;
 use App\Models\SuperAdmin\SuperAdminSalaryAdjustment;
 use App\Models\SuperAdmin\SuperAdminSalaryPayment;
+use App\Support\AcademicYear;
 use App\Support\Platform;
 use App\Support\StaffBiometric;
 use App\Support\StaffPayroll;
@@ -23,7 +24,7 @@ use Illuminate\Validation\Rule;
  */
 trait RunsPayout
 {
-    use ChangesSalaries;
+    use ChangesSalaries, PaysByRazorpay;
 
     // ─── Employee form: break-up, deductions, IDs ─────────────────────────────
     public $empHra = '';
@@ -81,7 +82,7 @@ trait RunsPayout
 
     public function mountRunsPayout(): void
     {
-        $this->payoutMonth = now()->subMonthNoOverflow()->format('Y-m');
+        $this->payoutMonth = now()->format('Y-m');
     }
 
     // ─── Employee form ────────────────────────────────────────────────────────
@@ -189,14 +190,22 @@ trait RunsPayout
     {
         $this->showPayout = $this->showPayAll = $this->showExtras = $this->showPaySettings = $this->showRaise = false;
         $this->poPaymentId = null;
+        $this->closeRazorpay();
         $this->resetValidation();
     }
 
     public function updatedPayoutMonth(): void
     {
         if (!StaffPayroll::isMonth($this->payoutMonth) || $this->payoutMonth > now()->format('Y-m')) {
-            $this->payoutMonth = now()->subMonthNoOverflow()->format('Y-m');
+            $this->payoutMonth = now()->format('Y-m');
         }
+    }
+
+    /** The filters as they open: this month, everyone. */
+    public function clearPayoutFilters(): void
+    {
+        $this->payoutMonth  = now()->format('Y-m');
+        $this->payoutStatus = $this->payoutType = $this->payoutSearch = '';
     }
 
     public function shiftPayoutMonth(int $by): void
@@ -245,7 +254,7 @@ trait RunsPayout
     public function editPayment(int $id): void
     {
         $p = SuperAdminSalaryPayment::find($id);
-        if (!$p) {
+        if (!$p || $this->madeByRazorpay($id)) {
             return;
         }
 
@@ -286,6 +295,10 @@ trait RunsPayout
             return;
         }
 
+        if ($this->poPaymentId ? $this->madeByRazorpay((int) $this->poPaymentId) : $this->transferGoing($emp->id, $this->poMonth)) {
+            return;
+        }
+
         $values = [
             'amount'         => $this->poAmount,
             'payment_mode'   => $this->poMode,
@@ -313,7 +326,7 @@ trait RunsPayout
     public function deletePayment(int $id): void
     {
         $p = SuperAdminSalaryPayment::with('employee')->find($id);
-        if ($p) {
+        if ($p && !$this->madeByRazorpay($id)) {
             $p->delete();
             $this->notification()->success('Payment deleted', '₹' . number_format((float) $p->amount, 0) . ' to ' . ($p->employee?->name ?? 'staff') . ' is off Payroll and the Ledger.');
         }
@@ -327,7 +340,7 @@ trait RunsPayout
             $this->notification()->error('Not yet', 'Everyone can be paid together once the month is over.');
             return;
         }
-        $due = StaffPayroll::payout(SuperAdminEmployee::orderBy('name')->get(), $this->payoutMonth)->where('left', '>', 0);
+        $due = StaffPayroll::payout(SuperAdminEmployee::orderBy('name')->get(), $this->payoutMonth)->where('left', '>', 0)->where('going', '<=', 0);
         if ($due->isEmpty()) {
             $this->notification()->success('All paid', 'Nobody is due for this month.');
             return;
@@ -358,7 +371,7 @@ trait RunsPayout
             $n = 0;
             $sum = 0.0;
             foreach (StaffPayroll::payout($people, $this->poMonth) as $row) {
-                if ($row['left'] <= 0) {
+                if ($row['left'] <= 0 || $row['going'] > 0) {
                     continue;
                 }
                 SuperAdminSalaryPayment::create([
@@ -387,7 +400,7 @@ trait RunsPayout
     /** Who to pay, how much and into which account, as a sheet to pay from. */
     public function bankSheet()
     {
-        $rows = StaffPayroll::payout(SuperAdminEmployee::orderBy('name')->get(), $this->payoutMonth)->where('left', '>', 0);
+        $rows = StaffPayroll::payout(SuperAdminEmployee::orderBy('name')->get(), $this->payoutMonth)->where('left', '>', 0)->where('going', '<=', 0);
         // A cell starting with = + - @ would run as a formula in Excel.
         $safe = fn ($v) => preg_match('/^[=+\-@\t]/', (string) $v) ? "'" . $v : (string) $v;
 
@@ -502,6 +515,7 @@ trait RunsPayout
         $this->setAbsent = $s['auto_absent'];
         $this->setPayDay = StaffPayroll::payDay();
         $this->bioSerial = $this->bioName = '';
+        $this->fillRazorpaySettings();
         $this->showPaySettings = true;
     }
 
@@ -564,11 +578,11 @@ trait RunsPayout
 
     private function payoutView($all): array
     {
-        $out = ['payoutRows' => collect(), 'payoutSum' => [], 'olderDues' => [], 'cardPay' => [], 'poRow' => null, 'poExtras' => collect(), 'payAllRows' => collect(), 'machines' => collect()];
+        $out = ['payoutTrend' => [], 'payoutRows' => collect(), 'payoutSum' => [], 'olderDues' => [], 'cardPay' => [], 'poRow' => null, 'poExtras' => collect(), 'payAllRows' => collect(), 'machines' => collect()];
 
         $out += $this->raiseView();
         if (!StaffPayroll::isMonth($this->payoutMonth)) {
-            $this->payoutMonth = now()->subMonthNoOverflow()->format('Y-m');
+            $this->payoutMonth = now()->format('Y-m');
         }
 
         if ($this->activeTab === 'salary' && $this->salaryEmpId === '') {
@@ -577,7 +591,11 @@ trait RunsPayout
         }
 
         if ($this->activeTab === 'payout') {
-            $rows = StaffPayroll::payout($all, $this->payoutMonth);
+            // Everyone's figures once, for the month, the ones before it and the older dues.
+            $from    = min(AcademicYear::start()->format('Y-m'), Carbon::parse($this->payoutMonth . '-01')->subMonthsNoOverflow(5)->format('Y-m'));
+            $figures = StaffPayroll::figures($all, $from, $this->payoutMonth);
+            $rows    = StaffPayroll::payout($all, $this->payoutMonth, $figures);
+            $out['payoutTrend'] = StaffPayroll::trend($all, $this->payoutMonth, $figures);
             $out['payoutSum'] = [
                 'net'    => $rows->sum(fn ($r) => $r['f']['net']),
                 'paid'   => $rows->sum('paid'),
@@ -588,6 +606,7 @@ trait RunsPayout
                 'cut'    => $rows->sum(fn ($r) => $r['f']['cut']),
                 'due'    => StaffPayroll::dueDate($this->payoutMonth),
                 'over'   => StaffPayroll::over($this->payoutMonth),
+                'states' => $rows->countBy(fn ($r) => $r['going'] > 0 ? 'going' : $r['status'])->all(),
             ];
             $term = mb_strtolower(trim($this->payoutSearch));
             $out['payoutRows'] = $rows
@@ -596,7 +615,7 @@ trait RunsPayout
                 ->when($this->payoutType !== '', fn ($c) => $c->filter(fn ($r) => $r['emp']->type === $this->payoutType))
                 ->when($term !== '', fn ($c) => $c->filter(fn ($r) => str_contains(mb_strtolower($r['emp']->name . ' ' . $r['emp']->designation . ' ' . $r['emp']->code), $term)))
                 ->sortBy(fn ($r) => [$r['left'] > 0 ? 0 : 1, mb_strtolower($r['emp']->name)])->values();
-            $out['olderDues'] = StaffPayroll::olderDues($all, $this->payoutMonth);
+            $out['olderDues'] = StaffPayroll::olderDues($all, $this->payoutMonth, $figures);
         }
 
         if (($this->showPayout || $this->showExtras) && $this->poEmpId) {
@@ -606,7 +625,7 @@ trait RunsPayout
             }
         }
         if ($this->showPayAll) {
-            $out['payAllRows'] = StaffPayroll::payout($all, $this->poMonth)->where('left', '>', 0)->values();
+            $out['payAllRows'] = StaffPayroll::payout($all, $this->poMonth)->where('left', '>', 0)->where('going', '<=', 0)->values();
         }
         if ($this->showPaySettings && StaffBiometric::ready()) {
             $out['machines'] = StaffBiometricDevice::orderBy('id')->get();

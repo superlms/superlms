@@ -3,9 +3,12 @@
      then a white card a month with soft status tints and its figures in short.
      Used by Teacher → By Teacher and Student → By Student alike.
      Expects $cards = ['counts' => [...], 'months' => [ym => ['label','lead','cells','counts','pct']]]
-     plus $title (period label) and, optionally, $person (whose attendance this is). --}}
+     plus $title (period label) and, optionally, $person (whose attendance this is),
+     $leave (true: a Leave has its own colour and count; the Super Admin's Payroll) and $foot (the line under the cards). --}}
 @php
     $person = $person ?? '';
+    $leave  = $leave ?? false;
+    $foot   = $foot ?? 'Sundays are a standing holiday';
     $c = $cards['counts'];
     // Each status fills its whole square (user's ask of 2026-11-25).
     $dayCell = [
@@ -14,7 +17,7 @@
         'half_day'   => 'is-half',
         'holiday'    => 'is-holiday',
         'not_marked' => 'is-unmarked',
-    ];
+    ] + ($leave ? ['leave' => 'is-leave'] : []);
 @endphp
 
 @once
@@ -32,6 +35,7 @@
     .att-cal .att-day.is-absent   { background: #fee2e2; color: #b91c1c; }
     .att-cal .att-day.is-half     { background: #fef3c7; color: #b45309; }
     .att-cal .att-day.is-holiday  { background: #e0e7ff; color: #4338ca; }
+    .att-cal .att-day.is-leave    { background: #dbeafe; color: #1d4ed8; }
     .att-cal .att-day.is-unmarked { color: #95a39e; }
     .att-cal .att-day.is-out      { color: #d6dedb; font-weight: 500; }
     .att-cal .att-day.is-blank    { background: #fafbfb; }
@@ -51,6 +55,9 @@
             Absent <span class="text-gray-700 font-medium">{{ $c['absent'] }}</span><span class="text-gray-300"> · </span>
             @if ($c['half_day'] > 0)
                 Half <span class="text-gray-700 font-medium">{{ $c['half_day'] }}</span><span class="text-gray-300"> · </span>
+            @endif
+            @if ($leave && ($c['leave'] ?? 0) > 0)
+                Leave <span class="text-gray-700 font-medium">{{ $c['leave'] }}</span><span class="text-gray-300"> · </span>
             @endif
             Holiday <span class="text-gray-700 font-medium">{{ $c['holiday'] }}</span><span class="text-gray-300"> · </span>
             <span class="text-gray-700 font-medium">{{ $c['percent'] }}%</span>
@@ -73,6 +80,9 @@
                             <span title="Absent">A <span class="text-gray-700 font-medium">{{ $mc['absent'] }}</span></span><span class="text-gray-300"> · </span>
                             @if ($mc['half_day'] > 0)
                                 <span title="Half day">½ <span class="text-gray-700 font-medium">{{ $mc['half_day'] }}</span></span><span class="text-gray-300"> · </span>
+                            @endif
+                            @if ($leave && ($mc['leave'] ?? 0) > 0)
+                                <span title="Leave">L <span class="text-gray-700 font-medium">{{ $mc['leave'] }}</span></span><span class="text-gray-300"> · </span>
                             @endif
                             <span title="Holiday">H <span class="text-gray-700 font-medium">{{ $mc['holiday'] }}</span></span><span class="text-gray-300"> · </span>
                             <span class="text-gray-700 font-medium">{{ $m['pct'] }}%</span>
@@ -115,9 +125,10 @@
             <span><span class="att-key" style="background:#fee2e2"></span> Absent</span>
             <span><span class="att-key" style="background:#fef3c7"></span> Half day</span>
             <span><span class="att-key" style="background:#e0e7ff"></span> Holiday</span>
+            @if ($leave)<span><span class="att-key" style="background:#dbeafe"></span> Leave</span>@endif
             <span><span class="att-key" style="background:#fff; box-shadow: inset 0 0 0 1px #e5eae8"></span> Not marked</span>
             <span class="text-gray-300">·</span>
-            <span>Sundays are a standing holiday</span>
+            <span>{{ $foot }}</span>
         </div>
     </div>
 </div>
