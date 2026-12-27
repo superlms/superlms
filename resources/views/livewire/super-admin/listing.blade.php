@@ -208,44 +208,49 @@
                 </div>
 
                 {{-- Body --}}
-                <div class="flex-1 overflow-y-auto px-6 py-6 space-y-5">
+                <div class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
 
-                    {{-- Location (entered first) --}}
+                    {{-- The logo on the left, as tall as Location and School Name beside it --}}
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Location <span class="text-rose-500">*</span></label>
-                        <input type="text" wire:model="location" placeholder="e.g. Jaipur, Rajasthan"
-                            class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400">
-                        @error('location') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
-                    </div>
+                        <div class="flex items-start gap-4">
+                            {{-- Logo: the whole box picks (or takes a dropped) image --}}
+                            <label title="{{ $logo || $logoUrl ? 'Change logo' : 'Choose logo' }}"
+                                class="mt-[7px] w-28 h-[111px] flex flex-col flex-shrink-0 rounded-2xl border border-gray-300 overflow-hidden bg-gray-50 cursor-pointer transition-colors hover:border-teal-500 focus-within:border-teal-500">
+                                <span class="flex-1 min-h-0 flex items-center justify-center">
+                                    @if ($logo && $logo->isPreviewable() && ! $errors->has('logo'))
+                                        <img src="{{ $logo->temporaryUrl() }}" class="w-full h-full object-contain" alt="">
+                                    @elseif ($logoUrl)
+                                        <img src="{{ $logoUrl }}" class="w-full h-full object-contain" alt="">
+                                    @else
+                                        <span class="text-3xl">🏫</span>
+                                    @endif
+                                </span>
+                                <span class="py-1.5 text-center text-xs font-medium text-teal-700 bg-teal-50">
+                                    <span wire:loading.remove wire:target="logo">{{ $logo || $logoUrl ? 'Change Logo' : 'School Logo' }}</span>
+                                    <span wire:loading wire:target="logo">Uploading…</span>
+                                </span>
+                                <input type="file" wire:model="logo" accept="image/*" class="sr-only" />
+                            </label>
 
-                    {{-- Logo --}}
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">School Logo</label>
-                        <div class="flex items-center gap-4">
-                            <div class="w-20 h-20 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 flex items-center justify-center flex-shrink-0">
-                                @if ($logo)
-                                    <img src="{{ $logo->temporaryUrl() }}" class="w-full h-full object-cover" alt="">
-                                @elseif ($logoUrl)
-                                    <img src="{{ $logoUrl }}" class="w-full h-full object-cover" alt="">
-                                @else
-                                    <span class="text-2xl">🏫</span>
-                                @endif
-                            </div>
-                            <div>
-                                <input type="file" wire:model="logo" accept="image/*"
-                                    class="block text-xs text-gray-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-indigo-50 file:text-indigo-700 file:text-xs file:font-medium hover:file:bg-indigo-100" />
-                                <div wire:loading wire:target="logo" class="text-xs text-gray-400 mt-1">Uploading…</div>
-                                @error('logo') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                            <div class="flex-1 min-w-0 space-y-4">
+                                {{-- Location (entered first) --}}
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Location <span class="text-rose-500">*</span></label>
+                                    <input type="text" wire:model="location" placeholder="e.g. Jaipur, Rajasthan"
+                                        class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400">
+                                    @error('location') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                                </div>
+
+                                {{-- Name --}}
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">School Name <span class="text-rose-500">*</span></label>
+                                    <input type="text" wire:model="name" placeholder="e.g. Green Valley Public School"
+                                        class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400">
+                                    @error('name') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                                </div>
                             </div>
                         </div>
-                    </div>
-
-                    {{-- Name --}}
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">School Name <span class="text-rose-500">*</span></label>
-                        <input type="text" wire:model="name" placeholder="e.g. Green Valley Public School"
-                            class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400">
-                        @error('name') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                        @error('logo') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -270,7 +275,7 @@
                     {{-- Address --}}
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Address</label>
-                        <textarea wire:model="address" rows="2" placeholder="Full address"
+                        <textarea wire:model="address" rows="3" placeholder="Full address"
                             class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 resize-y"></textarea>
                         @error('address') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
                     </div>
