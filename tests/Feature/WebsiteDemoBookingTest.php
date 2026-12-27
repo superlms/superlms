@@ -295,6 +295,24 @@ class WebsiteDemoBookingTest extends TestCase
         $this->assertSame('jitsi', $demo->fresh()->meet_provider);
     }
 
+    public function test_the_queries_tab_counts_those_that_came_since_it_was_last_opened(): void
+    {
+        $this->actingAs($this->main);
+        $this->demo(['full_name' => 'Anita Rao']);
+        $this->demo(['full_name' => 'Vikram Singh']);
+        $tab = fn ($page) => preg_match('/Queries ?(?:<!--.*?-->)* ?<span title="(\d+) new">/s', $page->html(), $m) ? (int) $m[1] : 0;
+
+        $page = Livewire::test(Calendar::class);
+        $this->assertSame(2, $tab($page));
+        // Still counted while they are being looked at, seen once the tab is left.
+        $this->assertSame(2, $tab($page->call('switchTab', 'queries')));
+        $this->assertSame(0, $tab($page->call('switchTab', 'calendar')));
+        $this->assertSame(0, $tab(Livewire::test(Calendar::class)));
+
+        $this->demo(['full_name' => 'New One']);
+        $this->assertSame(1, $tab(Livewire::test(Calendar::class)));
+    }
+
     public function test_queries_tab_lists_requests_with_created_at_and_status_and_cancel_takes_the_demo_off_the_calendar(): void
     {
         $this->actingAs($this->main);

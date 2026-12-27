@@ -185,105 +185,61 @@
                 </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-sm">
-                {{-- The meeting --}}
-                <div class="rounded-xl border {{ $s === 'booked' ? 'border-blue-200 bg-blue-50/60' : 'border-gray-200 bg-gray-50' }} p-4">
-                    <p class="text-xs font-semibold uppercase tracking-wide {{ $s === 'booked' ? 'text-blue-700' : 'text-gray-500' }}">Meeting</p>
+            {{-- Plain lines, "name : what it is"; a link is blue text. --}}
+            <div class="flex-1 overflow-y-auto px-6 py-4 divide-y divide-gray-100">
+                <dl class="cal-says pb-4">
                     @if ($viewing->meeting_at)
-                        <p class="mt-1 font-semibold text-gray-900 {{ $s === 'cancelled' ? 'line-through' : '' }}">{{ $viewing->meetingLabel() }}</p>
+                        <div><dt>Meeting</dt> <dd class="{{ $s === 'cancelled' ? 'line-through' : '' }}">{{ $viewing->meetingLabel() }}</dd></div>
                         @if ($viewing->meet_link)
-                            <p class="mt-1 text-xs break-all">
-                                <span class="text-gray-500">{{ $viewing->meet_provider === 'google' ? 'Google Meet' : 'Jitsi Meet' }}:</span>
-                                <a href="{{ $viewing->meet_link }}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">{{ $viewing->meet_link }}</a>
-                            </p>
+                            <div><dt>{{ $viewing->meet_provider === 'google' ? 'Google Meet' : 'Jitsi Meet' }}</dt> <dd><a href="{{ $viewing->meet_link }}" target="_blank" rel="noopener">{{ $viewing->meet_link }}</a></dd></div>
                         @endif
                         @if ($viewing->booked_at)
-                            <p class="mt-1 text-[11px] text-gray-400">Picked by them {{ $viewing->booked_at->format('d M, g:i A') }}</p>
+                            <div><dt>Booked on</dt> <dd>{{ $viewing->booked_at->format('d M Y, g:i A') }}</dd></div>
                         @endif
                     @elseif ($viewing->isCallRequest())
-                        <p class="mt-1 font-semibold text-gray-900">Call on {{ $viewing->preferred_date->format('D, d M Y') }}@if ($viewing->preferred_time) · {{ $viewing->preferred_time }}@endif</p>
-                        <p class="mt-1 text-xs text-gray-500">Asked for a phone call from the website's Schedule a Call.</p>
+                        <div><dt>Phone call</dt> <dd>{{ $viewing->preferred_date->format('D, d M Y') }}@if ($viewing->preferred_time) · {{ $viewing->preferred_time }}@endif</dd></div>
                     @else
-                        <p class="mt-1 text-gray-600">{{ $open ? 'Not booked yet — waiting for them to pick a time.' : 'No meeting.' }}</p>
+                        <div><dt>Meeting</dt> <dd>{{ $open ? 'Not booked yet' : 'No meeting' }}</dd></div>
                     @endif
-                </div>
+                    @if ($open)
+                        <div><dt>Booking link</dt> <dd><a href="{{ $viewing->bookingUrl() }}" target="_blank" rel="noopener">{{ $viewing->bookingUrl() }}</a>
+                            <button type="button" class="is-link block mt-0.5" style="color: #44544f; font-weight: 500" x-on:click="navigator.clipboard && navigator.clipboard.writeText(@js($viewing->bookingUrl())); window.lmsToast && window.lmsToast({ type: 'success', message: 'Booking link copied.' })">Copy link</button></dd></div>
+                    @endif
+                </dl>
 
-                {{-- Booking link --}}
-                @if ($open)
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Booking link</p>
-                        <div class="flex items-center gap-2">
-                            <input type="text" readonly value="{{ $viewing->bookingUrl() }}" class="flex-1 min-w-0 text-xs bg-gray-50 border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-600" onclick="this.select()">
-                            <button type="button" x-on:click="navigator.clipboard && navigator.clipboard.writeText(@js($viewing->bookingUrl())); window.lmsToast && window.lmsToast({ type: 'success', message: 'Booking link copied.' })"
-                                class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 flex-shrink-0">Copy</button>
-                            <a href="{{ $viewing->bookingUrl() }}" target="_blank" rel="noopener" class="px-2.5 py-1.5 text-xs font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 flex-shrink-0">Open</a>
-                        </div>
-                    </div>
-                @endif
+                <dl class="cal-says py-4">
+                    @foreach (array_filter([
+                        $row('Name', $viewing->full_name),
+                        $row('Role', $viewing->role),
+                        $row('School', $viewing->school_name),
+                        $row('City', $viewing->city),
+                        $row('Students', $viewing->no_of_students),
+                    ]) as [$label, $value])
+                        <div><dt>{{ $label }}</dt> <dd>{{ $value }}</dd></div>
+                    @endforeach
+                    @if ($viewing->phone)
+                        <div><dt>Phone</dt> <dd><a href="tel:{{ $digits }}" class="tabular-nums">{{ $viewing->phone }}</a>@if ($wa) <a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" class="ml-3">WhatsApp</a>@endif</dd></div>
+                    @endif
+                    @if ($viewing->email)
+                        <div><dt>Email</dt> <dd><a href="mailto:{{ $viewing->email }}">{{ $viewing->email }}</a></dd></div>
+                    @endif
+                    @if ($viewing->remark)
+                        <div><dt>Remark</dt> <dd class="whitespace-pre-line">{{ $viewing->remark }}</dd></div>
+                    @endif
+                </dl>
 
-                {{-- Details --}}
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Details</p>
-                    <dl class="divide-y divide-gray-100 rounded-xl border border-gray-200">
-                        @foreach (array_filter([
-                            $row('Name', $viewing->full_name),
-                            $row('Role', $viewing->role),
-                            $row('School', $viewing->school_name),
-                            $row('City', $viewing->city),
-                            $row('Students', $viewing->no_of_students),
-                        ]) as [$label, $value])
-                            <div class="flex items-start justify-between gap-4 px-3 py-2">
-                                <dt class="text-gray-500 flex-shrink-0">{{ $label }}</dt>
-                                <dd class="text-gray-900 text-right break-words min-w-0">{{ $value }}</dd>
-                            </div>
-                        @endforeach
-                        @if ($viewing->phone)
-                            <div class="flex items-start justify-between gap-4 px-3 py-2">
-                                <dt class="text-gray-500">Phone</dt>
-                                <dd class="text-right">
-                                    <a href="tel:{{ $digits }}" class="text-blue-600 hover:underline tabular-nums">{{ $viewing->phone }}</a>
-                                    @if ($wa)
-                                        <a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" class="ml-2 text-emerald-600 hover:underline">WhatsApp</a>
-                                    @endif
-                                </dd>
-                            </div>
-                        @endif
-                        @if ($viewing->email)
-                            <div class="flex items-start justify-between gap-4 px-3 py-2">
-                                <dt class="text-gray-500">Email</dt>
-                                <dd class="text-right break-all"><a href="mailto:{{ $viewing->email }}" class="text-blue-600 hover:underline">{{ $viewing->email }}</a></dd>
-                            </div>
-                        @endif
-                        <div class="flex items-start justify-between gap-4 px-3 py-2">
-                            <dt class="text-gray-500">Created At</dt>
-                            <dd class="text-gray-900 text-right">{{ $viewing->created_at?->format('D, d M Y · g:i A') }}</dd>
-                        </div>
-                        @if ($viewing->remark)
-                            <div class="px-3 py-2">
-                                <dt class="text-gray-500 mb-0.5">Remark</dt>
-                                <dd class="text-gray-900 whitespace-pre-line break-words">{{ $viewing->remark }}</dd>
-                            </div>
-                        @endif
-                    </dl>
-                </div>
-
-                {{-- What was sent --}}
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">Messages sent</p>
+                {{-- What was sent, the last first --}}
+                <div class="pt-4 text-sm">
+                    <p class="font-semibold text-gray-900 mb-1">Messages sent</p>
                     @forelse (array_reverse((array) ($viewing->messages ?? [])) as $m)
-                        <div class="rounded-lg border border-gray-200 px-3 py-2 mb-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <p class="font-medium text-gray-800 text-xs">{{ $msgLabel[$m['type'] ?? ''] ?? ucfirst((string) ($m['type'] ?? 'Message')) }}</p>
-                                <p class="text-[11px] text-gray-400">{{ isset($m['at']) ? \Carbon\Carbon::parse($m['at'])->format('d M, g:i A') : '' }}</p>
-                            </div>
-                            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                        <div class="py-1.5">
+                            <p class="text-gray-800">{{ $msgLabel[$m['type'] ?? ''] ?? ucfirst((string) ($m['type'] ?? 'Message')) }}@if (isset($m['at'])) <span class="text-xs text-gray-400">· {{ \Carbon\Carbon::parse($m['at'])->format('d M, g:i A') }}</span>@endif</p>
+                            <p class="mt-0.5 text-xs text-gray-500">
                                 @foreach (['email' => 'Email', 'whatsapp' => 'WhatsApp'] as $ch => $chLabel)
                                     @php $ok = ($m[$ch] ?? null) === 'ok'; @endphp
-                                    <span class="{{ $ok ? 'text-emerald-600' : 'text-red-500' }}" title="{{ $ok ? 'Sent' : ($m[$ch] ?? '') }}">
-                                        {{ $ok ? '✓' : '✗' }} {{ $chLabel }}@unless ($ok) <span class="text-gray-400">— {{ \Illuminate\Support\Str::limit((string) ($m[$ch] ?? 'not sent'), 60) }}</span>@endunless
-                                    </span>
+                                    <span title="{{ $ok ? 'Sent' : ($m[$ch] ?? '') }}">{{ $chLabel }}: @if ($ok) sent @else<span class="text-red-600">{{ \Illuminate\Support\Str::limit((string) ($m[$ch] ?? 'not sent'), 60) }}</span>@endif</span>@unless ($loop->last) · @endunless
                                 @endforeach
-                            </div>
+                            </p>
                         </div>
                     @empty
                         <p class="text-xs text-gray-400">Nothing sent yet{{ $viewing->isCallRequest() ? ' (a call request gets no booking link unless you send it)' : '' }}.</p>

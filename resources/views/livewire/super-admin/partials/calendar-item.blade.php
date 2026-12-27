@@ -1,6 +1,6 @@
 {{-- One meeting, task or event in the Calendar's list, as a row of the school
      admin's calendar card: the day and date, a dot in its colour and the title,
-     then one line of details. The row opens it (to change or delete); a task
+     then one line of details. The row opens its view (Edit is there); a task
      has its tick and a place that is a link its own button on the right.
      Params: $e (SuperAdminCalendarEvent), $picked (bool: on the day picked on
      the month), $tint (bool: shade the picked day's rows), $away (bool: a task
@@ -26,7 +26,7 @@
 @endphp
 <div wire:key="cal-item-{{ $e->id }}" @if ($picked) data-picked @endif
     class="flex items-center pr-4 transition-colors {{ $picked && $tint ? 'bg-blue-50/60' : 'hover:bg-gray-50' }}">
-    <button type="button" wire:click="openEdit({{ $e->id }})" title="{{ $e->title }} · {{ $meta }}{{ $e->notes ? "\n" . $e->notes : '' }}"
+    <button type="button" wire:click="openView({{ $e->id }})" title="{{ $e->title }} · {{ $meta }}{{ $e->notes ? "\n" . $e->notes : '' }}"
         class="min-w-0 flex-1 flex items-start gap-3 pl-4 py-2.5 text-left">
         <span class="w-10 flex-shrink-0 text-center leading-tight {{ $e->date->isToday() ? 'text-gray-900' : 'text-gray-500' }}">
             <span class="block text-[10px] font-semibold uppercase tracking-wide">{{ $e->date->format('D') }}</span>

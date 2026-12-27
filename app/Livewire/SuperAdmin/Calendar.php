@@ -8,8 +8,10 @@ use App\Models\WebsiteDemo;
 use App\Services\DemoMessages;
 use App\Services\MeetLink;
 use App\Support\DemoBooking;
+use App\Support\Platform;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -30,6 +32,7 @@ use Livewire\WithPagination;
  * link, then Booked (with its Meet link, and on the calendar of the person
  * set in Booking settings), Completed or Cancelled. Shown to whoever may open
  * Website Enquiries (the main super admin, or a sub-super-admin given it).
+ * Its tab says how many came since this person last opened it.
  */
 class Calendar extends Component
 {
@@ -72,6 +75,9 @@ class Calendar extends Component
     #[Url(as: 'qdays', except: '')]
     public string $qDays = '';
 
+    // ─── One item's view (Edit opens the slide-in below) ────────────────────
+    public ?int $viewId = null;
+
     // ─── Add / edit slide-in ────────────────────────────────────────────────
     public bool   $showPanel = false;
     public ?int   $editingId = null;
@@ -89,6 +95,11 @@ class Calendar extends Component
 
     // ─── Queries: a request's slide-in, its delete ─────────────────────────
     public ?int $viewQueryId   = null;
+
+    /** The last request this person had seen when the tab was opened: later ones are new. */
+    #[Locked]
+    public int $seenQueryId = 0;
+
     public ?int $deleteQueryId = null;
 
     // ─── Booking settings slide-in ─────────────────────────────────────────
@@ -117,6 +128,11 @@ class Calendar extends Component
         if (!in_array($this->tab, self::TABS, true) || ($this->tab === 'queries' && !$this->canSeeQueries())) {
             $this->tab = 'calendar';
         }
+
+        $this->seenQueryId = (int) Platform::get($this->seenKey());
+        if ($this->tab === 'queries') {
+            $this->markQueriesSeen();
+        }
     }
 
     // ─── Tabs and filters ──────────────────────────────────────────────────
@@ -126,9 +142,18 @@ class Calendar extends Component
             return;
         }
 
+        // The new ones stay counted while the tab is open, and are seen once it is left.
+        if ($tab === 'queries' || $this->tab === 'queries') {
+            $last = $this->markQueriesSeen();
+            if ($tab !== 'queries') {
+                $this->seenQueryId = $last;
+            }
+        }
+
         $this->tab = $tab;
         $this->resetPage();
         $this->closePanel();
+        $this->closeView();
         $this->closeQuery();
         $this->showSettings = false;
     }
@@ -199,10 +224,22 @@ class Calendar extends Component
         $this->setType($this->typeFilter);
     }
 
+    // ─── View ──────────────────────────────────────────────────────────────
+    public function openView(int $id): void
+    {
+        $this->viewId = $this->mine()->whereKey($id)->exists() ? $id : null;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewId = null;
+    }
+
     // ─── Add / edit ────────────────────────────────────────────────────────
     public function openCreate(?string $date = null, string $type = 'meeting'): void
     {
         $this->resetForm();
+        $this->closeView();
         $this->fType     = array_key_exists($type, SuperAdminCalendarEvent::TYPES) ? $type : 'meeting';
         $this->fDate     = $this->validDate((string) $date) ?? $this->day;
         $this->showPanel = true;
@@ -216,6 +253,7 @@ class Calendar extends Component
         }
 
         $this->resetForm();
+        $this->closeView();
         $this->editingId = $event->id;
         $this->fType     = $event->type;
         $this->fTitle    = (string) $event->title;
@@ -531,6 +569,8 @@ class Calendar extends Component
             'types'         => SuperAdminCalendarEvent::TYPES,
             'canSeeQueries' => $canSeeQueries,
             'queryCounts'   => $canSeeQueries ? $this->queryCounts() : null,
+            'newQueries'    => $canSeeQueries ? WebsiteDemo::where('id', '>', $this->seenQueryId)->count() : 0,
+            'seeing'        => $this->viewId ? $this->mine()->whereKey($this->viewId)->first() : null,
             'deleting'      => $this->deleteId ? $this->mine()->whereKey($this->deleteId)->first() : null,
             'deletingQuery' => $this->deleteQueryId && $canSeeQueries ? WebsiteDemo::find($this->deleteQueryId) : null,
         ];
@@ -647,7 +687,7 @@ class Calendar extends Component
         ];
     }
 
-    /** The Queries tab's figures (and its count on the tab). */
+    /** The Queries tab's figures. */
     private function queryCounts(): array
     {
         $by = WebsiteDemo::query()->selectRaw("COALESCE(status, 'pending') as s, COUNT(*) as n")->groupBy('s')->pluck('n', 's');
@@ -673,6 +713,22 @@ class Calendar extends Component
     private function canSeeQueries(): bool
     {
         return (bool) Auth::user()?->canAccessSuperAdminRoute('super-admin.enquiries');
+    }
+
+    private function seenKey(): string
+    {
+        return 'calendar_queries_seen_' . (int) Auth::id();
+    }
+
+    /** Everything that has come so far is seen; the last one's id. */
+    private function markQueriesSeen(): int
+    {
+        $last = (int) WebsiteDemo::max('id');
+        if ($last > (int) Platform::get($this->seenKey())) {
+            Platform::set($this->seenKey(), (string) $last);
+        }
+
+        return $last;
     }
 
     private function query(int $id): ?WebsiteDemo

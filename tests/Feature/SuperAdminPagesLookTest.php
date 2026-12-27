@@ -77,7 +77,7 @@ class SuperAdminPagesLookTest extends TestCase
         $this->assertStringNotContainsString('All-Time Totals', $html);
         $this->assertStringNotContainsString('class="sa-card-dark', $html);
         preg_match_all('/<h2[^>]*>([^<]+)<\/h2>/', $html, $m);
-        $this->assertSame(['Oct 2026', 'Today', 'Oct 2026 in Figures'], array_map('trim', $m[1]));
+        $this->assertSame(['Today', 'Oct 2026 in Figures', 'Month by Month', 'Week by Week'], array_map('trim', $m[1]));
         // Since Reports took the Home's look (8a9dd51), Day by Day is a card
         // of its own — its title a card title, with the month as a CSV.
         $this->assertMatchesRegularExpression('/<h3 class="sa-card-title">Day by Day<\/h3>.*?wire:click="exportCsv" title="Download this month as a CSV"/s', $html);

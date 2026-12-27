@@ -58,6 +58,12 @@
            past that the list scrolls on a slim bar. */
         .cal-list { overflow-y: auto; max-height: 26rem; scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
         @media (min-width: 1280px) { .cal-list { max-height: none; } }
+        /* A view's lines: the name, a colon, what it is. */
+        .cal-says > div { display: grid; grid-template-columns: 104px 8px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 14px; line-height: 1.45; }
+        .cal-says > div::before { content: ':'; grid-area: 1 / 2; color: #95a39e; }
+        .cal-says dt { grid-area: 1 / 1; color: #6b7c76; }
+        .cal-says dd { grid-area: 1 / 3; color: #1d352d; font-weight: 500; overflow-wrap: anywhere; }
+        .cal-says a, .cal-says .is-link { color: #2563eb; font-weight: 400; } .cal-says a:hover, .cal-says .is-link:hover { text-decoration: underline; }
         .cal-list::-webkit-scrollbar { width: 4px; }
         .cal-list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
         .cal-list::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
@@ -98,17 +104,7 @@
                 @foreach (['calendar' => 'Calendar', 'queries' => 'Queries'] as $key => $label)
                     <button type="button" wire:click="switchTab('{{ $key }}')" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
                         class="px-3 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors {{ $tab === $key ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700' }}">
-                        <span class="inline-flex items-center gap-1.5">
-                            @if ($key === 'calendar')
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                            @else
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
-                            @endif
-                            {{ $label }}
-                            @if ($key === 'queries' && $queryCounts['pending'] > 0)
-                                <span class="ml-0.5 text-[11px] font-semibold px-1.5 py-px rounded-full {{ $tab === 'queries' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700' }}" title="Pending">{{ $queryCounts['pending'] }}</span>
-                            @endif
-                        </span>
+                        {{ $label }}@if ($key === 'queries' && $newQueries > 0) <span title="{{ $newQueries }} new">({{ $newQueries }})</span>@endif
                     </button>
                 @endforeach
             </div>
@@ -233,7 +229,7 @@
                                     <div class="hidden sm:block mt-0.5 space-y-px">
                                         @foreach ($items->take(3) as $i => $e)
                                             @php $fit = $i === 0 ? '' : ($i === 1 ? ($n <= 2 ? '' : 'cal-ge3') : ($n <= 3 ? 'cal-ge3' : 'cal-ge4')); @endphp
-                                            <div wire:key="cal-chip-{{ $e->id }}" wire:click.stop="openEdit({{ $e->id }})"
+                                            <div wire:key="cal-chip-{{ $e->id }}" wire:click.stop="openView({{ $e->id }})"
                                                 title="{{ $e->title }}{{ $e->timeLabel() ? ' · ' . $e->timeLabel() : '' }}{{ $e->with_whom ? ' · With ' . $e->with_whom : '' }}"
                                                 class="{{ $fit }} truncate text-[11px] leading-[15px] px-1.5 py-px rounded {{ $e->type === 'task' && $e->is_done ? 'bg-gray-100 text-gray-400 line-through' : $chipCls[$e->type] ?? 'bg-gray-100 text-gray-700' }}">
                                                 @if ($e->start_time)<span class="font-semibold">{{ \Carbon\Carbon::createFromFormat('H:i', \App\Models\SuperAdmin\SuperAdminCalendarEvent::hm($e->start_time))->format('g:i') }}</span> @endif{{ $e->title }}
@@ -303,6 +299,48 @@
         </div>
     @else
         @include('livewire.super-admin.partials.calendar-queries')
+    @endif
+
+    {{-- ══════════════════════════ ONE ITEM'S VIEW ══════════════════════════ --}}
+    @if ($seeing)
+        @php
+            $isLink = $seeing->location && preg_match('~^https?://~i', $seeing->location);
+            $lines  = array_filter([
+                'Date'  => $seeing->date->format('l, d M Y'),
+                'Time'  => $seeing->timeLabel() ?? ($seeing->type === 'task' ? 'Any time' : 'All day'),
+                'With'  => $seeing->with_whom,
+                'Place' => $isLink ? null : $seeing->location,
+                'Status' => $seeing->type === 'task' ? ($seeing->is_done ? 'Done' . ($seeing->done_at ? ' on ' . $seeing->done_at->format('d M Y') : '') : 'Not done') : null,
+            ]);
+        @endphp
+        <div class="fixed inset-x-0 bottom-0 top-16 z-50 overflow-hidden" x-data x-on:keydown.escape.window="$wire.closeView()" data-cal-view>
+            <div class="absolute inset-0 bg-black/[0.04] backdrop-blur-[1.5px]" wire:click="closeView"></div>
+            <div class="absolute top-0 right-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col">
+                <div class="flex items-start justify-between gap-3 px-6 py-4 border-b border-gray-200 flex-shrink-0">
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-semibold text-gray-900 break-words">{{ $seeing->title }}</h2>
+                        <p class="text-xs text-gray-500 mt-0.5">{{ $types[$seeing->type] ?? 'Item' }}</p>
+                    </div>
+                    <button type="button" wire:click="closeView" aria-label="Close" class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <dl class="cal-says flex-1 overflow-y-auto px-6 py-4">
+                    @foreach ($lines as $label => $value)
+                        <div><dt>{{ $label }}</dt> <dd>{{ $value }}</dd></div>
+                    @endforeach
+                    @if ($isLink)
+                        <div><dt>Link</dt> <dd><a href="{{ $seeing->location }}" target="_blank" rel="noopener noreferrer">{{ $seeing->location }}</a></dd></div>
+                    @endif
+                    @if ($seeing->notes)
+                        <div><dt>Notes</dt> <dd class="whitespace-pre-line">{{ $seeing->notes }}</dd></div>
+                    @endif
+                </dl>
+                <div class="px-6 py-4 border-t border-gray-200 flex justify-end flex-shrink-0">
+                    <button type="button" wire:click="openEdit({{ $seeing->id }})" class="cal-edit text-sm font-semibold text-teal-700 hover:text-teal-900">Edit</button>
+                </div>
+            </div>
+        </div>
     @endif
 
     {{-- ══════════════════════════ ADD / EDIT SLIDE-IN ══════════════════════════ --}}

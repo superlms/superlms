@@ -155,6 +155,7 @@ class SuperAdminCalendarTest extends TestCase
             ->assertSee('Nothing planned in November.');
 
         // Asking for the super admin's rows by id does nothing.
+        $page->call('openView', $mine->id)->assertSet('viewId', null)->assertDontSee('data-cal-view', false);
         $page->call('openEdit', $mine->id)->assertSet('showPanel', false)->assertSet('editingId', null)
             ->call('toggleDone', $task->id)
             ->call('confirmDelete', $mine->id)->assertSet('deleteId', null)
@@ -229,13 +230,21 @@ class SuperAdminCalendarTest extends TestCase
         $this->assertSame(1, substr_count($text, 'Send the invoices'));
 
         // A row opens itself, a meeting's link is its own button and a task has its tick.
-        $this->assertStringContainsString('wire:click="openEdit(', $list);
+        $this->assertStringContainsString('wire:click="openView(', $list);
+        $this->assertStringNotContainsString('openEdit(', $html);
         $this->assertStringContainsString('href="https://meet.example.com/abc"', $list);
         $this->assertSame(2, substr_count($list, 'wire:click="toggleDone('));
 
         // The old cards are gone.
         $this->assertStringNotContainsString('+ Meeting', $html);
         $this->assertStringNotContainsString('Nothing planned for today', $html);
+
+        // The view: its lines, the link, and Edit, which opens the form in its place.
+        $demo = SuperAdminCalendarEvent::where('title', 'Demo call')->first();
+        $view = $page->call('openView', $demo->id)->html();
+        $view = trim(preg_replace('/\s+/', ' ', strip_tags(substr($view, strpos($view, 'data-cal-view')))));
+        $this->assertStringContainsString('Demo call Meeting Date Thursday, 12 Nov 2026 Time 4:00 PM – 4:30 PM With Anita Rao Link https://meet.example.com/abc Edit', $view);
+        $page->call('openEdit', $demo->id)->assertSet('viewId', null)->assertSet('showPanel', true)->call('closePanel');
 
         // Nothing matches a filter: the list says so.
         $page->set('search', 'zzz')->assertSee('Nothing in November matches the filters.');

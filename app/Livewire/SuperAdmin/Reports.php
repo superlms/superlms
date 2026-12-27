@@ -106,6 +106,16 @@ class Reports extends Component
         }
     }
 
+    /** The month put back by a page reload (KeepStateOnReload): its figures come with it. */
+    public function updatedSelectedMonth(): void
+    {
+        if (!array_key_exists($this->selectedMonth, $this->monthOptions)) {
+            $this->selectedMonth = array_key_last($this->monthOptions);
+        }
+        $this->loadMonth();
+        $this->finalise();
+    }
+
     /** Open the drill-down for one day + one metric — who actually did what. */
     public function openDetail(string $date, string $metric): void
     {

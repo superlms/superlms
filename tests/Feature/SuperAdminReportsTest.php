@@ -142,6 +142,12 @@ class SuperAdminReportsTest extends TestCase
         // A month outside the list is ignored.
         $page->call('setMonth', '2026-11')->assertSet('selectedMonth', '2026-08');
 
+        // A reload puts the month back through this hook: its figures come with it.
+        $back = Livewire::test(Reports::class)->set('selectedMonth', '2026-08');
+        $this->assertEquals([700, 31], [$back->get('totals')['revenue'], count($back->get('rows'))]);
+        $this->assertEquals(700, $back->get('details')['revenue']['now']['amount']);
+        $this->assertSame('2026-10', $back->set('selectedMonth', 'nonsense')->get('selectedMonth'));
+
         // Later on the list carries on past March.
         Carbon::setTestNow('2027-05-02 09:00:00');
         $this->assertSame('2027-05', array_key_last(Livewire::test(Reports::class)->get('monthOptions')));
