@@ -15,7 +15,7 @@
             <p class="sa-card-sub">{{ $sub }}</p>
         </div>
         @if (!empty($more))
-            <a href="{{ $more }}" class="text-xs font-medium text-violet-600 hover:text-violet-800 whitespace-nowrap">View all →</a>
+            <a href="{{ $more }}" class="text-xs font-semibold text-teal-700 hover:text-teal-900 whitespace-nowrap">View all →</a>
         @endif
     </div>
     <div class="space-y-3.5">

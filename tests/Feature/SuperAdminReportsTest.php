@@ -199,6 +199,67 @@ class SuperAdminReportsTest extends TestCase
         $this->assertStringContainsString('New Students 0 0 Same', $text);
     }
 
+    public function test_each_section_has_its_deeper_figures(): void
+    {
+        Schema::create('website_demos', function (Blueprint $t) {
+            $t->id();
+            foreach (['full_name', 'school_name', 'phone', 'city', 'no_of_students', 'status'] as $c) {
+                $t->string($c)->nullable();
+            }
+            $t->timestamps();
+        });
+        Schema::create('contact_super_admins', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('organization_id');
+            $t->string('topic')->nullable();
+            $t->text('admin_query')->nullable();
+            $t->boolean('super_admin_reply')->default(false);
+            $t->timestamps();
+        });
+        $this->receipt(15000, '2026-10-12');
+        $this->receipt(5000, '2026-10-01');
+        $this->receipt(4000, '2026-09-05');
+        $this->receipt(9000, '2026-09-20');   // past the 12th: in September's bar, not in the comparison
+        DB::table('website_demos')->insert(['full_name' => 'Ravi Kumar', 'school_name' => 'Sunrise', 'phone' => '9000000001', 'city' => 'agra', 'status' => 'booked', 'created_at' => '2026-10-05 10:00:00']);
+        DB::table('website_demos')->insert(['full_name' => 'Neha', 'city' => 'Agra ', 'status' => null, 'created_at' => '2026-10-06 10:00:00']);
+        // Waiting since August, answered in October.
+        DB::table('contact_super_admins')->insert(['organization_id' => 9, 'topic' => 'fee_receipt', 'admin_query' => 'Logo is missing', 'created_at' => '2026-08-13 09:00:00']);
+        DB::table('contact_super_admins')->insert(['organization_id' => 9, 'topic' => 'x', 'super_admin_reply' => true, 'created_at' => '2026-10-03 09:00:00']);
+
+        $page = Livewire::test(Reports::class);
+        $d    = $page->get('details');
+
+        $this->assertEquals([20000, 2, 10000, 1, 15000], array_values($d['revenue']['now']));
+        $this->assertEquals([4000, 1, 4000, 1, 4000], array_values($d['revenue']['before']));
+        $this->assertSame(['2026-05', '2026-10'], [$d['months'][0]['key'], $d['months'][5]['key']]);
+        $this->assertEquals([13000, 20000], [$d['months'][4]['revenue'], $d['months'][5]['revenue']]);
+        $this->assertSame(['1–7 Oct', '8–12 Oct'], array_column($d['weeks'], 'label'));
+        $this->assertEquals([5000, 15000], array_column($d['weeks'], 'revenue'));
+        $this->assertEquals([15000, 0, 0, 5000, 0, 0, 0], array_column($d['weekdays'], 'revenue'));   // Mon 12, Thu 1
+        $this->assertSame('Per Student', $d['revenue']['plans'][0]['name']);
+        $this->assertEquals([20000, 33000, '12 Oct 2026'], [$d['schools'][0]['revenue'], $d['schools'][0]['paidAll'], $d['schools'][0]['lastPaid']]);
+        $this->assertSame([1, 1, 2, 1], [$d['support']['now']['tickets'], $d['support']['now']['replied'], $d['support']['now']['demos'], $d['support']['now']['booked']]);
+        $this->assertSame([1, 60], [$d['support']['open'], $d['support']['waiting'][0]['days']]);
+        $this->assertSame([['name' => 'Agra', 'value' => 2.0, 'count' => 2]], $d['support']['cities']);
+        $this->assertSame(['Neha', 'Ravi Kumar'], array_column($d['support']['latest'], 'who'));
+
+        $text = preg_replace('/\s+/', ' ', strip_tags($page->html()));
+        foreach (['Month by Month', 'Week by Week', 'School by School', 'Fees in Short', 'Fees by Class', 'Latest Payments', 'Revenue in Short', 'What Each School Has Paid',
+                  'Latest Receipts', 'Boys and Girls', 'Schools and Their People', 'Latest to Join', 'Tickets Waiting for a Reply', 'Demo Requests by City', 'Latest Enquiries',
+                  'Fee Receipt Logo is missing 13 Aug 2026 60 days'] as $part) {
+            $this->assertStringContainsString($part, $text);
+        }
+        // Off since 2026-12-27: the header's date and the line over the headline figures.
+        foreach (['Month to date', 'Click a figure for its full detail'] as $gone) {
+            $this->assertStringNotContainsString($gone, $text);
+        }
+        $this->assertMatchesRegularExpression('#<h1>Reports</h1>\s*</div>#', $page->html());
+
+        // The first month: the months after it stand beside it.
+        $page->call('setMonth', '2026-04');
+        $this->assertSame(['2026-04', '2026-09'], [$page->get('details')['months'][0]['key'], $page->get('details')['months'][5]['key']]);
+    }
+
     public function test_the_month_downloads_as_a_csv(): void
     {
         $this->receipt(15000, '2026-10-12');

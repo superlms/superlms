@@ -35,13 +35,14 @@
         .rp-chip.rp-teal { background: #effaf7; color: #0f766e; }
         .rp-chip.rp-gray { background: #f3f5f4; color: #5f716b; }
         /* A figure that opens its records. */
-        .rp-open { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 2px 6px; margin: -2px -6px; border-radius: 8px; font-weight: 600; color: var(--sk-ink); font-variant-numeric: tabular-nums; transition: background .2s, color .2s; }
+        .rp-open { position: relative; display: inline-block; white-space: nowrap; padding: 2px 6px; margin: -2px -6px; border-radius: 8px; font-weight: 600; color: var(--sk-ink); font-variant-numeric: tabular-nums; transition: background .2s, color .2s; }
         .rp-open:hover { background: #effaf7; color: #0f766e; }
-        .rp-open svg { width: 12px; height: 12px; opacity: 0; transition: opacity .2s; }
+        .rp-open svg { position: absolute; left: calc(100% - 5px); top: 50%; width: 11px; height: 11px; margin-top: -5.5px; opacity: 0; transition: opacity .2s; }
         .rp-open:hover svg { opacity: 1; }
-        .an-cmp .rp-name { display: flex; align-items: center; gap: 10px; }
+        .rp-name { display: flex; align-items: center; gap: 10px; }
         .rp-ic { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; background: #effaf7; color: #0d9488; }
         .rp-ic svg { width: 15px; height: 15px; }
+        .an-cmp th + th, .an-cmp td + td { padding-left: 8px; }
         .an-cmp td.rp-dim { color: #8b9893; }
         /* The best days, under the month's table. */
         .rp-best { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #f0f3f2; }
@@ -57,9 +58,28 @@
             .rp-split > .rp-tall { grid-column: 1 / -1; }
         }
         .rp-tall .rp-chart { height: 18rem; position: relative; }
-        .rp-two { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-        @media (min-width: 1024px) { .rp-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-        .rp-today-day { font-size: 12px; color: #95a39e; }
+        /* A section's figures in one card. */
+        .rp-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 18px; margin-top: 18px; }
+        @media (min-width: 768px) { .rp-figs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        .rp-figs dt { font-size: 12.5px; color: #6b7c76; }
+        .rp-figs dd { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; font-size: 19px; font-weight: 600; letter-spacing: -.02em; color: var(--sk-ink); font-variant-numeric: tabular-nums; }
+        .rp-figs dd .an-delta { letter-spacing: 0; }
+        .rp-figs p { margin-top: 2px; font-size: 11.5px; color: #95a39e; }
+        /* The weeks beside the weekdays: name, bar, figure. */
+        .rp-when { display: grid; gap: 20px 28px; margin-top: 18px; }
+        @media (min-width: 480px) { .rp-when { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+        .rp-when li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 27px; font-size: 13px; color: #44544f; }
+        .rp-when ul + ul li { grid-template-columns: 34px minmax(0, 1fr) auto; }
+        .rp-when li i { height: 6px; border-radius: 99px; background: #f0f3f2; overflow: hidden; } .rp-when li b { display: block; height: 100%; border-radius: 99px; background: #0d9488; }
+        .rp-when li strong { min-width: 46px; text-align: right; font-weight: 600; color: var(--sk-ink); font-variant-numeric: tabular-nums; }
+        /* Lists: every head over its own column. */
+        .rp-table thead th.num, .rp-table tfoot td.num { text-align: right; }
+        .rp-table td { white-space: nowrap; }
+        .rp-table tfoot td { padding: 12px; border-top: 1px solid #e3e8e6; font-weight: 600; color: var(--sk-ink); } .rp-table tfoot td:first-child { padding-left: 20px; } .rp-table tfoot td:last-child { padding-right: 20px; }
+        .rp-table .rp-cut { display: inline-block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+        .rp-table td:first-child { font-weight: 500; color: var(--sk-ink); }
+        .rp-table .on { background: #f5fcfa; color: #0f766e; } .rp-table th.on button { color: #0f766e; }
+        .rp-table th button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; } .rp-table th button:hover { color: #0f766e; }
     </style>
 
     @php
@@ -79,6 +99,16 @@
         $monthLabel = $monthOptions[$selectedMonth] ?? $selectedMonth;
         $isCurrent  = $selectedMonth === now()->format('Y-m');
         $b = $breakdowns;
+        $d = $details;
+        $versus = \Illuminate\Support\Str::after($compareLabel, 'vs ');
+        $count  = fn($v) => number_format($v);
+        // Schools with something in the month, the most of $by first.
+        $schoolsBy = function (array $by, bool $all = false) use ($d) {
+            $list = array_filter($d['schools'], fn($s) => $all || array_filter(array_intersect_key($s, array_flip($by))));
+            usort($list, fn($x, $y) => array_map(fn($k) => $y[$k], $by) <=> array_map(fn($k) => $x[$k], $by));
+            return array_slice($list, 0, 12);
+        };
+        $dash = fn($v, $say) => $v ? $say($v) : '—';
 
         // Today against yesterday: [pill text, up|down|flat].
         $vsYesterday = function (string $k, bool $money) use ($today, $yesterday, $fmt) {
@@ -116,6 +146,8 @@
             'revenue'  => $upToToday('revenue'),
             'students' => $upToToday('students'),
             'teachers' => $upToToday('teachers'),
+            'support'  => $upToToday('support'),
+            'enquiries' => $upToToday('enquiries'),
         ];
 
         $palette  = ['#0d9488', '#111827', '#5eead4', '#38bdf8', '#f59e0b', '#10b981', '#cbd5e1'];
@@ -130,7 +162,6 @@
     <div class="sk-head">
         <div class="sk-title">
             <h1>Reports</h1>
-            <p>{{ now()->format('l, d M Y') }}</p>
         </div>
         <div class="sk-right" wire:loading.class="opacity-60" wire:target="setMonth">
             <select wire:change="setMonth($event.target.value)" aria-label="Report month" class="sk-select">
@@ -156,14 +187,6 @@
 
         {{-- ═══════════════════════════ OVERVIEW ═══════════════════════════ --}}
         <section class="space-y-5" data-rp="overview" x-show="tab === 'overview'" style="display: none">
-            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <div class="flex items-baseline gap-2 min-w-0">
-                    <h2 class="sa-card-title">{{ $monthLabel }}</h2>
-                    <span class="rp-chip rp-teal">{{ $isCurrent ? 'Month to date · ' . ($monthStats['daysGone'] ?? 0) . ' of ' . ($monthStats['days'] ?? 0) . ' days' : ($monthStats['days'] ?? 0) . ' days' }}</span>
-                </div>
-                <span class="text-xs text-gray-400">Click a figure for its full detail · changes are {{ $compareLabel }}</span>
-            </div>
-
             {{-- The four headline figures of the month, each with its days as a sparkline. --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
                 @foreach (['revenue', 'fees', 'students', 'schools'] as $k)
@@ -271,11 +294,72 @@
                     </div>
                 </div>
             </div>
+
+            {{-- Six months of every figure side by side; a month's name opens it. --}}
+            <div class="sa-card min-w-0 overflow-hidden" data-rp-months>
+                <div class="px-5 pt-5 pb-4">
+                    <h2 class="sa-card-title">Month by Month</h2>
+                    <p class="sa-card-sub">Every figure side by side · click a month to open it</p>
+                </div>
+                <div class="overflow-x-auto border-t border-gray-100">
+                    <table class="sk-table rp-table" style="min-width: 760px">
+                        <thead><tr><th>Figure</th> @foreach ($d['months'] as $m)<th class="num {{ $m['key'] === $selectedMonth ? 'on' : '' }}"><button type="button" wire:click="setMonth('{{ $m['key'] }}')">{{ $m['label'] }}</button></th> @endforeach</tr></thead>
+                        <tbody>
+                            @foreach ($metricMeta as $k => [$label, $isMoney, $icon])
+                                <tr><td><span class="rp-name"><span class="rp-ic"><x-icon name="{{ $icon }}" /></span>{{ $label }}</span></td> @foreach ($d['months'] as $m)<td class="num {{ $m['key'] === $selectedMonth ? 'on' : '' }}" title="{{ $fmt($m[$k], $isMoney) }}">{{ $dash($m[$k], fn($v) => $show($v, $isMoney)) }}</td> @endforeach</tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- The month's weeks, and what they come to. --}}
+            <div class="sa-card min-w-0 overflow-hidden" data-rp-weeks>
+                <div class="px-5 pt-5 pb-4">
+                    <h2 class="sa-card-title">Week by Week</h2>
+                    <p class="sa-card-sub">{{ $monthLabel }}, seven days at a time</p>
+                </div>
+                <div class="overflow-x-auto border-t border-gray-100">
+                    <table class="sk-table rp-table" style="min-width: 760px">
+                        <thead><tr><th>Days</th> @foreach (['Revenue', 'Fees', 'Students', 'Schools', 'Teachers', 'Tickets', 'Enquiries'] as $head)<th class="num">{{ $head }}</th> @endforeach</tr></thead>
+                        <tbody>
+                            @foreach ($d['weeks'] as $w)
+                                <tr><td>{{ $w['label'] }}</td> @foreach ($metricMeta as $k => [, $isMoney])<td class="num">{{ $dash($w[$k], fn($v) => $fmt($v, $isMoney)) }}</td> @endforeach</tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot><tr><td>Total</td> @foreach ($metricMeta as $k => [, $isMoney])<td class="num">{{ $fmt($totals[$k] ?? 0, $isMoney) }}</td> @endforeach</tr></tfoot>
+                    </table>
+                </div>
+            </div>
+
+            @include('livewire.super-admin.partials.reports-table', [
+                'title' => 'School by School', 'sub' => 'What each school did in ' . $monthLabel, 'more' => route('super-admin.schools'), 'min' => 860,
+                'empty' => 'No school has anything in ' . $monthLabel,
+                'heads' => [['School', ''], ['Fees collected', 'num'], ['Payments', 'num'], ['Paid SuperLMS', 'num'], ['New students', 'num'], ['New teachers', 'num'], ['Tickets', 'num']],
+                'lines' => array_map(fn($s) => [$s['name'], $dash($s['fees'], fn($v) => $fmt($v, true)), $dash($s['payments'], $count), $dash($s['revenue'], fn($v) => $fmt($v, true)), $dash($s['students'], $count), $dash($s['teachers'], $count), $dash($s['support'], $count)],
+                    $schoolsBy(['fees', 'revenue', 'students', 'teachers', 'support'])),
+            ])
         </section>
 
         {{-- ═══════════════════════════ FEES ═══════════════════════════ --}}
         <section data-rp="fees" x-show="tab === 'fees'" style="display: none">
             <div class="rp-split">
+                <div class="min-w-0 rp-tall">
+                    @include('livewire.super-admin.partials.reports-figures', [
+                        'title' => 'Fees in Short', 'sub' => $monthLabel . ' against ' . $versus,
+                        'figs' => [
+                            ['Collected', $d['fees']['now']['amount'], $d['fees']['before']['amount'], fn($v) => $short($v)],
+                            ['Payments', $d['fees']['now']['count'], $d['fees']['before']['count'], $count],
+                            ['Average payment', $d['fees']['now']['average'], $d['fees']['before']['average'], fn($v) => $fmt($v, true)],
+                            ['Biggest payment', $d['fees']['now']['biggest'], $d['fees']['before']['biggest'], fn($v) => $fmt($v, true)],
+                            ['Students who paid', $d['fees']['now']['students'], $d['fees']['before']['students'], $count],
+                            ['Schools collecting', $d['fees']['now']['schools'], $d['fees']['before']['schools'], $count],
+                            ['Late fee charged', $d['fees']['now']['late'], $d['fees']['before']['late'], fn($v) => $short($v)],
+                            ['Given off', $d['fees']['now']['waived'], $d['fees']['before']['waived'], fn($v) => $short($v)],
+                        ],
+                    ])
+                </div>
+
                 <div class="sa-card p-5 min-w-0 rp-tall">
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
                         <div>
@@ -313,12 +397,46 @@
                     'list' => $b['feesBySchool'] ?? [], 'money' => true, 'unit' => 'payment', 'color' => '#0d9488',
                     'empty' => 'No fees collected in ' . $monthLabel, 'more' => null,
                 ])
+
+                @include('livewire.super-admin.partials.reports-periods', ['title' => 'Fees', 'of' => 'fees', 'money' => true])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Fees by Type', 'sub' => 'What the money was for', 'list' => $d['fees']['types'], 'money' => true, 'unit' => 'payment', 'color' => '#0d9488',
+                    'empty' => 'No fees collected in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Fees by Class', 'sub' => 'The same class of all schools together', 'list' => $d['fees']['classes'], 'money' => true, 'unit' => 'payment', 'color' => '#0d9488',
+                    'empty' => 'No fees collected in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Latest Payments', 'sub' => 'The last ones of ' . $monthLabel, 'more' => null, 'min' => 900, 'empty' => 'No fees collected in ' . $monthLabel,
+                    'heads' => [['Student', ''], ['School', ''], ['Class', ''], ['Mode', ''], ['Receipt no.', ''], ['Date', ''], ['Amount', 'num']],
+                    'lines' => array_map(fn($p) => [$p['who'], $p['school'], $p['class'], $p['mode'], $p['no'], $p['date'], $fmt($p['amount'], true)], $d['fees']['latest']),
+                ])
             </div>
         </section>
 
         {{-- ═══════════════════════════ REVENUE ═══════════════════════════ --}}
         <section data-rp="revenue" x-show="tab === 'revenue'" style="display: none">
             <div class="rp-split">
+                <div class="min-w-0 rp-tall">
+                    @include('livewire.super-admin.partials.reports-figures', [
+                        'title' => 'Revenue in Short', 'sub' => $monthLabel . ' against ' . $versus,
+                        'figs' => [
+                            ['Received', $d['revenue']['now']['amount'], $d['revenue']['before']['amount'], fn($v) => $short($v)],
+                            ['Receipts', $d['revenue']['now']['count'], $d['revenue']['before']['count'], $count],
+                            ['Average receipt', $d['revenue']['now']['average'], $d['revenue']['before']['average'], fn($v) => $fmt($v, true)],
+                            ['Biggest receipt', $d['revenue']['now']['biggest'], $d['revenue']['before']['biggest'], fn($v) => $fmt($v, true)],
+                            ['Schools that paid', $d['revenue']['now']['schools'], $d['revenue']['before']['schools'], $count],
+                            ['A day', ($totals['revenue'] ?? 0) / max(1, $monthStats['daysGone'] ?? 1), null, fn($v) => $fmt($v, true), 'on average'],
+                            ['Best day', $monthStats['bestRevenue']['value'] ?? 0, null, fn($v) => $v ? $fmt($v, true) : '—', $monthStats['bestRevenue']['label'] ?? 'Nothing yet'],
+                            ['All time', $snapshot['revenue'] ?? 0, null, fn($v) => $short($v), 'since SuperLMS began'],
+                        ],
+                    ])
+                </div>
+
                 <div class="sa-card p-5 min-w-0 rp-tall">
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
                         <div>
@@ -356,12 +474,64 @@
                     'list' => $b['revenueBySchool'] ?? [], 'money' => true, 'unit' => 'receipt', 'color' => '#f59e0b',
                     'empty' => 'No platform revenue in ' . $monthLabel, 'more' => route('super-admin.fees'),
                 ])
+
+                @include('livewire.super-admin.partials.reports-periods', ['title' => 'Revenue', 'of' => 'revenue', 'money' => true])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Revenue by Plan', 'sub' => 'How the schools are charged', 'list' => $d['revenue']['plans'], 'money' => true, 'unit' => 'receipt', 'color' => '#f59e0b',
+                    'empty' => 'No platform revenue in ' . $monthLabel, 'more' => null,
+                ])
+
+                <div class="sa-card p-5 min-w-0">
+                    <h3 class="sa-card-title">Where It Stands</h3>
+                    <p class="sa-card-sub mb-2">Schools by whether they have paid SuperLMS</p>
+                    @php
+                        $everPaid = count(array_filter($d['schools'], fn($s) => $s['paidAll'] > 0));
+                        $paidNow  = count(array_filter($d['schools'], fn($s) => $s['revenue'] > 0));
+                    @endphp
+                    <table class="an-cmp">
+                        <thead><tr><th>Schools</th><th>Number</th></tr></thead>
+                        <tbody>
+                            @foreach ([['Paid in ' . $monthLabel, $paidNow], ['Paid before, not in ' . $monthLabel, $everPaid - $paidNow], ['Never paid', count($d['schools']) - $everPaid], ['All schools', count($d['schools'])]] as [$label, $n])
+                                <tr><td>{{ $label }}</td><td class="font-semibold">{{ number_format($n) }}</td></tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'What Each School Has Paid', 'sub' => 'In ' . $monthLabel . ' and since it joined', 'more' => route('super-admin.fees'), 'min' => 760, 'empty' => 'No schools yet',
+                    'heads' => [['School', ''], ['In the month', 'num'], ['Receipts', 'num'], ['Paid so far', 'num'], ['Last paid', 'num']],
+                    'lines' => array_map(fn($s) => [$s['name'], $dash($s['revenue'], fn($v) => $fmt($v, true)), $dash($s['receipts'], $count), $dash($s['paidAll'], fn($v) => $fmt($v, true)), $s['lastPaid'] ?? 'Never'], $schoolsBy(['paidAll', 'revenue'], true)),
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Latest Receipts', 'sub' => 'The last ones of ' . $monthLabel, 'more' => null, 'min' => 860, 'empty' => 'No platform revenue in ' . $monthLabel,
+                    'heads' => [['School', ''], ['For', ''], ['Mode', ''], ['Receipt no.', ''], ['Date', ''], ['Amount', 'num']],
+                    'lines' => array_map(fn($r) => [$r['who'], $r['for'], $r['mode'], $r['no'], $r['date'], $fmt($r['amount'], true)], $d['revenue']['latest']),
+                ])
             </div>
         </section>
 
         {{-- ═══════════════════════════ REGISTRATIONS ═══════════════════════════ --}}
         <section data-rp="registrations" x-show="tab === 'registrations'" style="display: none">
             <div class="rp-split">
+                <div class="min-w-0 rp-tall">
+                    @include('livewire.super-admin.partials.reports-figures', [
+                        'title' => 'Registrations in Short', 'sub' => $monthLabel . ' against ' . $versus,
+                        'figs' => [
+                            ['New students', $d['registrations']['now']['students'], $d['registrations']['before']['students'], $count],
+                            ['Boys', $d['registrations']['now']['boys'], $d['registrations']['before']['boys'], $count],
+                            ['Girls', $d['registrations']['now']['girls'], $d['registrations']['before']['girls'], $count],
+                            ['New teachers', $d['registrations']['now']['teachers'], $d['registrations']['before']['teachers'], $count],
+                            ['New sub-admins', $d['registrations']['now']['staff'], $d['registrations']['before']['staff'], $count],
+                            ['New drivers', $d['registrations']['now']['drivers'], $d['registrations']['before']['drivers'], $count],
+                            ['New schools', $d['registrations']['now']['schools'], $d['registrations']['before']['schools'], $count],
+                            ['Most in a day', $monthStats['busiest']['value'] ?? 0, null, $count, $monthStats['busiest']['label'] ?? 'Nothing yet'],
+                        ],
+                    ])
+                </div>
+
                 <div class="sa-card p-5 min-w-0 rp-tall">
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                         <div>
@@ -404,12 +574,80 @@
                         </tbody>
                     </table>
                 </div>
+
+                @include('livewire.super-admin.partials.reports-periods', ['title' => 'Students', 'of' => 'students', 'money' => false])
+
+                <div class="sa-card p-5 min-w-0">
+                    <div class="mb-5">
+                        <h3 class="sa-card-title">Boys and Girls</h3>
+                        <p class="sa-card-sub">Among the new students of {{ $monthLabel }}</p>
+                    </div>
+                    @php $r = $d['registrations']['now']; $unsaid = max(0, $r['students'] - $r['boys'] - $r['girls']); @endphp
+                    @if ($r['students'] > 0)
+                        @include('livewire.super-admin.partials.dash-donut', [
+                            'segments' => array_merge([['label' => 'Boys', 'value' => $r['boys'], 'color' => '#0d9488'], ['label' => 'Girls', 'value' => $r['girls'], 'color' => '#5eead4']],
+                                $unsaid ? [['label' => 'Not given', 'value' => $unsaid, 'color' => '#cbd5e1']] : []),
+                            'center' => number_format($r['students']), 'centerLabel' => 'Students', 'size' => 150, 'legend' => true, 'format' => $count,
+                        ])
+                    @else
+                        <p class="py-16 text-center text-sm text-gray-400">No new students in {{ $monthLabel }}</p>
+                    @endif
+                </div>
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'New Students by Class', 'sub' => 'The same class of all schools together', 'list' => $d['registrations']['classes'], 'money' => false, 'unit' => null, 'color' => '#0d9488',
+                    'empty' => 'No new students in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Schools and Their People', 'sub' => 'Who joined in ' . $monthLabel . ' and how many there are now', 'more' => route('super-admin.schools'), 'min' => 760, 'empty' => 'No schools yet',
+                    'heads' => [['School', ''], ['New students', 'num'], ['New teachers', 'num'], ['All students', 'num'], ['All teachers', 'num']],
+                    'lines' => array_map(fn($s) => [$s['name'], $dash($s['students'], $count), $dash($s['teachers'], $count), $count($s['studentsAll']), $count($s['teachersAll'])], $schoolsBy(['students', 'teachers', 'studentsAll'], true)),
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Latest to Join', 'sub' => 'The last students and teachers of ' . $monthLabel, 'more' => null, 'min' => 640, 'empty' => 'Nobody joined in ' . $monthLabel,
+                    'heads' => [['Name', ''], ['Who', ''], ['School', ''], ['Joined', 'num']],
+                    'lines' => array_map(fn($u) => [$u['who'], ['tag' => $u['type'], 'tone' => $u['type'] === 'Teacher' ? '' : 'teal'], $u['school'], $u['date']], $d['registrations']['latest']),
+                ])
             </div>
         </section>
 
         {{-- ═══════════════════════════ SUPPORT & ENQUIRIES ═══════════════════════════ --}}
         <section data-rp="support" x-show="tab === 'support'" style="display: none">
-            <div class="rp-two">
+            <div class="rp-split">
+                <div class="min-w-0 rp-tall">
+                    @include('livewire.super-admin.partials.reports-figures', [
+                        'title' => 'Support and Enquiries in Short', 'sub' => $monthLabel . ' against ' . $versus,
+                        'figs' => [
+                            ['Tickets', $d['support']['now']['tickets'], $d['support']['before']['tickets'], $count],
+                            ['Replied', $d['support']['now']['replied'], $d['support']['before']['replied'], $count],
+                            ['Schools that wrote', $d['support']['now']['schools'], $d['support']['before']['schools'], $count],
+                            ['Waiting for a reply', $d['support']['open'], null, $count, 'of every month'],
+                            ['Demo requests', $d['support']['now']['demos'], $d['support']['before']['demos'], $count],
+                            ['Demos booked', $d['support']['now']['booked'], $d['support']['before']['booked'], $count],
+                            ['Messages', $d['support']['now']['contacts'], $d['support']['before']['contacts'], $count],
+                            ['Longest wait', $d['support']['waiting'][0]['days'] ?? 0, null, fn($v) => $v . ' ' . \Illuminate\Support\Str::plural('day', $v), $d['support']['waiting'][0]['school'] ?? 'Nothing waiting'],
+                        ],
+                    ])
+                </div>
+
+                <div class="sa-card p-5 min-w-0 rp-tall">
+                    <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="sa-card-title">Support & Enquiries · Day by Day</h3>
+                            <p class="sa-card-sub">{{ $monthLabel }} · click a bar for who wrote</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs text-gray-500">
+                            <span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#0d9488"></span>Enquiries · {{ number_format($totals['enquiries'] ?? 0) }}</span>
+                            <span class="flex items-center gap-1.5"><span class="sa-dot" style="background:#111827"></span>Tickets · {{ number_format($totals['support'] ?? 0) }}</span>
+                        </div>
+                    </div>
+                    <div class="rp-chart" wire:ignore wire:key="chart-reportSupportChart">
+                        <canvas id="reportSupportChart"></canvas>
+                    </div>
+                </div>
+
                 @php $sup = $b['support'] ?? ['total' => 0, 'replied' => 0, 'pending' => 0, 'topics' => []]; @endphp
                 <div class="sa-card p-5 min-w-0 flex flex-col">
                     <div class="flex items-start gap-3 mb-4">
@@ -476,6 +714,40 @@
                         <span class="font-semibold text-gray-900 tabular-nums">{{ number_format($snapshot['enquiries'] ?? 0) }}</span>
                     </div>
                 </div>
+
+                @include('livewire.super-admin.partials.reports-periods', ['title' => 'Enquiries', 'of' => 'enquiries', 'money' => false])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Demo Requests by Status', 'sub' => 'Where the demos of ' . $monthLabel . ' stand', 'list' => $d['support']['statuses'], 'money' => false, 'unit' => null, 'color' => '#0d9488',
+                    'empty' => 'No demo requests in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Demo Requests by City', 'sub' => 'Where the schools are', 'list' => $d['support']['cities'], 'money' => false, 'unit' => null, 'color' => '#0d9488',
+                    'empty' => 'No demo requests in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Demo Requests by School Size', 'sub' => 'Students they said they have', 'list' => $d['support']['sizes'], 'money' => false, 'unit' => null, 'color' => '#0d9488',
+                    'empty' => 'No demo requests in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-top-list', [
+                    'title' => 'Messages by Subject', 'sub' => 'What people wrote about', 'list' => $d['support']['subjects'], 'money' => false, 'unit' => null, 'color' => '#0d9488',
+                    'empty' => 'No messages in ' . $monthLabel, 'more' => null,
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Tickets Waiting for a Reply', 'sub' => 'Of every month, the longest wait first', 'more' => route('super-admin.support'), 'min' => 760, 'empty' => 'No ticket is waiting',
+                    'heads' => [['School', ''], ['Topic', ''], ['What they asked', ''], ['Came on', 'num'], ['Waiting', 'num']],
+                    'lines' => array_map(fn($t) => [$t['school'], $t['topic'], $t['text'] ?: '—', $t['date'], ['tag' => $t['days'] === 0 ? 'Today' : $t['days'] . ' ' . \Illuminate\Support\Str::plural('day', $t['days']), 'tone' => $t['days'] > 2 ? 'rose' : 'amber']], $d['support']['waiting']),
+                ])
+
+                @include('livewire.super-admin.partials.reports-table', [
+                    'title' => 'Latest Enquiries', 'sub' => 'The last ones of ' . $monthLabel . ' from superlms.in', 'more' => route('super-admin.enquiries'), 'min' => 860, 'empty' => 'No enquiries in ' . $monthLabel,
+                    'heads' => [['Name', ''], ['Kind', ''], ['School or subject', ''], ['Phone', ''], ['Status', ''], ['Came on', 'num']],
+                    'lines' => array_map(fn($e) => [$e['who'], ['tag' => $e['type'], 'tone' => $e['type'] === 'Demo' ? 'teal' : 'blue'], $e['about'], $e['phone'], $e['state'] ?? '—', $e['at']], $d['support']['latest']),
+                ])
             </div>
         </section>
 
@@ -532,7 +804,7 @@
                                 @foreach (['students', 'teachers', 'schools'] as $m)
                                     <td class="text-center px-3 py-2.5 tabular-nums">
                                         @if ($row[$m] > 0)
-                                            <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open" style="margin:0">{{ $row[$m] }}</button>
+                                            <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open">{{ $row[$m] }}</button>
                                         @else
                                             <span class="text-gray-300">—</span>
                                         @endif
@@ -545,7 +817,7 @@
                                                 <div class="h-full rounded-full" style="width: {{ $pct }}%; background: {{ $barColor }}"></div>
                                             </div>
                                             @if ($row[$m] > 0)
-                                                <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open whitespace-nowrap" style="margin:0">₹{{ number_format($row[$m]) }}</button>
+                                                <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open">₹{{ number_format($row[$m]) }}</button>
                                             @else
                                                 <span class="text-gray-300 whitespace-nowrap">—</span>
                                             @endif
@@ -555,7 +827,7 @@
                                 @foreach (['support', 'enquiries'] as $m)
                                     <td class="text-center {{ $m === 'enquiries' ? 'px-5' : 'px-3' }} py-2.5 tabular-nums">
                                         @if ($row[$m] > 0)
-                                            <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open" style="margin:0">{{ $row[$m] }}</button>
+                                            <button wire:click="openDetail('{{ $row['date'] }}', '{{ $m }}')" class="rp-open">{{ $row[$m] }}</button>
                                         @else
                                             <span class="text-gray-300">—</span>
                                         @endif
@@ -645,7 +917,7 @@
         </div>
     @endif
 
-    {{-- The three charts, kept drawn through every re-render (see partials.dash-charts-js).
+    {{-- The four charts, kept drawn through every re-render (see partials.dash-charts-js).
          A bar or point opens that day's detail. --}}
     @include('livewire.super-admin.partials.dash-charts-js')
     <script>
@@ -728,6 +1000,26 @@
                         onClick: (evt, els, chart) => {
                             const hit = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
                             opener(p, i => i === 0 ? 'students' : 'teachers')(evt, hit, chart);
+                        },
+                        plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: titles(p) }) },
+                        scales: { x: x, y: yCount }
+                    }
+                }),
+                reportSupportChart: p => ({
+                    type: 'bar',
+                    data: {
+                        labels: p.labels || [],
+                        datasets: [
+                            { label: 'Enquiries', data: p.enquiries || [], backgroundColor: TEAL, borderRadius: 6, borderSkipped: false, barPercentage: 0.7, categoryPercentage: 0.6, maxBarThickness: 12 },
+                            { label: 'Tickets', data: p.support || [], backgroundColor: INK, borderRadius: 6, borderSkipped: false, barPercentage: 0.7, categoryPercentage: 0.6, maxBarThickness: 12 }
+                        ]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        onClick: (evt, els, chart) => {
+                            const hit = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+                            opener(p, i => i === 0 ? 'enquiries' : 'support')(evt, hit, chart);
                         },
                         plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: titles(p) }) },
                         scales: { x: x, y: yCount }

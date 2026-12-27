@@ -90,8 +90,7 @@
         <section class="sa-card min-w-0">
             <div class="p-5 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <div class="min-w-0 flex-1" style="flex-basis: 260px">
-                    <h3 class="sa-card-title">Razorpay Payout @if ($rzpTest)<span class="pr-tag warn ml-1">Test keys</span>@endif</h3>
-                    <p class="sa-card-sub">{{ $going ? $money($going->amount) . ' is on its way to the bank. It shows as paid once the bank confirms.' : ($toPay ? $money($left) . ' to ' . ($salaryPerson->bank_account_no ? ($salaryPerson->bank_name ?: 'account') . ' ••' . substr($salaryPerson->bank_account_no, -4) : 'the bank: no account saved yet') : 'Transfers of this month') }}</p>
+                    <p class="text-sm font-medium" style="color:#1d352d">{{ $going ? $money($going->amount) . ' is on its way to the bank. It shows as paid once the bank confirms.' : ($toPay ? $money($left) . ' to ' . ($salaryPerson->bank_account_no ? ($salaryPerson->bank_name ?: 'account') . ' ••' . substr($salaryPerson->bank_account_no, -4) : 'the bank: no account saved yet') : 'Transfers of this month') }} @if ($rzpTest)<span class="pr-tag warn ml-1">Test keys</span>@endif</p>
                 </div>
                 @if ($toPay)
                     <ol class="pr-steps">@foreach (['Review', 'Email code', 'Mobile code', 'Bank transfer'] as $i => $step)<li><i>{{ $i + 1 }}</i>{{ $step }}</li>@endforeach</ol>

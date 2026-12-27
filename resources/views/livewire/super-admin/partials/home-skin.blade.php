@@ -280,6 +280,7 @@
     .sd-bar:hover .sd-bar-t > i { background: #0f766e; }
     .sd-bar-tip { position: absolute; left: 50%; bottom: calc(var(--p) + 5px); transform: translate(-50%, 4px); padding: 2px 7px; border-radius: 999px; background: #0c2620; color: #fff; font-size: 10.5px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 2; }
     .sd-bar:hover .sd-bar-tip { opacity: 1; transform: translate(-50%, 0); }
+    .sd-bars.is-said .sd-bar-tip { opacity: 1; transform: translate(-50%, 0); background: none; color: #44544f; padding: 0; }
     .sd-bar > b { font-size: 10.5px; font-weight: 500; color: #95a39e; white-space: nowrap; overflow: hidden; max-width: 100%; text-overflow: clip; }
     @media (max-width: 479px) { .sd-bars.sd-12 .sd-bar:nth-child(even) > b { visibility: hidden; } }
     .sd-logo { width: 64px; height: 64px; border-radius: 18px; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--sk-teal-50); color: var(--sk-teal-700); font-family: var(--sk-display); font-size: 24px; font-weight: 800; border: 1px solid #eef1f0; }

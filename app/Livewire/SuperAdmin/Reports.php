@@ -9,6 +9,7 @@ use App\Models\SuperAdmin\SuperAdminFeeReceipt;
 use App\Models\User;
 use App\Models\WebsiteContact;
 use App\Models\WebsiteDemo;
+use App\Support\ReportDetails;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -18,7 +19,8 @@ use Livewire\Component;
  * sparkline), the money and registrations day by day as charts, where the
  * money came from (payment mode, school), support and enquiries, the
  * all-time totals and the day-by-day table (also as a CSV). Every figure
- * opens who or what made it up.
+ * opens who or what made it up. Under each section are its deeper figures
+ * (App\Support\ReportDetails).
  */
 class Reports extends Component
 {
@@ -52,6 +54,9 @@ class Reports extends Component
 
     /** Where the month's money and people came from (payment modes, schools, support, enquiries). */
     public array $breakdowns = [];
+
+    /** Each section's deeper figures (App\Support\ReportDetails). */
+    public array $details = [];
 
     /** The month in a few lines: active days, best days, averages. */
     public array $monthStats = [];
@@ -292,16 +297,17 @@ class Reports extends Component
 
         $this->rows = $rows;
 
-        $this->loadPrevious($start);
+        $before = $this->loadPrevious($start);
         $this->loadBreakdowns($start, $end);
+        $this->details = ReportDetails::build([$start, $end], $before, $rows, $this->monthOptions);
     }
 
     /**
      * The month before, to set the chosen one against: for this month only
      * its first as many days as have gone by, so half a month is never put
-     * against a whole one.
+     * against a whole one. Returns its first and last moment.
      */
-    private function loadPrevious(Carbon $start): void
+    private function loadPrevious(Carbon $start): array
     {
         $prevStart = $start->copy()->subMonthNoOverflow()->startOfMonth();
         $prevEnd   = $prevStart->copy()->endOfMonth();
@@ -314,6 +320,8 @@ class Reports extends Component
         }
 
         $this->prevTotals = $this->rangeTotals($prevStart, $prevEnd);
+
+        return [$prevStart, $prevEnd];
     }
 
     /** Where the month's money and people came from. */
