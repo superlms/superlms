@@ -283,12 +283,12 @@ class SuperAdminPagesLookTest extends TestCase
         $this->assertStringNotContainsString('rounded-full bg-amber-50', $html);
         $this->assertStringNotContainsString('Reaches recipients on both', $text);
 
-        // The detail is a slide-in in the Announcement view's look.
+        // The detail is a slide-in as plain as the Add form (2026-12-27).
         $detail = preg_replace('/\s+/', ' ', strip_tags($page->call('viewCampaign', 1)->html()));
         $detail = preg_replace('/\s*·\s*/u', ' · ', $detail);
         $this->assertStringContainsString('Notification Details', $detail);
-        $this->assertStringContainsString('Audience All Schools Students, Teachers Reach 117 recipients · 0 app devices · 0 web inboxes', $detail);
-        $page->call('closeView');
+        $this->assertStringContainsString('Who received this? Schools : All Schools Recipient types : Students, Teachers Recipients : 117 App devices : 0 Web inboxes : 0 App delivery : No reachable devices', $detail);
+        $page->assertSeeHtml('readonly value="Exam week"')->call('closeView');
 
         $page->call('openCompose')
             ->assertSet('composing', true)
