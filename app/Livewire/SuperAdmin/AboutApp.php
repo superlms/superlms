@@ -2,6 +2,7 @@
 
 namespace App\Livewire\SuperAdmin;
 
+use App\Livewire\SuperAdmin\Concerns\SavesOnlyChanges;
 use App\Models\AboutApp as AboutAppModel;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Url;
@@ -11,6 +12,7 @@ use WireUi\Traits\WireUiActions;
 
 class AboutApp extends Component
 {
+    use SavesOnlyChanges { hasChanges as private valuesChanged; }
     use WithFileUploads, WireUiActions;
 
     // A tab switch is one step for the header's Back.
@@ -55,6 +57,7 @@ class AboutApp extends Component
     public       $editDocumentIndex = null;
 
     // ─── Delete Confirmations ─────────────────────────────────────────────────
+    public $pendingDeleteContentIndex  = null;
     public $pendingDeleteContactIndex  = null;
     public $pendingDeleteTeamIndex     = null;
     public $pendingDeleteSocialIndex   = null;
@@ -115,10 +118,21 @@ class AboutApp extends Component
 
     public function removeContentSection($index): void
     {
-        if (count($this->content) > 1) {
-            unset($this->content[$index]);
+        $this->pendingDeleteContentIndex = $index;
+    }
+
+    public function executeRemoveContentSection(): void
+    {
+        if ($this->pendingDeleteContentIndex !== null && count($this->content) > 1) {
+            unset($this->content[$this->pendingDeleteContentIndex]);
             $this->content = array_values($this->content);
         }
+        $this->pendingDeleteContentIndex = null;
+    }
+
+    public function cancelRemoveContentSection(): void
+    {
+        $this->pendingDeleteContentIndex = null;
     }
 
     // ─── Contact ──────────────────────────────────────────────────────────────
@@ -152,8 +166,9 @@ class AboutApp extends Component
             $this->contact_details[] = $this->newContact;
         }
 
+        $editing = $this->editContactIndex !== null;
         $this->closeContactModal();
-        $this->notification()->success($this->editContactIndex !== null ? 'Contact updated!' : 'Contact added!');
+        $this->notification()->success($editing ? 'Contact updated!' : 'Contact added!');
     }
 
     public function removeContact($index): void
@@ -217,9 +232,7 @@ class AboutApp extends Component
         if ($this->newTeamMemberImage) {
             // Delete old image if editing
             if ($this->editTeamIndex !== null && !empty($this->core_team[$this->editTeamIndex]['image'])) {
-                Storage::disk('s3')->delete(
-                    ltrim(parse_url($this->core_team[$this->editTeamIndex]['image'], PHP_URL_PATH), '/')
-                );
+                $this->dropFile($this->core_team[$this->editTeamIndex]['image']);
             }
             $path = $this->newTeamMemberImage->store('superadmin/team-members', 's3');
             Storage::disk('s3')->setVisibility($path, 'public');
@@ -235,8 +248,9 @@ class AboutApp extends Component
             $this->core_team[] = $member;
         }
 
+        $editing = $this->editTeamIndex !== null;
         $this->closeTeamModal();
-        $this->notification()->success($this->editTeamIndex !== null ? 'Team member updated!' : 'Team member added!');
+        $this->notification()->success($editing ? 'Team member updated!' : 'Team member added!');
     }
 
     public function removeTeamMember($index): void
@@ -248,9 +262,7 @@ class AboutApp extends Component
     {
         if ($this->pendingDeleteTeamIndex !== null) {
             if (!empty($this->core_team[$this->pendingDeleteTeamIndex]['image'])) {
-                Storage::disk('s3')->delete(
-                    ltrim(parse_url($this->core_team[$this->pendingDeleteTeamIndex]['image'], PHP_URL_PATH), '/')
-                );
+                $this->dropFile($this->core_team[$this->pendingDeleteTeamIndex]['image']);
             }
             unset($this->core_team[$this->pendingDeleteTeamIndex]);
             $this->core_team = array_values($this->core_team);
@@ -311,8 +323,9 @@ class AboutApp extends Component
             $this->social_media[] = $social;
         }
 
+        $editing = $this->editSocialIndex !== null;
         $this->closeSocialModal();
-        $this->notification()->success($this->editSocialIndex !== null ? 'Social media updated!' : 'Social media added!');
+        $this->notification()->success($editing ? 'Social media updated!' : 'Social media added!');
     }
 
     public function removeSocialMedia($index): void
@@ -372,9 +385,7 @@ class AboutApp extends Component
         if ($this->newDocumentFile) {
             // Delete old file if editing
             if ($this->editDocumentIndex !== null && !empty($this->documents[$this->editDocumentIndex]['file_path'])) {
-                Storage::disk('s3')->delete(
-                    ltrim(parse_url($this->documents[$this->editDocumentIndex]['file_path'], PHP_URL_PATH), '/')
-                );
+                $this->dropFile($this->documents[$this->editDocumentIndex]['file_path']);
             }
             $extension = $this->newDocumentFile->getClientOriginalExtension();
             $path = $this->newDocumentFile->store('superadmin/app/documents', 's3');
@@ -394,8 +405,9 @@ class AboutApp extends Component
             $this->documents[] = $doc;
         }
 
+        $editing = $this->editDocumentIndex !== null;
         $this->closeDocumentModal();
-        $this->notification()->success($this->editDocumentIndex !== null ? 'Document updated!' : 'Document added!');
+        $this->notification()->success($editing ? 'Document updated!' : 'Document added!');
     }
 
     public function removeDocument($index): void
@@ -407,9 +419,7 @@ class AboutApp extends Component
     {
         if ($this->pendingDeleteDocumentIndex !== null) {
             if (!empty($this->documents[$this->pendingDeleteDocumentIndex]['file_path'])) {
-                Storage::disk('s3')->delete(
-                    ltrim(parse_url($this->documents[$this->pendingDeleteDocumentIndex]['file_path'], PHP_URL_PATH), '/')
-                );
+                $this->dropFile($this->documents[$this->pendingDeleteDocumentIndex]['file_path']);
             }
             unset($this->documents[$this->pendingDeleteDocumentIndex]);
             $this->documents = array_values($this->documents);
@@ -425,8 +435,62 @@ class AboutApp extends Component
 
     // ─── Save ─────────────────────────────────────────────────────────────────
 
+    /** What is saved now (SavesOnlyChanges) — as mount() puts it on the page. */
+    public function savedValues(): array
+    {
+        $saved = $this->aboutApp;
+
+        return [
+            'heading'         => $saved?->heading,
+            'sub_heading'     => $saved?->sub_heading,
+            'content'         => $saved ? ($saved->content ?? []) : [['title' => '', 'description' => '']],
+            'company_name'    => $saved?->company_name,
+            'company_cin'     => $saved?->company_cin,
+            'contact_details' => $saved?->contact_details ?? [],
+            'address'         => $saved?->address,
+            'core_team'       => $saved?->core_team ?? [],
+            'social_media'    => $saved?->social_media ?? [],
+            'documents'       => $saved?->documents ?? [],
+        ];
+    }
+
+    /** A picked logo is a change too. */
+    public function hasChanges(): bool
+    {
+        return $this->logo || $this->valuesChanged();
+    }
+
+    /** The photos and documents of a team and a document list. */
+    private static function files(?array $team, ?array $documents): array
+    {
+        return array_values(array_filter([...array_column($team ?? [], 'image'), ...array_column($documents ?? [], 'file_path')]));
+    }
+
+    private function deleteFile(string $url): void
+    {
+        Storage::disk('s3')->delete(ltrim(parse_url($url, PHP_URL_PATH), '/'));
+    }
+
+    /**
+     * A photo or document taken off the page. One that is saved goes only
+     * with Save — else Cancel would leave the live page with a dead file.
+     */
+    private function dropFile(string $url): void
+    {
+        if (! in_array($url, self::files($this->aboutApp?->core_team, $this->aboutApp?->documents), true)) {
+            $this->deleteFile($url);
+        }
+    }
+
     public function save(): void
     {
+        // Nothing changed: nothing to save.
+        if ($this->aboutApp && ! $this->hasChanges()) {
+            $this->activeTab = 'view';
+
+            return;
+        }
+
         $this->validate([
             'heading'     => 'required|string|max:255',
             'sub_heading'  => 'nullable|string|max:500',
@@ -462,10 +526,17 @@ class AboutApp extends Component
                 $this->logoPreview = $data['logo'];
             }
 
+            $before = self::files($this->aboutApp?->core_team, $this->aboutApp?->documents);
+
             if ($this->aboutApp) {
                 $this->aboutApp->update($data);
             } else {
                 $this->aboutApp = AboutAppModel::create($data);
+            }
+
+            // Files no longer on the saved page.
+            foreach (array_diff($before, self::files($this->core_team, $this->documents)) as $url) {
+                $this->deleteFile($url);
             }
 
             $this->notification()->success('About App saved successfully!');

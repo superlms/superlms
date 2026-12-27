@@ -584,9 +584,9 @@ class SuperAdminPagesLookTest extends TestCase
         $this->assertStringContainsString('min-h-screen bg-gray-50', $html);
         $this->assertStringContainsString('Content 2 sections S.No Section 1 Who we are A school app. 2 What we do Everything a school needs.', $text);
         $this->assertStringContainsString('Contact Details 2 entries Type Detail Email hello@superlms.in Address Aligarh, UP', $text);
-        $this->assertStringContainsString('Our Core Team 1 members S.No Member Position Profile 1 A Asha Founder View Profile ↗', $text);
-        $this->assertStringContainsString('Follow Us On Social Media 1 links S.No Platform Link 1 instagram https://instagram.com/superlms', $text);
-        $this->assertStringContainsString('Documents 1 file(s) S.No Document Size Actions 1 pdf Brochure 200 KB', $text);
+        $this->assertStringContainsString('Our Core Team 1 members A Asha Founder', $text);
+        $this->assertStringContainsString('Follow Us On Social Media 1 links instagram https://instagram.com/superlms', $text);
+        $this->assertStringContainsString('Documents 1 file(s) Brochure PDF · 200 KB', $text);
         // No gradient headers, shadows or hover lift left on the view.
         $view = substr($html, 0, strpos($html, 'Brochure'));
         foreach (['bg-gradient-to-r', 'shadow-md', 'hover:-translate-y'] as $gone) {

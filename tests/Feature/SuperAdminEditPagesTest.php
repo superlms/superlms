@@ -241,7 +241,7 @@ class SuperAdminEditPagesTest extends TestCase
             $html = $page->html();
             $text = $this->text($html);
 
-            $this->assertStringContainsString($title . ' 2 sections · last updated becomes 12 Oct 2026 when you save Cancel Save', html_entity_decode($text), $component);
+            $this->assertStringContainsString($title . ' 2 sections Cancel Save', html_entity_decode($text), $component);
             // The Students list's look: a white card on the grey page with a
             // quiet S.No / Heading & Text / Actions header row.
             $this->assertStringContainsString('class="min-h-screen bg-gray-50"', $html);
@@ -255,6 +255,14 @@ class SuperAdminEditPagesTest extends TestCase
             foreach (['bg-gradient-to-r', 'rounded-2xl border border-gray-200 shadow-sm', 'border-dashed'] as $gone) {
                 $this->assertStringNotContainsString($gone, $html, $component);
             }
+
+            // Save is off while nothing is changed, and the date stays then.
+            $this->assertSame(2, preg_match_all('/wire:click="save"[^>]*\sdisabled(="disabled")?\s/', $html), $component);
+            $this->assertStringNotContainsString('last updated becomes', $html);
+            Livewire::test($component)->call('switchTab', 'edit')->call('save')->assertSet('activeTab', 'view');
+            $this->assertSame('2026-10-01', substr(DB::table($table)->value('last_updated'), 0, 10));
+            $changed = Livewire::test($component)->call('switchTab', 'edit')->set('sections.0.desc', 'One!')->html();
+            $this->assertSame(0, preg_match_all('/wire:click="save"[^>]*\sdisabled(="disabled")?\s/', $changed), $component);
 
             // Same adds, removes and save.
             $page->call('addSection')
@@ -298,12 +306,12 @@ class SuperAdminEditPagesTest extends TestCase
         $text = $this->text($html);
 
         // Each part a white card in the Students list's look (2026-10-14).
-        foreach (['Edit About App Everything on this page is saved together with Save Cancel Save', 'Basic Information',
+        foreach (['Edit About App Cancel Save', 'Basic Information',
                   'Content Sections 1 section S.No Title & Text Actions', 'Add section',
                   'Contact Details Add contact S.No Type Value Actions 1 Email hello@superlms.in',
-                  'Core Team Add member S.No Member Position Actions 1 A Asha Started it. Founder',
-                  'Social Media Add link S.No Platform Link Actions 1 instagram https://instagram.com/superlms',
-                  'Documents PDF, DOC or DOCX · up to 2 MB each Add document S.No Document Type · Size Actions 1 Brochure PDF · 200 KB'] as $seen) {
+                  'Core Team Add member A Asha Founder Started it.',
+                  'Social Media Add link instagram https://instagram.com/superlms',
+                  'Documents PDF, DOC or DOCX · up to 2 MB each Add document Brochure PDF · 200 KB'] as $seen) {
             $this->assertStringContainsString($seen, html_entity_decode($text));
         }
         foreach (['wire:model.defer="heading"', 'wire:model.defer="company_cin"', 'wire:model="logo"', 'wire:model="content.0.title"',
@@ -324,6 +332,26 @@ class SuperAdminEditPagesTest extends TestCase
         $row = DB::table('about_apps')->first();
         $this->assertSame('About Us', $row->heading);
         $this->assertSame(['Who we are', 'What we do'], array_column(json_decode($row->content, true), 'title'));
+
+        // A section goes only after the pop-up's yes.
+        $page = Livewire::test(AboutApp::class)->call('setTab', 'edit')->call('removeContentSection', 0)
+            ->assertSee('Delete section?')->assertCount('content', 2)
+            ->call('cancelRemoveContentSection')->assertDontSee('Delete section?')->assertCount('content', 2)
+            ->call('removeContentSection', 0)->call('executeRemoveContentSection')->assertCount('content', 1);
+        $this->assertSame('What we do', $page->get('content.0.title'));
+
+        // A document's file goes with Save, not before (Cancel keeps the live page whole).
+        $disk = \Illuminate\Support\Facades\Storage::fake('s3');
+        $disk->put('b.pdf', 'x');
+        $page->call('removeDocument', 0)->call('executeRemoveDocument')->assertCount('documents', 0);
+        $disk->assertExists('b.pdf');
+        $page->call('save')->assertSet('activeTab', 'view');
+        $disk->assertMissing('b.pdf');
+
+        // Nothing changed: Save leaves the record alone.
+        DB::table('about_apps')->update(['updated_at' => '2026-01-01 00:00:00']);
+        Livewire::test(AboutApp::class)->call('setTab', 'edit')->call('save')->assertSet('activeTab', 'view');
+        $this->assertSame('2026-01-01 00:00:00', DB::table('about_apps')->value('updated_at'));
     }
 
     public function test_policy_and_about_pages_run_across_the_page_with_one_header_height(): void

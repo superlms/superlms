@@ -81,8 +81,6 @@
                 $avCard = 'bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden';
                 $avHead = 'px-5 py-3.5 border-b border-gray-100 flex items-baseline justify-between gap-3';
                 $avTh   = 'px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider';
-                $avThC  = 'px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider';
-                $avEye  = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>';
             @endphp
             <div class="p-4 sm:p-6 space-y-5">
 
@@ -131,50 +129,7 @@
                             <h2 class="text-sm font-semibold text-gray-800">Our Core Team</h2>
                             <span class="text-xs text-gray-400">{{ count($aboutApp->core_team) }} members</span>
                         </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full min-w-[560px] table-fixed">
-                                <thead class="bg-gray-50 border-b border-gray-200">
-                                    <tr>
-                                        <th class="{{ $avTh }} w-16">S.No</th>
-                                        <th class="{{ $avTh }}">Member</th>
-                                        <th class="{{ $avTh }} w-48">Position</th>
-                                        <th class="{{ $avThC }} w-32">Profile</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-gray-100">
-                                    @foreach ($aboutApp->core_team as $i => $member)
-                                        <tr class="hover:bg-gray-50/60 transition-colors">
-                                            <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $i + 1 }}</td>
-                                            <td class="px-4 py-3">
-                                                <div class="flex items-center gap-3 min-w-0">
-                                                    @if (!empty($member['image']))
-                                                        <img src="{{ $member['image'] }}" alt="" class="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0">
-                                                    @else
-                                                        <div class="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                                                            <span class="text-xs font-semibold text-indigo-600">{{ strtoupper(substr($member['name'] ?? 'M', 0, 1)) }}</span>
-                                                        </div>
-                                                    @endif
-                                                    <div class="min-w-0">
-                                                        <p class="text-sm font-semibold text-gray-900 truncate">{{ $member['name'] ?? '' }}</p>
-                                                        @if (!empty($member['description']))
-                                                            <p class="text-xs text-gray-400 truncate" title="{{ $member['description'] }}">{{ $member['description'] }}</p>
-                                                        @endif
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td class="px-4 py-3 text-sm text-gray-700 truncate">{{ $member['position'] ?? '—' }}</td>
-                                            <td class="px-4 py-3 text-center">
-                                                @if (!empty($member['link']))
-                                                    <a href="{{ $member['link'] }}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-blue-600 hover:underline">View Profile ↗</a>
-                                                @else
-                                                    <span class="text-sm text-gray-300">—</span>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
+                        @include('livewire.super-admin.partials.about-cards', ['kind' => 'team', 'items' => $aboutApp->core_team])
                     </div>
                 @endif
 
@@ -185,40 +140,7 @@
                             <h2 class="text-sm font-semibold text-gray-800">Follow Us On Social Media</h2>
                             <span class="text-xs text-gray-400">{{ count($aboutApp->social_media) }} links</span>
                         </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full min-w-[560px] table-fixed">
-                                <thead class="bg-gray-50 border-b border-gray-200">
-                                    <tr>
-                                        <th class="{{ $avTh }} w-16">S.No</th>
-                                        <th class="{{ $avTh }} w-48">Platform</th>
-                                        <th class="{{ $avTh }}">Link</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-gray-100">
-                                    @foreach ($aboutApp->social_media as $i => $social)
-                                        <tr class="hover:bg-gray-50/60 transition-colors">
-                                            <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $i + 1 }}</td>
-                                            <td class="px-4 py-3">
-                                                <div class="flex items-center gap-2.5 min-w-0">
-                                                    <span class="w-6 h-6 flex items-center justify-center flex-shrink-0">
-                                                        @if (!empty($social['icon']))
-                                                            <img src="{{ $social['icon'] }}" alt="" class="w-full h-full object-contain">
-                                                        @else
-                                                            <x-social-platform-icon :platform="$social['platform'] ?? ''" class="w-full h-full block" />
-                                                        @endif
-                                                    </span>
-                                                    <span class="text-sm font-medium text-gray-900 capitalize truncate">{{ $social['platform'] ?? '' }}</span>
-                                                </div>
-                                            </td>
-                                            <td class="px-4 py-3">
-                                                <a href="{{ $social['url'] ?? '#' }}" target="_blank" rel="noopener noreferrer"
-                                                    class="block text-sm text-blue-600 hover:underline truncate" title="{{ $social['url'] ?? '' }}">{{ $social['url'] ?? '' }}</a>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
+                        @include('livewire.super-admin.partials.about-cards', ['kind' => 'social', 'items' => $aboutApp->social_media])
                     </div>
                 @endif
 
@@ -229,51 +151,7 @@
                             <h2 class="text-sm font-semibold text-gray-800">Documents</h2>
                             <span class="text-xs text-gray-400">{{ count($aboutApp->documents) }} file(s)</span>
                         </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full min-w-[560px] table-fixed">
-                                <thead class="bg-gray-50 border-b border-gray-200">
-                                    <tr>
-                                        <th class="{{ $avTh }} w-16">S.No</th>
-                                        <th class="{{ $avTh }}">Document</th>
-                                        <th class="{{ $avTh }} w-28">Size</th>
-                                        <th class="{{ $avThC }} w-24">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-gray-100">
-                                    @foreach ($aboutApp->documents as $i => $doc)
-                                        @php
-                                            $ext = strtolower($doc['file_type'] ?? '');
-                                            $extTile = match (true) {
-                                                $ext === 'pdf'                 => 'bg-red-50 text-red-600',
-                                                in_array($ext, ['doc', 'docx']) => 'bg-blue-50 text-blue-600',
-                                                default                        => 'bg-gray-100 text-gray-600',
-                                            };
-                                        @endphp
-                                        <tr class="hover:bg-gray-50/60 transition-colors">
-                                            <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $i + 1 }}</td>
-                                            <td class="px-4 py-3">
-                                                <div class="flex items-center gap-3 min-w-0">
-                                                    <span class="w-9 h-9 rounded-lg {{ $extTile }} flex flex-col items-center justify-center flex-shrink-0">
-                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                                                        <span class="text-[8px] font-bold leading-none mt-0.5 uppercase">{{ $doc['file_type'] ?? 'FILE' }}</span>
-                                                    </span>
-                                                    <span class="text-sm font-semibold text-gray-900 truncate" title="{{ $doc['title'] ?? '' }}">{{ $doc['title'] ?? 'Document' }}</span>
-                                                </div>
-                                            </td>
-                                            <td class="px-4 py-3 text-sm text-gray-500">{{ !empty($doc['file_size']) ? number_format($doc['file_size'] / 1024, 0) . ' KB' : '—' }}</td>
-                                            <td class="px-4 py-3">
-                                                <div class="flex items-center justify-center">
-                                                    @if (!empty($doc['file_path']))
-                                                        <a href="{{ $doc['file_path'] }}" target="_blank" rel="noopener noreferrer" title="View"
-                                                            class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">{!! $avEye !!}</a>
-                                                    @endif
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
+                        @include('livewire.super-admin.partials.about-cards', ['kind' => 'document', 'items' => $aboutApp->documents])
                     </div>
                 @endif
             </div>
@@ -286,29 +164,28 @@
     @if ($activeTab === 'edit')
         @php
             $aIn = 'w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500';
+            $aArea = str_replace('rounded-md', 'rounded-[21px] round-text', $aIn);   // the one-line boxes' round ends
             $aLb = 'block text-sm font-medium text-gray-700 mb-1.5';
             $aAdd = 'inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-800';
             $aEdit = 'p-1.5 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors';
             $aDel = 'p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors';
-            $aView = 'p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors';
             $plus = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>';
             $penIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>';
             $binIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>';
-            $eyeIcon = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>';
         @endphp
+        <div wire:key="about-editor" @include('livewire.super-admin.partials.save-when-changed', ['saved' => $this->savedValues(), 'uploads' => ['logo']])>
         {{-- Header strip: the title with Cancel / Save, the same height as
              every Super Admin header; the parts below run across the page. --}}
         <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:min-h-9">
                 <div class="min-w-0 sm:flex sm:items-baseline sm:gap-2">
                     <h1 class="min-w-0 text-lg sm:text-xl font-bold text-gray-900 truncate">{{ $aboutApp ? 'Edit' : 'Create' }} About App</h1>
-                    <p class="text-xs text-gray-400 mt-0.5 sm:mt-0 truncate">Everything on this page is saved together with Save</p>
                 </div>
                 <div class="flex items-center gap-2 flex-shrink-0">
                     <button type="button" wire:click="setTab('view')"
                         class="flex-1 sm:flex-none px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
-                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save,logo"
-                        class="flex-1 sm:flex-none px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-60">
+                    <button type="button" wire:click="save" x-bind:disabled="! changed" @disabled(! $this->hasChanges()) wire:loading.attr="disabled" wire:target="save,logo"
+                        class="flex-1 sm:flex-none px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-40 disabled:cursor-not-allowed">
                         <span wire:loading.remove wire:target="save">Save</span>
                         <span wire:loading wire:target="save">Saving…</span>
                     </button>
@@ -370,7 +247,7 @@
                     </div>
                     <div>
                         <label class="{{ $aLb }}">Address</label>
-                        <textarea wire:model.defer="address" rows="2" placeholder="Office or contact address" class="{{ $aIn }} resize-none"></textarea>
+                        <textarea wire:model.defer="address" rows="2" placeholder="Office or contact address" class="{{ $aArea }} resize-none"></textarea>
                     </div>
                 </div>
             </div>
@@ -399,7 +276,7 @@
                                         <input type="text" wire:model="content.{{ $index }}.title" placeholder="Section title" aria-label="Title {{ $index + 1 }}"
                                             class="{{ $aIn }} font-medium text-gray-900">
                                         <textarea wire:model="content.{{ $index }}.description" rows="3" placeholder="Write this section…" aria-label="Text {{ $index + 1 }}"
-                                            class="{{ $aIn }} leading-relaxed resize-y"></textarea>
+                                            class="{{ $aArea }} leading-relaxed resize-y"></textarea>
                                     </td>
                                     <td class="px-1 sm:px-4 pb-4 pt-5">
                                         <div class="flex items-center justify-center">
@@ -466,49 +343,7 @@
                     <button type="button" wire:click="openTeamModal()" class="{{ $aAdd }}">{!! $plus !!} Add member</button>
                 </div>
                 @if (count($core_team))
-                    <div class="overflow-x-auto">
-                        <table class="w-full min-w-[560px] table-fixed">
-                            <thead class="bg-gray-50 border-b border-gray-200">
-                                <tr>
-                                    <th class="{{ $aTh }} w-16">S.No</th>
-                                    <th class="{{ $aTh }}">Member</th>
-                                    <th class="{{ $aTh }} w-48">Position</th>
-                                    <th class="{{ $aThC }} w-28">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100">
-                                @foreach ($core_team as $index => $member)
-                                    <tr class="hover:bg-gray-50/60 transition-colors" wire:key="about-team-{{ $index }}">
-                                        <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $index + 1 }}</td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex items-center gap-3 min-w-0">
-                                                @if (!empty($member['image']))
-                                                    <img src="{{ $member['image'] }}" alt="{{ $member['name'] }}" class="w-9 h-9 rounded-full object-cover border border-gray-200 flex-shrink-0">
-                                                @else
-                                                    <div class="w-9 h-9 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                                                        <span class="text-xs font-semibold text-indigo-600">{{ strtoupper(substr($member['name'] ?? 'M', 0, 1)) }}</span>
-                                                    </div>
-                                                @endif
-                                                <div class="min-w-0">
-                                                    <p class="text-sm font-semibold text-gray-900 truncate">{{ $member['name'] }}</p>
-                                                    @if (!empty($member['description']))
-                                                        <p class="text-xs text-gray-400 truncate" title="{{ $member['description'] }}">{{ $member['description'] }}</p>
-                                                    @endif
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="px-4 py-3 text-sm text-gray-700 truncate">{{ $member['position'] ?? '—' }}</td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex items-center justify-center gap-1">
-                                                <button type="button" wire:click="openTeamModal({{ $index }})" title="Edit" class="{{ $aEdit }}">{!! $penIcon !!}</button>
-                                                <button type="button" wire:click="removeTeamMember({{ $index }})" title="Delete" class="{{ $aDel }}">{!! $binIcon !!}</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                    @include('livewire.super-admin.partials.about-cards', ['kind' => 'team', 'items' => $core_team, 'edit' => true])
                 @else
                     <p class="{{ $aNone }}">No team members added yet.</p>
                 @endif
@@ -521,47 +356,7 @@
                     <button type="button" wire:click="openSocialModal()" class="{{ $aAdd }}">{!! $plus !!} Add link</button>
                 </div>
                 @if (count($social_media))
-                    <div class="overflow-x-auto">
-                        <table class="w-full min-w-[560px] table-fixed">
-                            <thead class="bg-gray-50 border-b border-gray-200">
-                                <tr>
-                                    <th class="{{ $aTh }} w-16">S.No</th>
-                                    <th class="{{ $aTh }} w-48">Platform</th>
-                                    <th class="{{ $aTh }}">Link</th>
-                                    <th class="{{ $aThC }} w-32">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100">
-                                @foreach ($social_media as $index => $social)
-                                    <tr class="hover:bg-gray-50/60 transition-colors" wire:key="about-social-{{ $index }}">
-                                        <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $index + 1 }}</td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex items-center gap-2.5 min-w-0">
-                                                <span class="w-6 h-6 flex items-center justify-center flex-shrink-0">
-                                                    @if (!empty($social['icon']))
-                                                        <img src="{{ $social['icon'] }}" class="w-full h-full object-contain">
-                                                    @else
-                                                        <x-social-platform-icon :platform="$social['platform'] ?? ''" class="w-full h-full block" />
-                                                    @endif
-                                                </span>
-                                                <span class="text-sm font-medium text-gray-900 capitalize truncate">{{ $social['platform'] ?? 'Link' }}</span>
-                                            </div>
-                                        </td>
-                                        <td class="px-4 py-3 text-sm text-gray-500 truncate" title="{{ $social['url'] ?? '' }}">{{ $social['url'] ?? '' }}</td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex items-center justify-center gap-1">
-                                                @if (!empty($social['url']))
-                                                    <a href="{{ $social['url'] }}" target="_blank" rel="noopener noreferrer" title="Open" class="{{ $aView }}">{!! $eyeIcon !!}</a>
-                                                @endif
-                                                <button type="button" wire:click="openSocialModal({{ $index }})" title="Edit" class="{{ $aEdit }}">{!! $penIcon !!}</button>
-                                                <button type="button" wire:click="removeSocialMedia({{ $index }})" title="Delete" class="{{ $aDel }}">{!! $binIcon !!}</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                    @include('livewire.super-admin.partials.about-cards', ['kind' => 'social', 'items' => $social_media, 'edit' => true])
                 @else
                     <p class="{{ $aNone }}">No social media links added yet.</p>
                 @endif
@@ -577,38 +372,7 @@
                     <button type="button" wire:click="openDocumentModal()" class="{{ $aAdd }} flex-shrink-0">{!! $plus !!} Add document</button>
                 </div>
                 @if (count($documents))
-                    <div class="overflow-x-auto">
-                        <table class="w-full min-w-[560px] table-fixed">
-                            <thead class="bg-gray-50 border-b border-gray-200">
-                                <tr>
-                                    <th class="{{ $aTh }} w-16">S.No</th>
-                                    <th class="{{ $aTh }}">Document</th>
-                                    <th class="{{ $aTh }} w-32">Type · Size</th>
-                                    <th class="{{ $aThC }} w-32">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100">
-                                @foreach ($documents as $index => $doc)
-                                    <tr class="hover:bg-gray-50/60 transition-colors" wire:key="about-doc-{{ $index }}">
-                                        <td class="px-4 py-3 text-sm text-gray-500 font-medium">{{ $index + 1 }}</td>
-                                        <td class="px-4 py-3 text-sm font-semibold text-gray-900 truncate" title="{{ $doc['title'] ?? '' }}">{{ $doc['title'] ?? 'Document' }}</td>
-                                        <td class="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">
-                                            {{ strtoupper($doc['file_type'] ?? 'FILE') }}@if (!empty($doc['file_size'])) · {{ number_format($doc['file_size'] / 1024, 0) }} KB @endif
-                                        </td>
-                                        <td class="px-4 py-3">
-                                            <div class="flex items-center justify-center gap-1">
-                                                @if (!empty($doc['file_path']))
-                                                    <a href="{{ $doc['file_path'] }}" target="_blank" rel="noopener noreferrer" title="View" class="{{ $aView }}">{!! $eyeIcon !!}</a>
-                                                @endif
-                                                <button type="button" wire:click="openDocumentModal({{ $index }})" title="Edit" class="{{ $aEdit }}">{!! $penIcon !!}</button>
-                                                <button type="button" wire:click="removeDocument({{ $index }})" title="Delete" class="{{ $aDel }}">{!! $binIcon !!}</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+                    @include('livewire.super-admin.partials.about-cards', ['kind' => 'document', 'items' => $documents, 'edit' => true])
                 @else
                     <p class="{{ $aNone }}">No documents uploaded.</p>
                 @endif
@@ -616,13 +380,37 @@
 
             {{-- Save --}}
             <div class="flex justify-end">
-                <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save,logo"
-                    class="w-full sm:w-auto px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-60">Save</button>
+                <button type="button" wire:click="save" x-bind:disabled="! changed" @disabled(! $this->hasChanges()) wire:loading.attr="disabled" wire:target="save,logo"
+                    class="w-full sm:w-auto px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-40 disabled:cursor-not-allowed">Save</button>
             </div>
+        </div>
         </div>
     @endif
 
     {{-- ══════════ DELETE CONFIRMS (standardized) ══════════ --}}
+    @if ($pendingDeleteContentIndex !== null)
+        <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-50 flex items-center justify-center p-4">
+            <div class="absolute inset-0 bg-black/40 backdrop-blur-[1.5px]" wire:click="cancelRemoveContentSection"></div>
+            <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+                <div class="flex items-start gap-4">
+                    <div class="w-10 h-10 bg-red-50 rounded-full flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <div class="flex-1">
+                        <h3 class="text-base font-semibold text-gray-900 mb-1">Delete section?</h3>
+                        <p class="text-sm text-gray-500">Remove <strong>{{ ($content[$pendingDeleteContentIndex]['title'] ?? '') ?: 'Section ' . ($pendingDeleteContentIndex + 1) }}</strong>? Press Save afterwards to keep the change.</p>
+                    </div>
+                </div>
+                <div class="flex items-center justify-end gap-2 mt-5">
+                    <button wire:click="cancelRemoveContentSection" class="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
+                    <button wire:click="executeRemoveContentSection" class="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-md">Yes, Delete</button>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if ($pendingDeleteContactIndex !== null)
         <div class="lms-cover fixed inset-x-0 bottom-0 top-16 z-50 flex items-center justify-center p-4">
             <div class="absolute inset-0 bg-black/40 backdrop-blur-[1.5px]" wire:click="cancelRemoveContact"></div>
@@ -660,7 +448,7 @@
                         <h3 class="text-base font-semibold text-gray-900 mb-1">Delete team member?</h3>
                         <p class="text-sm text-gray-500">
                             @if (isset($core_team[$pendingDeleteTeamIndex]))
-                                Remove <strong>{{ $core_team[$pendingDeleteTeamIndex]['name'] ?? 'this member' }}</strong>? Their photo on S3 will also be deleted.
+                                Remove <strong>{{ $core_team[$pendingDeleteTeamIndex]['name'] ?? 'this member' }}</strong>? Press Save afterwards to keep the change.
                             @else
                                 This action cannot be undone.
                             @endif
@@ -1030,7 +818,7 @@
                         <h3 class="text-base font-semibold text-gray-900 mb-1">Delete document?</h3>
                         <p class="text-sm text-gray-500">
                             @if (isset($documents[$pendingDeleteDocumentIndex]))
-                                Remove <strong>"{{ $documents[$pendingDeleteDocumentIndex]['title'] ?? 'this document' }}"</strong>? The S3 file will also be deleted.
+                                Remove <strong>"{{ $documents[$pendingDeleteDocumentIndex]['title'] ?? 'this document' }}"</strong>? Press Save afterwards to keep the change.
                             @else
                                 This action cannot be undone.
                             @endif

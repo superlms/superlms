@@ -2,6 +2,7 @@
 
 namespace App\Livewire\SuperAdmin;
 
+use App\Livewire\SuperAdmin\Concerns\SavesOnlyChanges;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use App\Models\Admin\TermAndCondition;
@@ -9,7 +10,7 @@ use WireUi\Traits\WireUiActions;
 
 class TermsCondition extends Component
 {
-    use WireUiActions;
+    use SavesOnlyChanges, WireUiActions;
 
     public $termsCondition;
 
@@ -95,8 +96,21 @@ class TermsCondition extends Component
 
     // ─── Save ────────────────────────────────────────────────────────────────
 
+    /** What is saved now (SavesOnlyChanges) — as loadData() puts it on the page. */
+    public function savedValues(): array
+    {
+        return ['sections' => $this->termsCondition?->metadata['sections'] ?? [['head' => '', 'desc' => '']]];
+    }
+
     public function save()
     {
+        // Nothing changed: nothing to save, and the date stays as it was.
+        if ($this->termsCondition && ! $this->hasChanges()) {
+            $this->activeTab = 'view';
+
+            return;
+        }
+
         $this->validate();
 
         // Only the sections are managed here — preserve any other metadata keys

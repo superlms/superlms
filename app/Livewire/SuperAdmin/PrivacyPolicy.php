@@ -2,6 +2,7 @@
 
 namespace App\Livewire\SuperAdmin;
 
+use App\Livewire\SuperAdmin\Concerns\SavesOnlyChanges;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use App\Models\PrivacyPolicy as PrivacyPolicyModel;
@@ -10,7 +11,7 @@ use WireUi\Traits\WireUiActions;
 
 class PrivacyPolicy extends Component
 {
-    use WireUiActions;
+    use SavesOnlyChanges, WireUiActions;
 
     public $privacyPolicy;
 
@@ -58,9 +59,7 @@ class PrivacyPolicy extends Component
     public function switchTab(string $tab): void
     {
         if ($tab === 'edit') {
-            $this->last_updated = now()->format('Y-m-d');
             $this->loadData();
-            $this->last_updated = now()->format('Y-m-d'); // override after loadData
         }
 
         $this->activeTab = $tab;
@@ -99,8 +98,21 @@ class PrivacyPolicy extends Component
 
     // ─── Save ────────────────────────────────────────────────────────────────
 
+    /** What is saved now (SavesOnlyChanges) — as loadData() puts it on the page. */
+    public function savedValues(): array
+    {
+        return ['sections' => $this->privacyPolicy?->metadata['sections'] ?? [['head' => '', 'desc' => '']]];
+    }
+
     public function save(): void
     {
+        // Nothing changed: nothing to save, and the date stays as it was.
+        if ($this->privacyPolicy && ! $this->hasChanges()) {
+            $this->activeTab = 'view';
+
+            return;
+        }
+
         $this->validate();
 
         $metadata = ['sections' => $this->sections];

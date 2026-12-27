@@ -5,12 +5,14 @@
      header row, a row per section with its number, heading box and text box
      and the Students list's red delete icon, and "Add section" / Save at the
      card's foot. Same sections, adds, removes (with their confirm) and save.
+     Save is off until something differs from what is saved (2026-12-27).
      $title     — "Terms & Conditions"
      $exists    — a saved copy exists (Edit) or not (Create)
      $sections  — [['head' => …, 'desc' => …], …] (wire:model sections.N.*)
      $cancel    — the Livewire call that goes back to the view
      $headHint  — placeholder for a heading --}}
 
+<div wire:key="sections-editor" @include('livewire.super-admin.partials.save-when-changed', ['saved' => $this->savedValues()])>
 {{-- Header strip --}}
 <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:min-h-9">
@@ -18,14 +20,13 @@
             <h1 class="min-w-0 text-lg sm:text-xl font-bold text-gray-900 truncate">{{ $exists ? 'Edit' : 'Create' }} {{ $title }}</h1>
             <p class="text-xs text-gray-400 mt-0.5 sm:mt-0 truncate">
                 {{ count($sections) }} {{ count($sections) === 1 ? 'section' : 'sections' }}
-                · last updated becomes {{ now()->format('d M Y') }} when you save
             </p>
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
             <button type="button" wire:click="{{ $cancel }}"
                 class="flex-1 sm:flex-none px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-md">Cancel</button>
-            <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
-                class="flex-1 sm:flex-none px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-60">
+            <button type="button" wire:click="save" x-bind:disabled="! changed" @disabled(! $this->hasChanges()) wire:loading.attr="disabled" wire:target="save"
+                class="flex-1 sm:flex-none px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-40 disabled:cursor-not-allowed">
                 <span wire:loading.remove wire:target="save">Save</span>
                 <span wire:loading wire:target="save">Saving…</span>
             </button>
@@ -57,7 +58,7 @@
                                     <p class="text-xs text-red-500">{{ $message }}</p>
                                 @enderror
                                 <textarea wire:model="sections.{{ $index }}.desc" rows="4" placeholder="Write this section…" aria-label="Text {{ $index + 1 }}"
-                                    class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm text-gray-800 leading-relaxed resize-y focus:ring-1 focus:ring-blue-500 focus:border-blue-500 @error("sections.{$index}.desc") border-red-400 @enderror"></textarea>
+                                    class="w-full px-3.5 py-2.5 border border-gray-300 rounded-[21px] round-text text-sm text-gray-800 leading-relaxed resize-y focus:ring-1 focus:ring-blue-500 focus:border-blue-500 @error("sections.{$index}.desc") border-red-400 @enderror"></textarea>
                                 @error("sections.{$index}.desc")
                                     <p class="text-xs text-red-500">{{ $message }}</p>
                                 @enderror
@@ -90,8 +91,9 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
                 Add section
             </button>
-            <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
-                class="px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-60">Save</button>
+            <button type="button" wire:click="save" x-bind:disabled="! changed" @disabled(! $this->hasChanges()) wire:loading.attr="disabled" wire:target="save"
+                class="px-5 py-2 text-sm font-medium text-white bg-gray-900 hover:bg-gray-800 rounded-md disabled:opacity-40 disabled:cursor-not-allowed">Save</button>
         </div>
     </div>
+</div>
 </div>

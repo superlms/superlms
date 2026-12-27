@@ -2,6 +2,7 @@
 
 namespace App\Livewire\SuperAdmin;
 
+use App\Livewire\SuperAdmin\Concerns\SavesOnlyChanges;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use App\Models\TermOfUse as TermOfUseModel;
@@ -9,7 +10,7 @@ use WireUi\Traits\WireUiActions;
 
 class TermOfUse extends Component
 {
-    use WireUiActions;
+    use SavesOnlyChanges, WireUiActions;
 
     public $termOfUse;
 
@@ -55,9 +56,7 @@ class TermOfUse extends Component
     public function switchTab(string $tab): void
     {
         if ($tab === 'edit') {
-            $this->last_updated = now()->format('Y-m-d');
             $this->loadData();
-            $this->last_updated = now()->format('Y-m-d');
         }
 
         $this->activeTab = $tab;
@@ -93,8 +92,21 @@ class TermOfUse extends Component
     }
 
 
+    /** What is saved now (SavesOnlyChanges) — as loadData() puts it on the page. */
+    public function savedValues(): array
+    {
+        return ['sections' => $this->termOfUse?->metadata['sections'] ?? [['head' => '', 'desc' => '']]];
+    }
+
     public function save(): void
     {
+        // Nothing changed: nothing to save, and the date stays as it was.
+        if ($this->termOfUse && ! $this->hasChanges()) {
+            $this->activeTab = 'view';
+
+            return;
+        }
+
         $this->validate();
 
         // Stamp the current date automatically on every save/update.
