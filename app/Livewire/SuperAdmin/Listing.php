@@ -3,10 +3,12 @@
 namespace App\Livewire\SuperAdmin;
 
 use App\Models\SchoolListing;
+use App\Support\SchoolListingPdf;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use WireUi\Traits\WireUiActions;
 
 class Listing extends Component
@@ -264,9 +266,25 @@ class Listing extends Component
         $this->resetPage();
     }
 
-    public function render()
+    // ─── Export ───────────────────────────────────────────────────────
+    /** Every school the filters show (all pages) as a PDF, with an empty Remark column. */
+    public function exportListing(): StreamedResponse
     {
-        $schools = SchoolListing::query()
+        $statuses = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Remarked'];
+
+        [$bytes, $fileName] = SchoolListingPdf::file($this->filteredSchools()->get(), array_filter([
+            'Search'   => trim($this->search),
+            'Location' => $this->locationFilter,
+            'Status'   => $statuses[$this->statusFilter] ?? '',
+        ], fn ($value) => $value !== ''));
+
+        return response()->streamDownload(fn () => print($bytes), $fileName, ['Content-Type' => 'application/pdf']);
+    }
+
+    /** The schools the search and the filters show, newest first — the list's and the export's. */
+    protected function filteredSchools()
+    {
+        return SchoolListing::query()
             ->when($this->search, function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('name', 'like', "%{$this->search}%")
@@ -276,8 +294,12 @@ class Listing extends Component
             })
             ->when($this->locationFilter, fn($q) => $q->where('location', $this->locationFilter))
             ->when($this->statusFilter, fn($q) => $q->where('status', $this->statusFilter))
-            ->latest()
-            ->paginate(10);
+            ->latest();
+    }
+
+    public function render()
+    {
+        $schools = $this->filteredSchools()->paginate(10);
 
         $locations = SchoolListing::query()
             ->whereNotNull('location')

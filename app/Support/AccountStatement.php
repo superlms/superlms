@@ -11,15 +11,15 @@ use Barryvdh\DomPDF\Facade\Pdf;
  */
 class AccountStatement
 {
-    /** The PDF's bytes for the view's data. */
-    public static function pdf(array $data): string
+    /** The PDF's bytes for the view's data (the School Listing's list prints on the same paper, lying down). */
+    public static function pdf(array $data, string $view = 'pdf.super-admin.ledger-statement', string $orientation = 'portrait'): string
     {
         $fontCache = storage_path('fonts');
         if (!is_dir($fontCache)) {
             @mkdir($fontCache, 0775, true);
         }
-        $load = fn (string $fontCss) => Pdf::loadView('pdf.super-admin.ledger-statement', $data + compact('fontCss'))
-            ->setPaper('a4', 'portrait')
+        $load = fn (string $fontCss) => Pdf::loadView($view, $data + compact('fontCss'))
+            ->setPaper('a4', $orientation)
             ->setOption('dpi', 96)
             ->setOption('isHtml5ParserEnabled', true)
             ->setOption('isRemoteEnabled', true)

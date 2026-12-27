@@ -17,6 +17,11 @@
                         <span class="px-4">Pending: <strong class="text-amber-500">{{ number_format($stats['pending']) }}</strong></span>
                         <span class="pl-4">Remarked: <strong class="text-rose-500">{{ number_format($stats['rejected']) }}</strong></span>
                     </div>
+                    {{-- Export, as the Ledger's header has it: the schools the filters show, as a PDF. --}}
+                    <button type="button" wire:click="exportListing" wire:loading.attr="disabled" wire:target="exportListing" title="Export" aria-label="Export school listing"
+                        class="inline-flex items-center justify-center w-[38px] h-[38px] flex-shrink-0 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-full transition-colors disabled:opacity-50">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    </button>
                     <button wire:click="openCreate"
                         class="inline-flex items-center gap-1.5 px-5 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-all">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
