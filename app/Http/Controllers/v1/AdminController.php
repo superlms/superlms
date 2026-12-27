@@ -123,16 +123,13 @@ class AdminController extends ApiController
 
         // ── Academic-year months (Apr–Mar) ──
         $yearStart = $today->month >= 4 ? Carbon::create($today->year, 4, 1) : Carbon::create($today->year - 1, 4, 1);
-        $months = []; $sPresent = []; $sAbsent = []; $tPresent = []; $tAbsent = [];
+        $months = [];
         for ($i = 0; $i < 12; $i++) {
             $mStart = $yearStart->copy()->addMonths($i)->startOfMonth();
-            $mEnd   = $yearStart->copy()->addMonths($i)->endOfMonth();
             $months[]   = $mStart->format('M');
-            $sPresent[] = StudentAttendance::where('organization_id', $orgId)->whereBetween('attendance_date', [$mStart, $mEnd])->where('status', 1)->count();
-            $sAbsent[]  = StudentAttendance::where('organization_id', $orgId)->whereBetween('attendance_date', [$mStart, $mEnd])->where('status', 0)->count();
-            $tPresent[] = TeacherAttendance::where('organization_id', $orgId)->whereBetween('attendance_date', [$mStart, $mEnd])->where('status', 1)->count();
-            $tAbsent[]  = TeacherAttendance::where('organization_id', $orgId)->whereBetween('attendance_date', [$mStart, $mEnd])->where('status', 0)->count();
         }
+        [$sPresent, $sAbsent] = \App\Support\AttendanceMonths::counts(StudentAttendance::class, (int) $orgId, $yearStart);
+        [$tPresent, $tAbsent] = \App\Support\AttendanceMonths::counts(TeacherAttendance::class, (int) $orgId, $yearStart);
 
         // ── Pies (last N days) ──
         $from = Carbon::now()->subDays($days - 1)->startOfDay();

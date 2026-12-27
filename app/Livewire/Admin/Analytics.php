@@ -1034,23 +1034,8 @@ class Analytics extends Component
             ? Carbon::create($now->year, 4, 1)
             : Carbon::create($now->year - 1, 4, 1);
 
-        $present = [];
-        $absent  = [];
-
-        for ($i = 0; $i < 12; $i++) {
-            $mStart = $yearStart->copy()->addMonths($i)->startOfMonth();
-            $mEnd   = $yearStart->copy()->addMonths($i)->endOfMonth();
-
-            $present[] = StudentAttendance::where('organization_id', $orgId)
-                ->whereBetween('attendance_date', [$mStart, $mEnd])
-                ->where('status', self::STU_PRESENT)
-                ->count();
-
-            $absent[] = StudentAttendance::where('organization_id', $orgId)
-                ->whereBetween('attendance_date', [$mStart, $mEnd])
-                ->where('status', self::STU_ABSENT)
-                ->count();
-        }
+        [$present, $absent] = \App\Support\AttendanceMonths::counts(
+            StudentAttendance::class, $orgId, $yearStart, self::STU_PRESENT, self::STU_ABSENT);
 
         $this->studentMonthlyAttendance = compact('present', 'absent');
     }

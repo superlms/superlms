@@ -14,7 +14,13 @@
 
      A page nobody has touched (mouse, keys, touch, scroll) for two minutes is
      checked every 30 seconds instead of every 5; the first touch after that
-     checks at once and the 5-second pace resumes. --}}
+     checks at once and the 5-second pace resumes.
+
+     The check never gets in the way of the person (2026-12-27): it waits while
+     a click, a filter or a save of theirs is on its way, and a page the server
+     takes long over (Analytics) is checked less often — it rests eight times as
+     long as its last check took, 30 seconds at most. The server sends the check
+     only the part of the page compared here (App\Http\Middleware\SlimBackgroundPoll). --}}
 @once
     <script>
         (function () {
@@ -28,6 +34,9 @@
             var checking = false;
             var lastActivityAt = Date.now();
             var lastCheckAt = 0;
+            var lastTookMs = 0;          // how long the server took over the last check
+            var REST_TIMES = 8, MAX_REST_MS = 30000;
+            var ownCommits = 0;          // the person's own Livewire requests on their way
 
             function isAutoCommit() {
                 return (Date.now() - lastTickAt) < AUTO_WINDOW_MS;
@@ -71,7 +80,7 @@
             function installScrollPreservation() {
                 if (!window.Livewire || typeof window.Livewire.hook !== 'function') return;
                 window.Livewire.hook('commit', function (payload) {
-                    if (!isAutoCommit()) return;
+                    if (!isAutoCommit()) { countOwn(payload); return; }
                     var saved = captureScroll();
                     if (typeof payload.succeed === 'function') {
                         payload.succeed(function () {
@@ -80,6 +89,17 @@
                         });
                     }
                 });
+            }
+
+            // A request of the person's own, until its answer is in (or failed).
+            function countOwn(payload) {
+                if (typeof payload.succeed !== 'function' || typeof payload.fail !== 'function') return;
+                var open = true;
+                function done() { if (open) { open = false; ownCommits--; } }
+                ownCommits++;
+                payload.succeed(done);
+                payload.fail(done);
+                setTimeout(done, 20000);   // an answer that never comes holds nothing up
             }
 
             // ── Apply new data: one $refresh morph on every component ──────
@@ -158,6 +178,8 @@
             function tick() {
                 if (document.hidden || checking || !window.Livewire || window.__lmsCovered) return;
                 if (isIdle() && (Date.now() - lastCheckAt) < IDLE_INTERVAL_MS) return;
+                if (ownCommits > 0) return;
+                if ((Date.now() - lastCheckAt) < Math.min(lastTookMs * REST_TIMES, MAX_REST_MS)) return;
                 checking = true;
                 lastCheckAt = Date.now();
                 fetch(window.location.href, {
@@ -172,6 +194,7 @@
                     }
                     return r.text();
                 }).then(function (html) {
+                    lastTookMs = Date.now() - lastCheckAt;
                     if (html == null) { checking = false; return; }
                     whenIdle(function () {
                         try {
@@ -181,6 +204,8 @@
                                 return;
                             }
                             if (fp !== lastFingerprint) {
+                                // Theirs first: the next check finds this change again.
+                                if (ownCommits > 0) return;
                                 lastFingerprint = fp;
                                 refreshAll();                     // new data → show it now
                             }

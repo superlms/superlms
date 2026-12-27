@@ -34,6 +34,12 @@ class StudentAttendance extends Model
         return $this->belongsTo(StudentDetail::class);
     }
 
+    /** whereDate('attendance_date', …) from the index (App\Models\Concerns\AttendanceBuilder). */
+    public function newEloquentBuilder($query)
+    {
+        return new \App\Models\Concerns\AttendanceBuilder($query);
+    }
+
     public function organization()
     {
         return $this->belongsTo(Organization::class);

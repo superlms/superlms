@@ -70,10 +70,19 @@
     </script>
     <link rel="icon" type="image/png" href="{{ url('website-image/Group 11525.png') }}" />
     @include('partials.pwa-head')
+    {{-- The next page is asked for as the mouse button goes down on a link of
+         the sidebar, Quick Links or More, not when it comes up again — about a
+         tenth of a second sooner. "conservative": never on a mere hover, so
+         the page is as fresh as a click's. Browsers without it ignore it. --}}
+    <script type="speculationrules">
+        {"prefetch": [{"where": {"selector_matches": ".lms-aside a[href], a.sk-tile[href]"}, "eagerness": "conservative"}]}
+    </script>
     @wireUiScripts
     @livewireStyles
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    {{-- Our own copy, and it no longer holds the page back: it is ready before
+         Alpine and Livewire start, which is when the charts are drawn. --}}
+    <script defer src="{{ asset('js/chart-4.6.4.min.js') }}"></script>
     {{-- A window of the installed School Admin app reads "SuperLMS Admin - <this
          title>" in its title bar: the school's name goes there. --}}
     @php
@@ -84,10 +93,6 @@
     @endphp
     <title>{{ $title ?? $lmsAppTitle ?? 'SuperLMS' }}</title>
 
-    {{-- Rich Text --}}
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/trix@2.0.8/dist/trix.css">
-    <script type="text/javascript" src="https://unpkg.com/trix@2.0.8/dist/trix.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/js/all.min.js"></script>
 
     <style>
         /* The top bar's real height: the 4rem row plus the 1px bottom border it
@@ -631,10 +636,20 @@
 
     {{-- ─── Web Push (FCM) registration — super-admin only ─── --}}
     @if (Auth::user() && in_array(Auth::user()->role, ['super-admin', 'sub-super-admin']))
-        <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-        <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+        {{-- Fetched once the page is up: as plain scripts here they held back
+             Livewire, and so every button of the page, until they had come. --}}
         <script>
-            (function () {
+            window.addEventListener('load', function () {
+                var base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+                function script(file, then) {
+                    var el = document.createElement('script');
+                    el.src = base + file;
+                    el.onload = then;
+                    document.head.appendChild(el);
+                }
+                script('firebase-app-compat.js', function () { script('firebase-messaging-compat.js', startPush); });
+            });
+            function startPush() {
                 if (typeof firebase === 'undefined' || !('serviceWorker' in navigator)) return;
                 try {
                     firebase.initializeApp({
@@ -680,7 +695,7 @@
                 } catch (e) {
                     console.warn('FCM init failed', e);
                 }
-            })();
+            }
         </script>
     @endif
 </body>

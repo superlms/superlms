@@ -64,6 +64,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // script reads that cookie, so it is sent as it is, not encrypted.
         $middleware->web(append: [\App\Http\Middleware\DownloadReady::class]);
 
+        // The panels' live check gets only the part of the page it compares.
+        $middleware->web(append: [\App\Http\Middleware\SlimBackgroundPoll::class]);
+
         // A browser that opens a panel's login (or any panel page) is one of
         // the platform's own users: the website's visitor count leaves it out
         // (App\Http\Middleware\MarkPanelBrowser, TrackWebsiteVisit). Its
