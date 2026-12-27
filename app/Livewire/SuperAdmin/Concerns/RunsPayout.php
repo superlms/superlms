@@ -515,7 +515,6 @@ trait RunsPayout
         $this->setAbsent = $s['auto_absent'];
         $this->setPayDay = StaffPayroll::payDay();
         $this->bioSerial = $this->bioName = '';
-        $this->fillRazorpaySettings();
         $this->showPaySettings = true;
     }
 

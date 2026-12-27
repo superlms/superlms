@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * RazorpayX's webhook (public) — POST /api/razorpay/payouts/webhook, signed
- * with the webhook secret saved in Payroll Settings: a salary transfer moved
+ * with the webhook secret saved by payroll:razorpay: a salary transfer moved
  * on (payout.processed, .reversed, .failed …). See App\Support\SalaryPayouts.
  */
 class RazorpayPayoutWebhookController extends Controller

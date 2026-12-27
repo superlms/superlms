@@ -61,7 +61,7 @@ class SalaryPayouts
 
     // ─── The account's keys ───────────────────────────────────────────────────
 
-    /** Payroll Settings' own, else .env's. @return array{key_id: string, key_secret: string, account: string, webhook_secret: string} */
+    /** Those saved by payroll:razorpay, else .env's. @return array{key_id: string, key_secret: string, account: string, webhook_secret: string} */
     public static function config(): array
     {
         $open = function (string $key): string {

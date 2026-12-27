@@ -50,7 +50,7 @@
                         </div>
                     @endif
                     @unless ($rzpOn)
-                        <p class="rounded-xl px-4 py-3 text-sm" style="background:#fff8ec;color:#92400e">Razorpay is not connected yet. <button type="button" wire:click="openPaySettings" class="font-semibold underline underline-offset-2">Open Payroll Settings</button></p>
+                        <p class="rounded-xl px-4 py-3 text-sm" style="background:#fff8ec;color:#92400e">Razorpay is not connected yet.</p>
                     @else
                         @if ($rzpTo['error'] ?? null)<p class="rounded-xl px-4 py-3 text-sm" style="background:#fff8ec;color:#92400e">{{ $rzpTo['error'] }}</p>
                         @else<p class="text-[13px]" style="color:#6b7c76">Two codes will go: one to {{ $rzpTo['email'] }}, one on WhatsApp to {{ $rzpTo['whatsapp'] }}. The money goes only after both are verified.</p>@endif

@@ -37,7 +37,13 @@
     {{-- ══════════ HEADER ══════════ --}}
     <div class="bg-white border-b border-gray-200 px-4 sm:px-6 py-3">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:min-h-9">
-            <div>
+            <div class="flex items-center gap-2.5">
+                {{-- Salary Account: a month goes back to the months, a person to everyone. --}}
+                @if ($activeTab === 'salary' && $salaryPerson)
+                    @php $backTo = $salaryMonthView !== '' ? 'All months' : 'Everyone'; @endphp
+                    <button type="button" wire:click="{{ $salaryMonthView !== '' ? 'closeSalaryMonth' : "\$set('salaryEmpId', '')" }}" title="{{ $backTo }}" aria-label="{{ $backTo }}"
+                        class="inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-full transition-colors"><x-icon name="arrow-left" class="w-4 h-4" /></button>
+                @endif
                 <h1 class="text-lg sm:text-xl font-bold text-gray-900">Payroll</h1>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -60,7 +66,7 @@
                 @endif
 
                 {{-- The office's machine, its timings and the pay day --}}
-                @if (in_array($activeTab, ['payout', 'salary'], true))
+                @if ($activeTab === 'salary')
                     <button type="button" wire:click="openPaySettings" title="Payroll settings" aria-label="Payroll settings"
                         class="inline-flex items-center justify-center w-9 h-9 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 rounded-full transition-colors">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $payIcon }}" /></svg>

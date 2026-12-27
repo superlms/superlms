@@ -15,7 +15,7 @@
             <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
                 <div class="min-w-0">
                     <h2 class="text-lg font-semibold text-gray-900">{{ ['pay' => $poPaymentId ? 'Edit Payment' : 'Pay Salary', 'all' => 'Pay All Due', 'extras' => 'Extra Earnings & Deductions', 'settings' => 'Payroll Settings', 'raise' => 'Change Salary'][$panel] }}</h2>
-                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? 'Razorpay, machine, timings, leaves and pay day' : ($panel === 'all' ? $poLabel : ($panel === 'raise' ? $rsEmp->name . ' · ' . $inr($rsEmp->salary) . ' a month' : $poRow['emp']->name . ' · ' . $poLabel)) }}</p>
+                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? 'Machine, timings, leaves and pay day' : ($panel === 'all' ? $poLabel : ($panel === 'raise' ? $rsEmp->name . ' · ' . $inr($rsEmp->salary) . ' a month' : $poRow['emp']->name . ' · ' . $poLabel)) }}</p>
                 </div>
                 <button type="button" wire:click="closePayoutPanels" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0"><x-icon name="x-mark" class="w-5 h-5" /></button>
             </div>
@@ -159,7 +159,6 @@
                 @endif
 
                 @if ($panel === 'settings')
-                    @include('livewire.super-admin.partials.payroll-razorpay-settings')
                     <div class="space-y-3">
                         <h3 class="text-sm font-semibold text-gray-900">Office biometric machine</h3>
                         @foreach ($machines as $mc)

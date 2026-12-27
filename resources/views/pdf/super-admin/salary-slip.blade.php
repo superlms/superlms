@@ -1,6 +1,6 @@
 {{-- Payroll's salary slip (App\Support\StaffPayroll::slip), one A4 page: the
      platform, its company and contacts, the employee's details, the month's
-     days, earnings beside deductions, and what was paid: the amount on top is
+     attendance in the same box, earnings beside deductions, and what was paid: the amount on top is
      what went out, in the website's fonts. --}}
 <!DOCTYPE html>
 <html lang="en">
@@ -22,8 +22,10 @@
         if ($person['uan'] !== '') {
             $who[] = ['UAN', $person['uan'], 'Department', $person['type']];
         }
-        $days = ['Total Days' => $f['days'], 'Present' => $f['present'], 'Half Days' => $f['half'], 'Absent' => $f['absent'],
-                 'Paid Leave' => $f['paid_leave'] + $f['leave'], 'Loss of Pay' => \App\Support\StaffPayroll::days($f['cut_days']), 'Paid Days' => \App\Support\StaffPayroll::days($f['paid_days'])];
+        $days = [
+            ['Total Working Days', (string) $workDays, 'Present', (string) $f['present']],
+            ['Absent', (string) $f['absent'], 'Half Days', (string) $f['half']],
+        ];
     @endphp
     <style>
         {!! $fontCss ?? '' !!}
@@ -46,15 +48,7 @@
 
         .box { border: 0.7pt solid #b9c7c3; }
         .who td { padding: 5pt 9pt; border-bottom: 0.5pt solid #e1e8e6; width: 32%; }
-        .who td.k { width: 18%; } .who tr.last td { border-bottom: 0; }
-
-        /* The month's days: a card each, the figure large over its name. */
-        .days { width: 100%; margin: 9pt 0 0; border-collapse: separate; border-spacing: 0; }
-        .days td { padding: 0; } .days td.gap { width: 6pt; }
-        .days .card { background: #f3faf8; border: 0.7pt solid #cfe5df; border-radius: 6pt; padding: 8pt 2pt 7pt; text-align: center; }
-        .days .v { font-size: 14pt; line-height: 1; color: #12302a; } .days .k { font-size: 7.6pt; line-height: 1.1; color: #4d5f59; padding-top: 4pt; }
-        .days .card.cut { background: #fdf3f3; border-color: #f0d0d0; } .days .card.cut .v { color: #b42318; }
-        .days .card.key { background: #0f766e; border-color: #0f766e; } .days .card.key .v, .days .card.key .k { color: #fff; }
+        .who td.k { width: 18%; } .who tr.last td { border-bottom: 0; } .who.next { margin-top: 10pt; }
 
         .pay { margin-top: 10pt; }
         .pay th { background: #0f766e; color: #fff; padding: 6pt 9pt; }
@@ -82,21 +76,16 @@
     <div class="rule"></div>
     <div class="title">Salary Slip for {{ $month->format('F Y') }}</div>
 
-    <table class="box who">
-        @foreach ($who as $row)
-            <tr class="{{ $loop->last ? 'last' : '' }}">
-                <td class="k">{{ $row[0] }}</td><td class="semi">{{ $row[1] !== '' ? $row[1] : '-' }}</td>
-                <td class="k">{{ $row[2] }}</td><td class="semi">{{ $row[3] !== '' ? $row[3] : '-' }}</td>
-            </tr>
-        @endforeach
-    </table>
-
-    <table class="days"><tr>
-        @foreach ($days as $label => $value)
-            @unless ($loop->first)<td class="gap"></td>@endunless
-            <td><div class="card {{ $loop->last ? 'key' : ($label === 'Loss of Pay' && $f['cut_days'] > 0 ? 'cut' : '') }}"><div class="v bold">{{ $value }}</div><div class="k">{{ $label }}</div></div></td>
-        @endforeach
-    </tr></table>
+    @foreach ([$who, $days] as $lines)
+        <table class="box who {{ $loop->first ? '' : 'next' }}">
+            @foreach ($lines as $row)
+                <tr class="{{ $loop->last ? 'last' : '' }}">
+                    <td class="k">{{ $row[0] }}</td><td class="semi">{{ $row[1] !== '' ? $row[1] : '-' }}</td>
+                    <td class="k">{{ $row[2] }}</td><td class="semi">{{ $row[3] !== '' ? $row[3] : '-' }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endforeach
 
     <table class="box pay">
         <tr><th class="semi">Earnings</th><th class="semi num">Amount (₹)</th><th class="semi mid">Deductions</th><th class="semi num">Amount (₹)</th></tr>

@@ -16,7 +16,8 @@ use Livewire\Attributes\Locked;
  * Super Admin → Payroll: salaries paid into the bank through Razorpay
  * (2026-12-27). Review (who, how much, which account) → an email code and a
  * mobile code, each verified on its own → Pay. The rules are in
- * App\Support\SalaryPayouts and SalaryPayoutOtp.
+ * App\Support\SalaryPayouts and SalaryPayoutOtp; the account's keys are set
+ * from the terminal (payroll:razorpay).
  */
 trait PaysByRazorpay
 {
@@ -40,12 +41,6 @@ trait PaysByRazorpay
     public array  $rzpOrder    = [];       // shown beside the codes: [['name', 'account', 'amount']]
     public string $rzpEmailOtp    = '';
     public string $rzpWhatsappOtp = '';
-
-    // Payroll Settings: the account's keys. The secrets never come back to the page.
-    public string $rzpKeyId         = '';
-    public string $rzpAccount       = '';
-    public string $rzpKeySecret     = '';
-    public string $rzpWebhookSecret = '';
 
     // ─── The panel ────────────────────────────────────────────────────────────
 
@@ -97,7 +92,7 @@ trait PaysByRazorpay
     {
         $this->forgetRazorpayCodes();
         $this->showRzp = false;
-        $this->reset(['rzpMonth', 'rzpPeople', 'rzpMany', 'rzpIds', 'rzpAmount', 'rzpKeyId', 'rzpAccount', 'rzpKeySecret', 'rzpWebhookSecret']);
+        $this->reset(['rzpMonth', 'rzpPeople', 'rzpMany', 'rzpIds', 'rzpAmount']);
     }
 
     /** Back to who and how much; the codes sent stop working. */
@@ -114,7 +109,7 @@ trait PaysByRazorpay
     {
         $this->resetValidation();
         if (!$this->showRzp || !SalaryPayouts::configured()) {
-            $this->addError('rzp', 'Connect Razorpay in Payroll Settings first.');
+            $this->addError('rzp', 'Razorpay is not connected yet.');
             return;
         }
 
@@ -296,48 +291,6 @@ trait PaysByRazorpay
         $this->notification()->error('Paid through Razorpay', 'This payment follows Razorpay’s record. It cannot be edited or deleted by hand.');
 
         return true;
-    }
-
-    // ─── Settings: the main Super Admin's alone ───────────────────────────────
-
-    private function canSetRazorpay(): bool
-    {
-        return SalaryPayouts::ready() && Auth::user()?->role === 'super-admin';
-    }
-
-    private function fillRazorpaySettings(): void
-    {
-        $c = SalaryPayouts::config();
-        $this->rzpKeyId     = $this->canSetRazorpay() ? $c['key_id'] : '';
-        $this->rzpAccount   = $this->canSetRazorpay() ? $c['account'] : '';
-        $this->rzpKeySecret = $this->rzpWebhookSecret = '';
-    }
-
-    public function saveRazorpaySettings(): void
-    {
-        if (!$this->canSetRazorpay()) {
-            return;
-        }
-        foreach (['rzpKeyId', 'rzpAccount', 'rzpKeySecret', 'rzpWebhookSecret'] as $f) {
-            $this->$f = trim($this->$f);
-        }
-        $c      = SalaryPayouts::config();
-        $newKey = $this->rzpKeyId !== $c['key_id'];
-        $this->validate([
-            'rzpKeyId'         => ['required', 'regex:/^rzp_(test|live)_[A-Za-z0-9]+$/'],
-            'rzpAccount'       => ['required', 'regex:/^[A-Za-z0-9]{5,35}$/'],
-            'rzpKeySecret'     => ($newKey || $c['key_secret'] === '' ? 'required' : 'nullable') . '|string|max:200',
-            'rzpWebhookSecret' => ($c['webhook_secret'] === '' ? 'required' : 'nullable') . '|string|min:8|max:200',
-        ], ['rzpKeyId.regex' => 'It starts with rzp_live_ or rzp_test_.'],
-            ['rzpKeyId' => 'key ID', 'rzpAccount' => 'account number', 'rzpKeySecret' => 'key secret', 'rzpWebhookSecret' => 'webhook secret']);
-
-        if (($newKey || $this->rzpAccount !== $c['account']) && SalaryPayouts::anyGoing()) {
-            $this->addError('rzpKeyId', 'A transfer is still on its way with the present keys. Change them once it is done.');
-            return;
-        }
-        SalaryPayouts::saveConfig($this->rzpKeyId, $this->rzpKeySecret, $this->rzpAccount, $this->rzpWebhookSecret);
-        $this->rzpKeySecret = $this->rzpWebhookSecret = '';
-        $this->notification()->success('Razorpay connected', SalaryPayouts::isTest() ? 'Test keys: no money moves.' : 'Salaries can be sent to the bank.');
     }
 
     // ─── What the page needs ──────────────────────────────────────────────────

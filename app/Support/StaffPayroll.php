@@ -464,6 +464,23 @@ class StaffPayroll
         ];
     }
 
+    /** The slip's Total Working Days: the month without the weekly offs and the holidays marked. */
+    public static function workDays(SuperAdminEmployee $emp, string $month): int
+    {
+        $first = Carbon::parse($month . '-01');
+        $offs  = StaffBiometric::settings()['weekly_offs'];
+        $free  = SuperAdminAttendance::where('super_admin_employee_id', $emp->id)->where('status', 'holiday')
+            ->whereDate('date', '>=', $first->toDateString())->whereDate('date', '<=', $first->copy()->endOfMonth()->toDateString())
+            ->pluck('date')->map(fn ($d) => (int) Carbon::parse($d)->format('j'))->all();
+
+        $n = 0;
+        for ($d = 1; $d <= $first->daysInMonth; $d++) {
+            $n += in_array($first->copy()->day($d)->dayOfWeek, $offs, true) || in_array($d, $free, true) ? 0 : 1;
+        }
+
+        return $n;
+    }
+
     /** @return array{0: string, 1: string} the salary slip's bytes and file name */
     public static function slip(SuperAdminEmployee $emp, string $month): array
     {
@@ -477,6 +494,7 @@ class StaffPayroll
             'month'    => Carbon::parse($month . '-01'),
             'number'   => 'PS-' . str_replace('-', '', $month) . '-' . $emp->code,
             'f'        => $kept?->data['figures'] ?? self::of($emp, $month),
+            'workDays' => self::workDays($emp, $month),
             'person'   => $kept?->data['person'] ?? self::person($emp),
             'payments' => SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)->where('month', $month)
                 ->where('status', 'paid')->orderBy('payment_date')->orderBy('id')->get(),

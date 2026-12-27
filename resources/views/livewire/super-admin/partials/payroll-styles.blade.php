@@ -111,6 +111,10 @@
     .pr-docs .pr-in, .pr-docs .pr-file { height: 38px; min-height: 0; padding: 0 14px; border-radius: 999px; font-size: 13px; } .pr-docs .pr-x { margin-top: 5px; }
     @media (max-width: 480px) { .pr-docs .one { grid-template-columns: minmax(0, 1fr); } .pr-docs .one.many { grid-template-columns: minmax(0, 1fr) 28px; } .pr-docs .one.many > div { grid-column: 1; } .pr-docs .one.many > .pr-x { grid-area: 1 / 2; } }
 
+    /* Label : value, no lines between. */
+    .pr-says > div { display: grid; grid-template-columns: 128px 10px minmax(0, 1fr); gap: 10px; padding: 7px 0; font-size: 14px; } .pr-says > div::before { content: ':'; grid-area: 1 / 2; color: #95a39e; }
+    .pr-says dt { grid-area: 1 / 1; color: #6b7c76; } .pr-says dd { grid-area: 1 / 3; font-weight: 600; color: #1d352d; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
     /* The View panel: one white sheet, its parts apart by a line. */
     .pr-part { padding: 20px 24px; } .pr-part + .pr-part { border-top: 1px solid #e6ecea; } .pr-part > h3 { font-size: 15px; font-weight: 700; letter-spacing: -.015em; color: #0c2620; } .pr-part .pr-dl { padding: 6px 0 0; } .pr-part .pr-dl > div { border-top: 0; padding: 6px 0; }
     .pr-link { display: inline-flex; align-items: center; gap: 7px; padding: 8px 6px; font-size: 14px; font-weight: 600; color: #0f766e; } .pr-link:hover { text-decoration: underline; text-underline-offset: 3px; } .pr-link.del { color: #dc2626; } .pr-link svg { width: 17px; height: 17px; }

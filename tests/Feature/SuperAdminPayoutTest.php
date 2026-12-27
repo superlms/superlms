@@ -366,6 +366,13 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $text = $html();
         $this->assertMatchesRegularExpression('/SuperLMS Super Learnings Private Limited CIN: U80301UP2021PTC123456 .*@.* \| .*\| superlms\.in Salary Slip for September 2026/', $text);
         $this->assertStringContainsString('₹ 20,000.00', $text);
+        // Attendance: these four alone. September has 30 days, four of them Sundays, and one holiday here.
+        $this->att($e->id, '2026-09-02', 'absent');
+        $this->att($e->id, '2026-09-04', 'holiday');
+        $this->att($e->id, '2026-09-06', 'holiday');
+        $text = $html();
+        $this->assertMatchesRegularExpression('/Total Working Days 25 Present \d+ Absent \d+ Half Days \d+ Earnings/', $text);
+        $this->assertStringNotContainsString('Paid Days', $text);
         $this->assertStringContainsString('Balance to be paid 10,000.00', $text);
     }
 
@@ -375,7 +382,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $this->emp(['name' => 'Ravi', 'type' => 'team', 'salary' => 10000]);
         DB::table('super_admin_salary_payments')->insert(['super_admin_employee_id' => $e->id, 'month' => '2026-08', 'amount' => 30000, 'status' => 'paid', 'payment_mode' => 'cash', 'payment_date' => '2026-09-05']);
         $page = Livewire::test(Payroll::class)->set('activeTab', 'payout')->assertSet('payoutMonth', '2026-10')->assertViewHas('payoutRows', fn ($r) => $r->count() === 2);
-        foreach (['Increase / decrease', 'Attendance not marked'] as $gone) {
+        foreach (['Increase / decrease', 'Attendance not marked', 'Payroll settings'] as $gone) {
             $this->assertStringNotContainsString($gone, $page->html());
         }
         $page->set('payoutType', 'team')->set('payoutMonth', '2026-08')->assertViewHas('payoutRows', fn ($r) => $r->count() === 1)
@@ -412,12 +419,17 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $e = $this->emp(['hra' => 9000, 'pf' => 1800, 'bank_name' => 'Sample Bank', 'bank_account_no' => '001234567890']);
         $page = Livewire::test(Payroll::class)->set('activeTab', 'salary')->set('salaryEmpId', (string) $e->id);
         $text = $this->plain($page);
-        foreach (['Employee Details', 'Bank Details', 'Salary Split', 'Basic Salary ₹21,000 HRA ₹9,000 Monthly salary ₹30,000 Provident Fund (PF) − ₹1,800'] as $line) {
+        foreach (['Asha Verma Management Employee ID', 'Bank Details', 'Salary Split', 'Basic Salary ₹21,000 HRA ₹9,000 Monthly salary ₹30,000 Provident Fund (PF) − ₹1,800'] as $line) {
             $this->assertStringContainsString($line, $text);
         }
+        // Whose account: in the card's own title; the way back is by the page's title.
+        $this->assertStringContainsString('Everyone', $page->html());
         $text = $this->plain($page->call('openSalaryMonth', '2026-09'));
+        $this->assertStringContainsString('All months', $page->html());
+        $this->assertStringContainsString('September 2026 · ₹1,000 a day', $text);
         $this->assertStringContainsString('Pay Salary Not paid yet · pay by 07 Oct 2026 ₹28,200', $text);
-        $this->assertStringContainsString('Connect Razorpay', $text);
+        $this->assertStringContainsString('Not connected', $text);
+        $this->assertStringNotContainsString('Connect Razorpay', $text);
         $page->call('openPayout', $e->id, '2026-09')->call('savePayout')->assertHasNoErrors();
         $text = $this->plain($page);
         $this->assertStringContainsString('Salary Slip PS-202609-' . $e->code . ' ₹28,200', $text);
@@ -607,7 +619,7 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $this->assertSame(1, $n);
     }
 
-    public function test_test_keys_record_nothing_and_only_the_main_admin_sets_keys(): void
+    public function test_test_keys_record_nothing_and_the_keys_are_set_from_the_terminal(): void
     {
         $boss = $this->razorpay('rzp_test_abc');
         $e    = $this->emp(self::BANK);
@@ -616,15 +628,19 @@ class SuperAdminPayoutTest extends SuperAdminPayrollTest
         $this->approve($page)->call('payByRazorpay');
         $this->assertSame([[], 'processed'], [$this->payments(), DB::table('super_admin_salary_payouts')->value('status')]);
 
-        $page->call('openPaySettings')->assertSet('rzpKeyId', 'rzp_test_abc')->assertSet('rzpKeySecret', '');
-        $page->set('rzpKeyId', 'rzp_live_new')->call('saveRazorpaySettings')->assertHasErrors('rzpKeySecret');
-        $page->set('rzpKeySecret', 'newsecret')->call('saveRazorpaySettings')->assertHasNoErrors();
+        // The keys are on no page; the server's terminal saves them. Enter keeps a secret, a new key needs its own.
+        $this->assertStringNotContainsString('rzp_test_abc', $page->call('openPaySettings')->html());
+        $this->assertStringNotContainsString('Key secret', $page->html());
+        $ask = fn (string $key, ?string $secret, string $account = '7878780080316316', ?string $hook = null) => $this->artisan('payroll:razorpay')
+            ->expectsQuestion('Key ID, rzp_live_… or rzp_test_…', $key)->expectsQuestion('Key secret (Enter keeps the one saved)', $secret)
+            ->expectsQuestion('RazorpayX account number', $account)->expectsQuestion('Webhook secret (Enter keeps the one saved)', $hook);
+        $ask('rzp_live_new', null)->expectsOutputToContain('Nothing was saved')->assertFailed()->run();
+        $ask('wrong', 'newsecret')->assertFailed()->run();
+        $this->assertSame('rzp_test_abc', SalaryPayouts::config()['key_id']);
+        $ask('rzp_live_new', 'newsecret')->expectsOutputToContain('Saved.')->doesntExpectOutputToContain('newsecret')->assertSuccessful()->run();
+        $this->artisan('payroll:razorpay --status')->expectsOutputToContain('Razorpay: connected')->doesntExpectOutputToContain('newsecret')->assertSuccessful()->run();
         $this->assertSame(['rzp_live_new', 'newsecret', 'whsecret1'], [SalaryPayouts::config()['key_id'], SalaryPayouts::config()['key_secret'], SalaryPayouts::config()['webhook_secret']]);
         $this->assertStringNotContainsString('newsecret', $page->html() . DB::table('platform_settings')->pluck('value')->implode(' '));
-
-        $this->actingAs(User::forceCreate(['name' => 'Sub', 'email' => 's@example.com', 'role' => 'sub-super-admin']));
-        Livewire::test(Payroll::class)->set('activeTab', 'payout')->call('openPaySettings')->assertSet('rzpKeyId', '')->set('rzpKeyId', 'rzp_live_x')->set('rzpKeySecret', 'x')->call('saveRazorpaySettings');
-        $this->assertSame('rzp_live_new', SalaryPayouts::config()['key_id']);
     }
 
     // ── The office's machine

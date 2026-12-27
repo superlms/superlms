@@ -31,27 +31,18 @@
         $left   = max(0, round($m['payable'] - $m['paid'], 2));
         $over   = $m['paid'] - $m['payable'];
         $marked = $m['present'] + $m['absent'] + $m['half'] + $m['leave'] > 0;
-        [$text, $tone] = $stand($m);
         $due    = \App\Support\StaffPayroll::dueDate($m['ym']);
         $modes  = \App\Livewire\SuperAdmin\Payroll::MODES;
         $going  = $monthPayouts->first(fn ($p) => $p->going() && !$p->is_test);
         $toPay  = !$m['running'] && $left > 0 && !$going;
         $byRzp  = $monthPayouts->pluck('salary_payment_id')->filter()->all();
-        if ($going) { [$text, $tone] = ['On its way', 'warn']; }
         $kpis = [
-            ['Monthly Salary', $money($m['base']), $money($m['per_day']) . ' a day', 'banknotes', ''],
+            ['Monthly Salary', $money($m['base']), $m['label'] . ' · ' . $money($m['per_day']) . ' a day', 'banknotes', ''],
             ['Net Pay', $money($m['payable']), $m['running'] ? $money($m['so_far']) . ' earned so far' : 'After all deductions', 'calculator', ''],
             ['Paid', $money($m['paid']), count($m['payments']) . (count($m['payments']) === 1 ? ' payment' : ' payments'), 'check-circle', ''],
             [$over > 0 ? 'Paid Extra' : 'Balance', $money(abs($over)), 'Pay by ' . $due->format('d M Y'), 'clock', $over > 0 ? '#b45309' : ($over < 0 && !$m['running'] ? '#dc2626' : '')],
         ];
     @endphp
-    <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="pr-ic" wire:click="closeSalaryMonth" title="All months" aria-label="All months"><x-icon name="arrow-left" /></button>
-        @include('livewire.super-admin.partials.payroll-face', ['of' => $salaryPerson, 'size' => 'sm'])
-        <div class="min-w-0"><h2 class="sk-display text-xl font-extrabold leading-tight">{{ $m['label'] }}</h2><p class="text-[13px]" style="color:#6b7c76">{{ $salaryPerson->name }} · {{ $salaryPerson->code }}</p></div>
-        <span class="pr-tag {{ $tone }}">{{ $text }}</span>
-    </div>
-
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         @foreach ($kpis as [$label, $value, $sub, $icon, $ink])
             <div class="sa-card sa-kpi p-5 min-w-0">
@@ -107,7 +98,7 @@
                     @if ($rzpOn)
                         <button type="button" class="pr-btn" wire:click="openRazorpay({{ $salaryPerson->id }}, '{{ $m['ym'] }}')"><x-icon name="paper-airplane" /> Pay {{ $money($left) }}</button>
                     @else
-                        <button type="button" class="pr-btn soft" wire:click="openPaySettings"><x-icon name="link" /> Connect Razorpay</button>
+                        <span class="pr-tag">Not connected</span>
                     @endif
                 @endif
             </div>
@@ -172,13 +163,15 @@
 
         {{-- Not paid yet: this card pays it. Paid: it is the slip. --}}
         @if ($toPay)
-            <section class="sa-card min-w-0" style="background: linear-gradient(160deg, #e9f8f4, #fff 62%); border-color: #c5e9e0">
+            <section class="sa-card min-w-0">
                 <div class="px-5 pt-5"><h3 class="sa-card-title">Pay Salary</h3><p class="sa-card-sub">{{ $m['paid'] > 0 ? $money($m['paid']) . ' of ' . $money($m['payable']) . ' paid' : 'Not paid yet' }} · pay by {{ $due->format('d M Y') }}</p>
-                    <p class="mt-4 text-[32px] leading-none font-extrabold tabular-nums" style="color:#0c2620">{{ $money($left) }}</p></div>
-                <div class="px-5 pb-5 pt-5 mt-auto space-y-2.5">
-                    <button type="button" class="pr-btn w-full" style="height: 42px" wire:click="openRazorpay({{ $salaryPerson->id }}, '{{ $m['ym'] }}')"><x-icon name="paper-airplane" /> Pay Salary</button>
-                    <button type="button" class="pr-btn soft w-full" wire:click="openPayout({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Already paid? Record it</button>
-                    <button type="button" class="block mx-auto pt-1 text-[13px] font-semibold hover:underline" style="color:#0f766e" wire:click="downloadSlip({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Download Slip</button>
+                    <p class="mt-4 text-[26px] leading-none font-bold tabular-nums" style="color:#0c2620;letter-spacing:-.03em">{{ $money($left) }}</p></div>
+                <div class="px-5 pb-5 pt-5 mt-auto">
+                    <button type="button" class="pr-btn w-full" wire:click="openRazorpay({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Pay Salary</button>
+                    <div class="mt-3.5 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px] font-medium" style="color:#55645f">
+                        <button type="button" class="hover:underline" wire:click="openPayout({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Already paid? Record it</button>
+                        <button type="button" class="hover:underline" wire:click="downloadSlip({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Download Slip</button>
+                    </div>
                 </div>
             </section>
         @else
@@ -209,16 +202,15 @@
             ['Bank Details', 'building-library', ['Bank' => $salaryPerson->bank_name, 'Account holder' => $salaryPerson->bank_holder_name, 'Account no.' => $salaryPerson->bank_account_no, 'IFSC' => $salaryPerson->bank_ifsc, 'Branch' => $salaryPerson->bank_branch]],
         ];
     @endphp
-    <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="pr-ic" wire:click="$set('salaryEmpId', '')" title="Everyone" aria-label="Everyone"><x-icon name="arrow-left" /></button>
-        @include('livewire.super-admin.partials.payroll-face', ['of' => $salaryPerson, 'size' => 'md'])
-        <div class="min-w-0"><h2 class="sk-display text-xl font-extrabold leading-tight truncate">{{ $salaryPerson->name }}</h2><p class="text-[13px] truncate" style="color:#6b7c76">{{ $payRole($salaryPerson) }}</p></div>
-    </div>
-
     <div class="pr-three">
         @foreach ($lines as [$title, $icon, $rows])
             <section class="sa-card min-w-0">
-                <div class="pr-h"><x-icon name="{{ $icon }}" /><div><h3 class="sa-card-title">{{ $title }}</h3></div></div>
+                @if ($loop->first)
+                    {{-- Whose account it is: in the card's own title line. --}}
+                    <div class="pr-h">@include('livewire.super-admin.partials.payroll-face', ['of' => $salaryPerson, 'size' => 'sm'])<div class="min-w-0" style="margin-block: -4px"><h3 class="sa-card-title truncate" title="{{ $title }}">{{ $salaryPerson->name }}</h3> <small class="truncate">{{ $payRole($salaryPerson) }}</small></div></div>
+                @else
+                    <div class="pr-h"><x-icon name="{{ $icon }}" /><div><h3 class="sa-card-title">{{ $title }}</h3></div></div>
+                @endif
                 <dl class="pr-dl">@foreach ($rows as $label => $value)<div><dt>{{ $label }}</dt><dd>{{ $value ?: '—' }}</dd></div>@endforeach</dl>
             </section>
         @endforeach
