@@ -5,6 +5,9 @@ namespace App\Http\Controllers\v1;
 use App\Http\Controllers\Controller;
 use App\Models\Student\Chapter;
 use App\Models\Student\Topic;
+use App\Models\Teacher\TeacherDetail;
+use App\Models\Teacher\TeacherSubject;
+use App\Models\Admin\TeacherTimeTable;
 use App\Services\ResponseService;
 use Exception;
 use Illuminate\Http\Request;
@@ -293,6 +296,7 @@ class ContentController extends Controller
             $perPage = $request->per_page ?? 10;
             $chapters = $query->inOutline()->orderBy('id')->paginate($perPage);
             Chapter::labelled($chapters->getCollection());
+            $chapters->getCollection()->each(fn ($c) => $c->setAttribute('is_completed', $c->isCompleted()));
 
             // Format response with pagination metadata
             $response = [
@@ -351,6 +355,43 @@ class ContentController extends Controller
                 500
             );
         }
+    }
+
+    /**
+     * Mark a chapter complete, or not complete again, by a teacher who teaches
+     * that subject to that class and section (the pairs getTeacherSubject lists).
+     */
+    public function completeChapter(Request $request, $chapterId)
+    {
+        $request->validate(['completed' => 'required|boolean']);
+
+        $user    = Auth::user();
+        $chapter = Chapter::where('organization_id', $user->organization_id)->find($chapterId);
+        if (!$chapter) {
+            return $this->responseService->errorResponse('Chapter not found', 404);
+        }
+
+        $teacherId = $user->role === 'teacher' ? TeacherDetail::where('user_id', $user->id)->value('id') : null;
+        $taught    = [
+            'teacher_detail_id' => $teacherId,
+            'standard_id'       => $chapter->standard_id,
+            'section_id'        => $chapter->section_id,
+            'subject_id'        => $chapter->subject_id,
+        ];
+        if (!$teacherId || !(TeacherSubject::where($taught)->exists() || TeacherTimeTable::where($taught)->exists())) {
+            return $this->responseService->errorResponse('Only the teacher of this subject can mark its chapters.', 403);
+        }
+
+        $done = $request->boolean('completed');
+        $chapter->forceFill([
+            'completed_at' => $done ? now() : null,
+            'completed_by' => $done ? $user->id : null,
+        ])->save();
+
+        return $this->responseService->success(
+            ['id' => $chapter->id, 'is_completed' => $done],
+            $done ? 'Chapter marked complete' : 'Chapter marked not complete'
+        );
     }
 
     /**

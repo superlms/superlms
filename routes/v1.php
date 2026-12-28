@@ -191,6 +191,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/chapter', [ContentController::class, 'createChapter']);          // create single chapter
             Route::post('/topic', [ContentController::class, 'createTopic']);              // create single topic
             Route::post('/chapter/{chapter_id}', [ContentController::class, 'updateChapterName']);
+            Route::post('/chapter/{chapter_id}/complete', [ContentController::class, 'completeChapter'])->whereNumber('chapter_id');
             Route::delete('/chapter-delete/{chapter_id}', [ContentController::class, 'deleteChapter']);
             Route::post('/topic/{topic_id}', [ContentController::class, 'updateTopic']);
             Route::delete('/topic-delete/{topic_id}', [ContentController::class, 'deleteTopic']);

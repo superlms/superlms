@@ -5,11 +5,20 @@ namespace App\Models\Student;
 use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use App\Support\AcademicYear;
 use App\Support\Cascade;
 
 class Chapter extends Model
 {
     protected $fillable = ['organization_id', 'standard_id', 'section_id', 'user_id', 'subject_id', 'co_subject_id', 'name', 'description', 'image_path', 'pdf_path', 'content_type', 'file_path', 'thumbnail', 'duration', 'order', 'is_published', 'is_free', 'metadata'];
+
+    protected $casts = ['completed_at' => 'datetime'];
+
+    /** Marked complete by its teacher this session (April to March): a new session's syllabus starts again. */
+    public function isCompleted(): bool
+    {
+        return $this->completed_at !== null && $this->completed_at->gte(AcademicYear::start());
+    }
 
     public function user()
     {
