@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Livewire\SuperAdmin\Fees;
 use App\Models\PaymentTransaction;
 use App\Models\Student\StudentDetail;
+use App\Models\SuperAdmin\SuperAdminFeePayment;
+use App\Models\SuperAdmin\SuperAdminFeeReceipt;
+use App\Services\SuperAdminLedgerService;
 use App\Models\SuperAdmin\SuperAdminFeeStructure;
 use App\Models\User;
 use App\Support\FeeAccess;
@@ -479,5 +482,160 @@ class SuperAdminFeeAppliesToTest extends TestCase
         $this->assertStringContainsString("wire:click=\"saveEditPayment\" x-on:click=\"ask = false; hideFor('saveEditPayment')\"", $page->html());
         $page->set('editPayAmount', '100')->call('saveEditPayment')->assertHasNoErrors()->assertSet('editPaymentId', null);
         $this->assertEquals(170, $page->get('schoolStats')['collected']);
+    }
+
+    // ─── The fee changed to another type: all the school paid stays (2026-12-28) ───
+
+    /** ₹70 a student, in tables with production's cascades: a fee deleted takes its payments and receipts. */
+    private function feeWithCascades(): SuperAdminFeeStructure
+    {
+        $this->cascades();
+
+        return $this->fee('all');
+    }
+
+    private function cascades(): void
+    {
+        $this->signIn();
+        DB::statement('CREATE TRIGGER fee_cascade AFTER DELETE ON super_admin_fee_structures BEGIN
+            DELETE FROM super_admin_fee_payments WHERE super_admin_fee_structure_id = OLD.id;
+            DELETE FROM super_admin_fee_receipts WHERE super_admin_fee_structure_id = OLD.id;
+        END');
+        DB::statement('CREATE UNIQUE INDEX one_period ON super_admin_fee_payments (super_admin_fee_structure_id, installment_period)');
+    }
+
+    private function change(string $plan, array $set)
+    {
+        $page = Livewire::test(Fees::class)->call('selectSchool', 1)->call('openUpdateFeePanel')->set('feePlan', $plan);
+        foreach ($set as $k => $v) {
+            $page->set($k, $v);
+        }
+
+        return $page->call('saveFeeStructures')->assertHasNoErrors();
+    }
+
+    private function assertStats($page, float $expected, float $collected, float $left): void
+    {
+        $s = $page->get('schoolStats');
+        $this->assertEquals([$expected, $collected, $left], [$s['total_to_collect'], $s['collected'], $s['remaining']]);
+
+        $fee = SuperAdminFeeStructure::where('organization_id', 1)->sole();
+        $this->assertEquals($left, array_sum(array_column(SuperAdminFeeAllocator::dues($fee), 'due')));
+        $this->assertEquals($collected, (float) DB::table('super_admin_fee_payments')->where('super_admin_fee_structure_id', $fee->id)->sum('amount'));
+        $this->assertEquals($collected, (float) DB::table('super_admin_fee_receipts')->where('super_admin_fee_structure_id', $fee->id)->sum('amount'));
+    }
+
+    /** What the Ledger must not change: each entry's day, amount, mode and number. */
+    private function ledger(): array
+    {
+        return SuperAdminLedgerService::entries(null, null)
+            ->map(fn ($r) => [$r['date']->toDateString(), $r['type'], $r['amount'], $r['mode'], $r['receipt']])->all();
+    }
+
+    public function test_per_student_to_one_time_keeps_the_payments_and_the_ledger(): void
+    {
+        $fs = $this->feeWithCascades();
+        SuperAdminFeeAllocator::apply($fs, 100, 'upi', '2026-11-01', 'first');
+        SuperAdminFeeAllocator::apply($fs, 80, 'cash', '2026-11-20');
+        $ledger = $this->ledger();
+        $this->assertCount(2, $ledger);
+
+        $page = $this->change('one_time', ['oneTimeAmount' => '1000']);
+
+        $this->assertStats($page, 1000, 180, 820);
+        $this->assertSame($ledger, $this->ledger());
+        $this->assertSame(180.0, SuperAdminLedgerService::netBalance());
+        $row = DB::table('super_admin_fee_payments')->sole();
+        $this->assertSame([self::YEAR, null, 0], [$row->installment_period, $row->student_detail_id, (int) $row->is_paid]);
+        $this->assertSame(2, $page->instance()->schoolPayments()['count']);
+
+        // Both can still be edited, and more money goes on from there.
+        $receipt = SuperAdminFeeReceipt::orderBy('id')->first();
+        $this->assertTrue(SuperAdminFeeAllocator::editReceipt($receipt, 150, 'upi', '2026-11-01')['ok']);
+        $this->assertEquals(230, DB::table('super_admin_fee_payments')->sum('amount'));
+        SuperAdminFeeAllocator::apply(SuperAdminFeeStructure::sole(), 770, 'cash', '2026-12-01');
+        $this->assertSame([], SuperAdminFeeAllocator::dues(SuperAdminFeeStructure::sole()));
+    }
+
+    public function test_every_change_of_type_keeps_the_sum_and_back_again(): void
+    {
+        $fs = $this->feeWithCascades();
+        SuperAdminFeeAllocator::apply($fs, 180, 'upi', '2026-11-01');
+        $ledger = $this->ledger();
+        $months = array_fill_keys(array_column((new SuperAdminFeeStructure(['academic_year' => self::YEAR, 'installment_frequency' => 'monthly']))->installmentPeriods(), 'key'), '50');
+
+        $this->assertStats($this->change('monthly', ['periodAmounts' => $months]), 600, 180, 420);
+        $this->assertEquals(['2026-04' => 50, '2026-05' => 50, '2026-06' => 50, '2026-07' => 30],
+            DB::table('super_admin_fee_payments')->pluck('amount', 'installment_period')->map(fn ($v) => (float) $v)->all());
+
+        // Monthly ↔ One Time is the same row, whose months become one sum.
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '900']), 900, 180, 720);
+        $this->assertStats($this->change('monthly', ['periodAmounts' => $months]), 600, 180, 420);
+
+        $page = $this->change('per_student', ['perStudentAmount' => '70']);
+        $this->assertStats($page, 350, 180, 170);
+        $this->assertSame(['paid' => 2, 'partial' => 1, 'pending' => 2, 'total' => 5, 'unit' => 'student'], $page->instance()->detailCounts());
+        $this->assertSame('3 students', SuperAdminFeeReceipt::sole()->label);
+        $this->assertSame($ledger, $this->ledger());
+    }
+
+    public function test_money_above_a_smaller_fee_is_kept_and_counts_when_it_grows(): void
+    {
+        SuperAdminFeeAllocator::apply($this->feeWithCascades(), 350, 'cash', '2026-11-01');
+
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '200']), 200, 350, 0);
+        $this->assertEquals(150, SuperAdminFeeAllocator::carriedFor(1, self::YEAR));
+
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '500']), 500, 350, 150);
+        $this->assertEquals(0, SuperAdminFeeAllocator::carriedFor(1, self::YEAR));
+    }
+
+    public function test_a_payment_taken_back_stays_taken_back(): void
+    {
+        $fs = $this->feeWithCascades();
+        SuperAdminFeeAllocator::apply($fs, 140, 'cash', '2026-11-01');
+        SuperAdminFeePayment::orderByDesc('id')->first()->delete();   // cleared: a −70 receipt
+        $ledger = $this->ledger();
+
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '1000']), 1000, 70, 930);
+        $this->assertSame($ledger, $this->ledger());
+    }
+
+    public function test_what_a_student_paid_in_the_app_comes_back_to_that_student(): void
+    {
+        $fs   = $this->feeWithCascades();
+        $esha = $this->detail('Esha')->id;
+        $txn  = PaymentTransaction::create([
+            'organization_id' => 1, 'student_detail_id' => $esha, 'user_id' => $this->userOf('Esha')->id, 'fee_type' => 'platform',
+            'gateway' => 'phonepe', 'merchant_order_id' => 'PF-1', 'amount' => 70, 'state' => 'PENDING',
+            'meta' => ['structure_id' => $fs->id],
+        ]);
+        $txn->settle('COMPLETED', []);
+        SuperAdminFeeAllocator::apply($fs, 70, 'cash', '2026-11-01');
+
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '1000']), 1000, 140, 860);
+        $this->assertStats($this->change('per_student', ['perStudentAmount' => '70']), 350, 140, 210);
+
+        $paid = DB::table('super_admin_fee_payments')->join('student_details as s', 's.id', '=', 'student_detail_id')->orderBy('full_name')->pluck('full_name')->all();
+        $this->assertSame(['Asha', 'Esha'], $paid);
+        $this->assertEquals(SuperAdminFeeStructure::sole()->id, $txn->fresh()->meta['structure_id']);
+    }
+
+    public function test_an_old_class_wise_fee_keeps_its_money_and_a_refused_save_changes_nothing(): void
+    {
+        $this->cascades();
+        $old = SuperAdminFeeStructure::withoutEvents(fn () => SuperAdminFeeStructure::create([
+            'organization_id' => 1, 'standard_id' => 10, 'fee_type' => 'class_wise', 'amount' => 40, 'academic_year' => self::YEAR, 'is_active' => true,
+        ]));
+        SuperAdminFeePayment::create([
+            'organization_id' => 1, 'super_admin_fee_structure_id' => $old->id, 'student_detail_id' => 1, 'standard_id' => 10,
+            'amount' => 40, 'academic_year' => self::YEAR, 'payment_mode' => 'cash', 'payment_date' => '2026-08-01',
+        ]);
+
+        Livewire::test(Fees::class)->call('selectSchool', 1)->call('openAddFeePanel')
+            ->set('feePlan', 'one_time')->set('oneTimeAmount', '')->call('saveFeeStructures')->assertHasErrors('oneTimeAmount');
+        $this->assertSame('class_wise', SuperAdminFeeStructure::sole()->fee_type);
+
+        $this->assertStats($this->change('one_time', ['oneTimeAmount' => '100']), 100, 40, 60);
     }
 }

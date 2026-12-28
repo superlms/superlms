@@ -234,14 +234,15 @@ class SuperAdminFeeAllocator
      * row gets its new total, the date, mode and (when given) remark; a new row
      * gets a receipt number as SuperAdminFeePayment's creating hook makes them
      * (the hook does not run while the rows are written quietly). Returns the
-     * plan with each item's payment_id and receipt_number.
+     * plan with each item's payment_id and receipt_number. New numbers start
+     * after $numbersFrom when rows were just taken away (changeFee).
      */
-    private static function writePlan(SuperAdminFeeStructure $structure, array $plan, string $mode, string $date, string $remark): array
+    private static function writePlan(SuperAdminFeeStructure $structure, array $plan, string $mode, string $date, string $remark, int $numbersFrom = 0): array
     {
         $existing = SuperAdminFeePayment::whereIn('id', array_filter(array_column($plan, 'payment_id')))
             ->get()
             ->keyBy('id');
-        $receipts = SuperAdminFeePayment::whereYear('created_at', now()->year)->count();
+        $receipts = max($numbersFrom, SuperAdminFeePayment::whereYear('created_at', now()->year)->count());
 
         SuperAdminFeePayment::withoutEvents(function () use (&$plan, $existing, &$receipts, $structure, $mode, $date, $remark) {
             foreach ($plan as $i => $p) {
@@ -594,6 +595,9 @@ class SuperAdminFeeAllocator
     /** The remark a row of carried money (no student) has. */
     public const CARRIED = 'Carried from deleted students';
 
+    /** … and of money above the fee, once the fee was changed to a smaller one (changeFee). */
+    public const ABOVE_FEE = 'Paid above the fee';
+
     /** Whether the fee tables are there (asked once a request), so a student is never stopped by them. */
     private static function tracked(): bool
     {
@@ -659,9 +663,9 @@ class SuperAdminFeeAllocator
     }
 
     /**
-     * Money carried on a school's Per Student fees (from students deleted when
-     * nobody owed anything) goes onto the students now owing — run when a
-     * student is added. Never stops the add.
+     * Money carried on a school's fees (from students deleted when nobody owed
+     * anything, or above a fee changed to a smaller one) goes onto the students
+     * or months now owing — run when a student is added. Never stops the add.
      */
     public static function settleCarried(int $orgId): void
     {
@@ -678,7 +682,7 @@ class SuperAdminFeeAllocator
 
             foreach ($carried as $row) {
                 $structure = SuperAdminFeeStructure::find($row->super_admin_fee_structure_id);
-                if (!$structure || $structure->fee_type !== 'per_student') {
+                if (!$structure || !in_array($structure->fee_type, ['per_student', 'one_time'], true)) {
                     continue;
                 }
 
@@ -713,6 +717,211 @@ class SuperAdminFeeAllocator
         }
     }
 
+    // ─── The fee changed to another type: the school's money stays ────────────
+
+    /**
+     * Save a school's fee of a year in place of whichever it had: Per Student,
+     * Monthly, One Time or the old class-wise rows. All the school has paid
+     * stays paid. Before, the old fee was simply deleted and the database's
+     * cascade took its payments and receipts, so the money left Fees, Reports
+     * and the Ledger (user's report, 2026-12-28).
+     *
+     * All of it or none: if the money cannot be moved, the old fee stays.
+     */
+    public static function changeFee(int $orgId, string $year, string $feeType, array $values): SuperAdminFeeStructure
+    {
+        $fee = DB::transaction(function () use ($orgId, $year, $feeType, $values) {
+            // Two saves at once wait for each other here.
+            Organization::whereKey($orgId)->lockForUpdate()->first(['id']);
+
+            $fee = SuperAdminFeeStructure::updateOrCreate(
+                ['organization_id' => $orgId, 'academic_year' => $year, 'fee_type' => $feeType],
+                $values
+            );
+            $old = SuperAdminFeeStructure::where('organization_id', $orgId)
+                ->where('academic_year', $year)
+                ->whereKeyNot($fee->id)
+                ->pluck('id')->all();
+
+            self::moveMoney($fee, $old);
+            SuperAdminFeeStructure::whereKey($old)->delete();
+
+            return $fee;
+        });
+
+        FeeAccess::flush();
+
+        return $fee;
+    }
+
+    /**
+     * Put what came in on the fees $old (and on $fee itself, when its months
+     * became one yearly sum or the other way round) onto $fee, in the order
+     * Amount Received pays it. The receipts keep their amount, date, mode and
+     * number, so the Ledger and Reports read as before; only the fee and the
+     * students / months they are on change. What is above the whole fee is
+     * carried on it.
+     */
+    private static function moveMoney(SuperAdminFeeStructure $fee, array $old): void
+    {
+        $hasReceipts = \Illuminate\Support\Facades\Schema::hasTable((new SuperAdminFeeReceipt)->getTable());
+        if ($old) {
+            if ($hasReceipts) {
+                SuperAdminFeeReceipt::whereIn('super_admin_fee_structure_id', $old)
+                    ->update(['super_admin_fee_structure_id' => $fee->id]);
+            }
+            // What students paid themselves in the app is known by its fee's id.
+            if (\Illuminate\Support\Facades\Schema::hasTable((new PaymentTransaction)->getTable())) {
+                PaymentTransaction::where('organization_id', $fee->organization_id)
+                    ->where('fee_type', 'platform')
+                    ->where('state', PaymentTransaction::STATE_COMPLETED)
+                    ->whereIn('meta->structure_id', $old)
+                    ->update(['meta->structure_id' => $fee->id]);
+            }
+        }
+
+        $rows    = SuperAdminFeePayment::whereIn('super_admin_fee_structure_id', [...$old, $fee->id])->orderBy('id')->get();
+        $periods = $fee->fee_type === 'one_time' ? array_column($fee->installmentPeriods(), 'key') : [];
+        $misfits = $rows->contains(fn ($r) => (int) $r->super_admin_fee_structure_id !== (int) $fee->id
+            || ($r->installment_period !== null && !in_array($r->installment_period, $periods, true))
+            || ($r->student_detail_id !== null && $fee->fee_type !== 'per_student'));
+        if (!$misfits) {
+            return;
+        }
+
+        $held    = round((float) $rows->sum('amount'), 2);
+        $numbers = SuperAdminFeePayment::whereYear('created_at', now()->year)->count();
+        // By query: no money came or went, so no receipt is noted.
+        SuperAdminFeePayment::whereKey($rows->modelKeys())->delete();
+
+        // Each time money came, less what was taken back since (off the last ones).
+        $receipts = $hasReceipts
+            ? SuperAdminFeeReceipt::where('super_admin_fee_structure_id', $fee->id)->orderBy('payment_date')->orderBy('id')->get()
+            : collect();
+        $came  = $receipts->filter(fn ($r) => (float) $r->amount > 0)->values();
+        $parts = $came->map(fn ($r) => round((float) $r->amount, 2))->all();
+        $over  = round(array_sum($parts) - $held, 2);
+        for ($i = count($parts) - 1; $i >= 0 && $over >= 0.005; $i--) {
+            $less      = min($over, $parts[$i]);
+            $parts[$i] = round($parts[$i] - $less, 2);
+            $over      = round($over - $less, 2);
+        }
+
+        $sums = [];
+        foreach ($came as $i => $r) {
+            $sums[] = [
+                'receipt' => $r, 'amount' => $parts[$i], 'number' => $r->receipt_number,
+                'mode'    => (string) ($r->payment_mode ?: 'cash'),
+                'date'    => $r->payment_date?->toDateString() ?? now()->toDateString(),
+                'remark'  => trim((string) $r->remark),
+            ];
+        }
+        $rest = round($held - array_sum($parts), 2);
+        if ($rest >= 0.005) {
+            // Money no receipt tells of (rows from before the receipts).
+            $row    = $rows->firstWhere('amount', '>', 0);
+            $sums[] = [
+                'receipt' => null, 'amount' => $rest, 'number' => $row?->receipt_number,
+                'mode'    => (string) ($row?->payment_mode ?: 'cash'),
+                'date'    => $row?->payment_date?->toDateString() ?? now()->toDateString(),
+                'remark'  => '',
+            ];
+        }
+
+        $dues  = self::dues($fee);
+        $on    = [];   // due => amount put on it, and the last money's mode, date and remark
+        $where = [];   // sum => [due => amount]
+        $put   = function (int $s, int $d) use (&$sums, &$dues, &$on, &$where) {
+            $take = round(min($sums[$s]['amount'], $dues[$d]['due'] - ($on[$d]['take'] ?? 0)), 2);
+            if ($take < 0.005) {
+                return;
+            }
+            $sums[$s]['amount'] = round($sums[$s]['amount'] - $take, 2);
+            $where[$s][$d]      = round(($where[$s][$d] ?? 0) + $take, 2);
+            $on[$d]             = [
+                'take' => round(($on[$d]['take'] ?? 0) + $take, 2),
+                'mode' => $sums[$s]['mode'], 'date' => $sums[$s]['date'], 'remark' => $sums[$s]['remark'],
+            ];
+        };
+
+        // A student's own payment in the app goes back on that student …
+        foreach ($fee->fee_type === 'per_student' ? self::paidInApp($fee, $sums) : [] as $s => $studentId) {
+            $d = array_search($studentId, array_column($dues, 'student_id'), true);
+            if ($d !== false) {
+                $put($s, $d);
+            }
+        }
+        // … and the rest in the fee's order.
+        $d = 0;
+        foreach (array_keys($sums) as $s) {
+            while ($sums[$s]['amount'] >= 0.005 && $d < count($dues)) {
+                $put($s, $d);
+                if ($dues[$d]['due'] - ($on[$d]['take'] ?? 0) < 0.005) {
+                    $d++;
+                }
+            }
+        }
+
+        ksort($on);
+        $written = [];
+        foreach (collect($on)->groupBy(fn ($o) => $o['mode'] . '|' . $o['date'] . '|' . $o['remark'], true) as $group) {
+            $plan = [];
+            foreach ($group as $i => $o) {
+                $after    = round($dues[$i]['collected'] + $o['take'], 2);
+                $plan[$i] = $dues[$i] + ['take' => $o['take'], 'after' => $after, 'full' => $after + 0.01 >= $dues[$i]['fee']];
+            }
+            $first    = $group->first();
+            $written += self::writePlan($fee, $plan, $first['mode'], $first['date'], $first['remark'], $numbers);
+            $numbers += count($plan);
+        }
+
+        $above = round(array_sum(array_column($sums, 'amount')), 2);
+        if ($above >= 0.005) {
+            $last = end($sums);
+            self::passOn($fee, $above, $last['mode'], $last['date'], $last['number'], [], self::ABOVE_FEE);
+        }
+
+        // Where each payment is now, so it can still be viewed and edited.
+        foreach ($sums as $s => ['receipt' => $receipt]) {
+            if (!$receipt) {
+                continue;
+            }
+            $covered = array_intersect_key($written, $where[$s] ?? []);
+            $values  = SuperAdminFeeReceipt::tracksAllocation()
+                ? ['allocation' => array_map(fn ($d) => [$written[$d]['payment_id'], $where[$s][$d]], array_keys($covered))]
+                : [];
+            if ($covered) {
+                $values['items'] = count($covered);
+                $values['label'] = count($covered) === 1
+                    ? reset($covered)['label']
+                    : SuperAdminFeeReceipt::describe(array_column($covered, 'student_id'), array_column($covered, 'key'));
+            }
+            $receipt->update($values);
+        }
+    }
+
+    /** Which of these sums a student paid in the app (PlatformFeePayments' remark names the order): sum => student id. */
+    private static function paidInApp(SuperAdminFeeStructure $fee, array $sums): array
+    {
+        $orders = [];
+        foreach ($sums as $s => $sum) {
+            if (preg_match('/in the app via PhonePe \((.+)\)$/', $sum['remark'], $m)) {
+                $orders[$s] = $m[1];
+            }
+        }
+        if (!$orders) {
+            return [];
+        }
+
+        $students = PaymentTransaction::where('organization_id', $fee->organization_id)
+            ->where('fee_type', 'platform')
+            ->whereIn('merchant_order_id', array_values($orders))
+            ->whereNotNull('student_detail_id')
+            ->pluck('student_detail_id', 'merchant_order_id');
+
+        return array_filter(array_map(fn ($order) => (int) ($students[$order] ?? 0), $orders));
+    }
+
     // ─── A fee for active students: a student made inactive, or active again ───
 
     /**
@@ -743,21 +952,22 @@ class SuperAdminFeeAllocator
     }
 
     /**
-     * Put a Per Student fee's money where it is due now — after the fee is
+     * Put a fee's money where it is due now — after the fee is
      * saved, a student is made active or inactive, and when its page opens:
      *
      *   - on a fee for active students, what the school paid on a student who
      *     is not active moves onto the active ones still owing, as a deleted
      *     student's does (studentLeaving), or is carried on the fee;
      *   - money carried goes to whoever owes now (a student active again, or
-     *     every student once the fee is for all of them).
+     *     every student once the fee is for all of them; a Monthly / One Time
+     *     fee's months, once it is made bigger).
      *
      * The collected total never changes: the rows are written quietly, for no
      * money came or went. Never stops what it is called from.
      */
     public static function settle(?SuperAdminFeeStructure $structure): void
     {
-        if (!$structure || $structure->fee_type !== 'per_student' || !self::tracked()) {
+        if (!$structure || !in_array($structure->fee_type, ['per_student', 'one_time'], true) || !self::tracked()) {
             return;
         }
 
@@ -867,7 +1077,7 @@ class SuperAdminFeeAllocator
      * Put $amount onto a Per Student fee's students still owing (but $skip),
      * in order, quietly; what nobody owes is carried on the fee.
      */
-    private static function passOn(SuperAdminFeeStructure $structure, float $amount, string $mode, string $date, ?string $receiptNumber, array $skip = []): void
+    private static function passOn(SuperAdminFeeStructure $structure, float $amount, string $mode, string $date, ?string $receiptNumber, array $skip = [], string $remark = self::CARRIED): void
     {
         $dues = array_values(array_filter(
             self::dues($structure),
@@ -879,7 +1089,7 @@ class SuperAdminFeeAllocator
             return;
         }
 
-        SuperAdminFeePayment::withoutEvents(function () use ($structure, $left, $mode, $date, $receiptNumber) {
+        SuperAdminFeePayment::withoutEvents(function () use ($structure, $left, $mode, $date, $receiptNumber, $remark) {
             $row = SuperAdminFeePayment::where('super_admin_fee_structure_id', $structure->id)
                 ->whereNull('student_detail_id')
                 ->whereNull('installment_period')
@@ -902,7 +1112,7 @@ class SuperAdminFeeAllocator
                 'payment_mode'                 => $mode,
                 'payment_date'                 => $date,
                 'receipt_number'               => $receiptNumber,
-                'remark'                       => self::CARRIED,
+                'remark'                       => $remark,
                 'is_paid'                      => false,
             ]))->save();
         });

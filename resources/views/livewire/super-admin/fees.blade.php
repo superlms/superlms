@@ -787,7 +787,7 @@
                             [$dActive ? 'Active students' : 'Students', number_format($dStats['total_students']), 'text-gray-900'],
                             ['Payments', number_format(array_sum($fyCount)), 'text-gray-900'],
                             ['Remaining', $inr($dStats['remaining']), $dStats['remaining'] > 0.5 ? 'text-rose-600' : 'text-gray-900'],
-                            // Money of deleted students that nobody owed yet: it goes to the next student added.
+                            // Money nobody owes yet (of deleted students, or above a fee made smaller): it goes to what is due next.
                             ($dStats['carried'] ?? 0) > 0.005 ? ['Carried', $inr($dStats['carried']), 'text-amber-600'] : ['Avg / student', $inr($dStats['avg_per_student']), 'text-gray-900'],
                         ]) as [$label, $val, $ink])
                             <div class="flex items-baseline justify-between gap-3 py-2.5">

@@ -646,12 +646,9 @@ class Fees extends Component
 
     public function saveFeeStructures(): void
     {
-        // The new flow (one_time / per_student) fully replaces any legacy
-        // per-class structure this school might still have from before.
-        SuperAdminFeeStructure::where('organization_id', $this->selectedSchool->id)
-            ->where('academic_year', $this->academicYear)
-            ->where('fee_type', 'class_wise')
-            ->delete();
+        // Whichever fee the school had (another type, or per-class rows from
+        // before) is replaced; what it has paid moves onto the new one.
+        $orgId = (int) $this->selectedSchool->id;
 
         if ($this->feePlan === 'per_student') {
             $this->validate([
@@ -662,17 +659,10 @@ class Fees extends Component
                 'feePayFrom'       => 'nullable|date',
             ], ['feePayFrom.date' => 'Pick a date, or leave it blank.']);
 
-            SuperAdminFeeStructure::where('organization_id', $this->selectedSchool->id)
-                ->where('academic_year', $this->academicYear)
-                ->where('fee_type', 'one_time')
-                ->delete();
-
-            SuperAdminFeeStructure::updateOrCreate(
-                [
-                    'organization_id' => $this->selectedSchool->id,
-                    'academic_year'   => $this->academicYear,
-                    'fee_type'        => 'per_student',
-                ],
+            SuperAdminFeeAllocator::changeFee(
+                $orgId,
+                $this->academicYear,
+                'per_student',
                 SuperAdminFeeStructure::withPayFrom(SuperAdminFeeStructure::withCollectFrom([
                     'standard_id'           => null,
                     'amount'                => $this->perStudentAmount,
@@ -728,17 +718,10 @@ class Fees extends Component
                 $total   = $amounts[$key];
             }
 
-            SuperAdminFeeStructure::where('organization_id', $this->selectedSchool->id)
-                ->where('academic_year', $this->academicYear)
-                ->where('fee_type', 'per_student')
-                ->delete();
-
-            SuperAdminFeeStructure::updateOrCreate(
-                [
-                    'organization_id' => $this->selectedSchool->id,
-                    'academic_year'   => $this->academicYear,
-                    'fee_type'        => 'one_time',
-                ],
+            SuperAdminFeeAllocator::changeFee(
+                $orgId,
+                $this->academicYear,
+                'one_time',
                 // A school's monthly / yearly fee: the school pays it.
                 SuperAdminFeeStructure::withCollectFrom([
                     'standard_id'           => null,
