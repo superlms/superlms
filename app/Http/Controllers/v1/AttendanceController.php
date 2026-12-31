@@ -134,6 +134,7 @@ class AttendanceController extends Controller
                         'roll_no' => $student->roll_no,
                         'admission_no' => $student->admission_no,
                         'full_name' => $student->full_name,
+                        'father_name' => $student->father_name,
                         'photo' => $student->user->image ?? null,
                         'standard_id' => $student->standard_id,
                         'section_id' => $student->section_id,

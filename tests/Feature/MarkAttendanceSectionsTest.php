@@ -66,6 +66,7 @@ class MarkAttendanceSectionsTest extends TestCase
             $t->unsignedBigInteger('standard_id');
             $t->unsignedBigInteger('section_id');
             $t->string('full_name');
+            $t->string('father_name')->nullable();
             $t->string('roll_no')->nullable();
             $t->string('admission_no')->nullable();
             $t->timestamps();
@@ -88,6 +89,7 @@ class MarkAttendanceSectionsTest extends TestCase
         DB::table('student_details')->insert([
             'user_id' => $user, 'organization_id' => $this->org, 'standard_id' => $standard,
             'section_id' => $section, 'full_name' => $name, 'roll_no' => $roll,
+            'father_name' => 'Father of ' . $name,
         ]);
     }
 
@@ -127,6 +129,7 @@ class MarkAttendanceSectionsTest extends TestCase
         // Class 5: both sections in one list, A to Z by name whatever the section.
         $this->assertSame('5 - Section B, Section A', $classes[0]['class_info']['class_display']);
         $this->assertSame(['aarav', 'Bela', 'Yash', 'Zoya'], array_column($classes[0]['students'], 'full_name'));
+        $this->assertSame('Father of aarav', $classes[0]['students'][0]['father_name']);
         $this->assertSame(['Section A', 'Section B', 'Section B', 'Section A'], array_column($classes[0]['students'], 'section_name'));
 
         // Class 6 on its own.
