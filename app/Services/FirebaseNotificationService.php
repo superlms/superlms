@@ -178,9 +178,10 @@ class FirebaseNotificationService
         $message = CloudMessage::new()
             ->withData($data)
             // Wake the app even in the background / Doze so Notifee can post it.
+            // With 'ttl' (seconds) a phone that is offline for longer never gets it.
             ->withAndroidConfig([
                 'priority' => 'high',
-            ])
+            ] + (!empty($opts['ttl']) ? ['ttl' => (int) $opts['ttl'] . 's'] : []))
             // iOS: content-available lets the app process data in the background.
             ->withApnsConfig([
                 'headers' => ['apns-priority' => '5'],

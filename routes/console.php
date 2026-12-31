@@ -94,3 +94,12 @@ Schedule::command('payroll:mark-absent')
 Schedule::command('payroll:sync-payouts')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
+
+// Every minute: teachers are told of each class of theirs five minutes before
+// it starts, on the app. In the background, so a full minute of them does not
+// hold up the other tasks. See App\Services\TeacherPushNotifier::classReminders().
+Schedule::command('classes:remind')
+    ->everyMinute()
+    ->timezone('Asia/Kolkata')
+    ->withoutOverlapping(5)
+    ->runInBackground();

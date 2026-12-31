@@ -9,6 +9,8 @@ use App\Models\Admin\ExamSyllabusChapter;
 use App\Models\Admin\HomeWork;
 use App\Models\Admin\TeacherArrangement;
 use App\Models\Admin\TeacherTimeTable;
+use App\Models\Calendar\TimeTable as CalendarEvent;
+use App\Models\Organization;
 use App\Models\Student\Chapter;
 use App\Models\Student\Subject;
 use App\Models\Student\Topic;
@@ -21,6 +23,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -31,6 +34,7 @@ use Illuminate\Support\Str;
  *  - their attendance marked (the status, at once)
  *  - homework the school adds, edits or deletes in a class and subject they teach
  *  - their timetable changed (periods added, moved or removed, and arrangements)
+ *  - each class of theirs, five minutes before it starts
  *  - a subject newly given to them
  *  - chapters and topics the school changes in their subjects
  *  - an exam of theirs added, changed or removed, its date sheet issued, and its
@@ -282,6 +286,83 @@ class TeacherPushNotifier
                 }
             }
         });
+    }
+
+    /**
+     * Each class starting within the next $lead minutes, told to who takes it:
+     * "Mathematics · 10th A · 11:30 AM – 12:15 PM". Run every minute
+     * (classes:remind); a teacher hears of a class once, and one missed minute
+     * is made up in the next. Returns how many reminders went out.
+     *
+     * A period arranged for today goes to the substitute. Nothing goes on a day
+     * the school's calendar has as a holiday, to a teacher whose day is marked
+     * Absent or Holiday (the app's timetable says the absent one has no class),
+     * or in a school with Timetable switched off.
+     */
+    public function classReminders(?Carbon $now = null, int $lead = 5): int
+    {
+        $now   = ($now ?? now())->copy()->startOfMinute();
+        $until = $now->copy()->addMinutes($lead);
+        if (!$until->isSameDay($now)) {
+            $until = $now->copy()->endOfDay();
+        }
+        $date = $now->toDateString();
+
+        $slots = TeacherTimeTable::active()->forDay($now->dayOfWeekIso)
+            ->where('start_time', '>', $now->format('H:i:s'))
+            ->where('start_time', '<=', $until->format('H:i:s'))
+            ->whereNotIn('organization_id', Organization::idsWithModuleOff('timetable'))
+            ->orderBy('start_time')->orderBy('id')
+            ->get();
+        if ($slots->isEmpty()) {
+            return 0;
+        }
+
+        $closed = CalendarEvent::whereIn('organization_id', $slots->pluck('organization_id')->unique())
+            ->whereDate('date', $date)->where('event_type', 'holiday')->where('is_cancelled', false)
+            ->pluck('organization_id')->map(fn ($id) => (int) $id)->all();
+        $slots = $slots->reject(fn ($s) => in_array((int) $s->organization_id, $closed, true));
+
+        $substitutes = TeacherArrangement::whereIn('teacher_time_table_id', $slots->pluck('id'))
+            ->whereDate('date', $date)->orderBy('id')
+            ->pluck('substitute_teacher_id', 'teacher_time_table_id');
+        $taker = fn ($s) => (int) ($substitutes[$s->id] ?? 0) ?: (int) $s->teacher_detail_id;
+
+        $teacherIds = $slots->map($taker)->unique()->values();
+        $away = TeacherAttendance::whereIn('teacher_detail_id', $teacherIds)
+            ->whereDate('attendance_date', $date)->whereIn('status', [0, 3, 4])
+            ->pluck('teacher_detail_id')->all();
+        $users = TeacherDetail::whereIn('id', $teacherIds->diff($away))
+            ->whereHas('user', fn ($q) => $q->where('role', self::TEACHER)->where('is_active', true))
+            ->pluck('user_id', 'id');
+
+        // One push per teacher and start, though two sections may sit together.
+        $sent = 0;
+        foreach ($slots->groupBy(fn ($s) => $taker($s) . '|' . substr((string) $s->start_time, 0, 5)) as $key => $together) {
+            [$teacherId, $start] = explode('|', $key);
+            $userId = (int) ($users[(int) $teacherId] ?? 0);
+            if (!$userId || !Cache::add("class-reminder:{$date}:{$userId}:{$start}", 1, now()->addHours(12))) {
+                continue;
+            }
+
+            $this->safe(function () use ($together, $userId, $date, $start, $now, &$sent) {
+                $minutes = (int) round($now->diffInMinutes(Carbon::parse("{$date} {$start}")));
+                $lines = $together->map(fn ($s) => $this->subjectName((int) $s->subject_id)
+                    . ' · ' . $this->className((int) $s->standard_id, $this->sectionOrNull($s->section_id))
+                    . ' · ' . $this->timeRange($s->start_time, $s->end_time))->unique();
+
+                app(FirebaseNotificationService::class)->notifyUserIds([$userId], 'class_reminder', [
+                    'title'  => "Next class in {$minutes} " . Str::plural('minute', $minutes),
+                    'body'   => $lines->implode("\n"),
+                    'screen' => 'Timetable',
+                    // Of no use once the class is under way.
+                    'ttl'    => $minutes * 60,
+                ]);
+                $sent++;
+            });
+        }
+
+        return $sent;
     }
 
     /** A substitute was put on, moved off or taken off a period. */

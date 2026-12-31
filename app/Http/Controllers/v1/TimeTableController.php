@@ -5,6 +5,7 @@ namespace App\Http\Controllers\v1;
 use App\Http\Controllers\Controller;
 use App\Models\Admin\TeacherTimeTable;
 use App\Models\Student\StudentDetail;
+use App\Models\Teacher\TeacherAttendance;
 use App\Models\Teacher\TeacherDetail;
 use App\Services\ResponseService;
 use Carbon\Carbon;
@@ -333,6 +334,9 @@ class TimeTableController extends Controller
             'week_start' => $today->format('Y-m-d'),
             'week_end' => $endDate->format('Y-m-d'),
             'type' => 'weekly',
+            // Marked Absent today: the app then shows no classes for today.
+            'absent_today' => TeacherAttendance::where('teacher_detail_id', $teacherDetail->id)
+                ->whereDate('attendance_date', $today->toDateString())->where('status', 0)->exists(),
             'total_classes' => $allTimeTables->count(),
             'timetable_by_day' => $groupedTimeTables
         ];
