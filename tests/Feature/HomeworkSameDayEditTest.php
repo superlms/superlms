@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * The teacher app's homework: edited only on the day it was set, until
+ * The teacher app's homework: edited and deleted only on the day it was set, until
  * midnight; each homework carries its subject's icon.
  */
 class HomeworkSameDayEditTest extends TestCase
@@ -81,6 +81,22 @@ class HomeworkSameDayEditTest extends TestCase
         $this->assertSame('Exercise 2', $hw->fresh()->title);
     }
 
+    public function test_a_teacher_deletes_until_midnight_and_not_after(): void
+    {
+        $old = $this->homework('teacher');
+        $delete = fn (HomeWork $hw) => app(HomeWorkController::class)->destroyHomeWork($hw->id);
+
+        Carbon::setTestNow('2027-01-01 00:00:00');
+        $res = $delete($old);
+        $this->assertSame(403, $res->status());
+        $this->assertStringContainsString('on the day it was set', $res->getContent());
+        $this->assertNotNull($old->fresh());
+
+        Carbon::setTestNow('2026-12-31 23:59:59');
+        $this->assertSame(200, $delete($old)->status());
+        $this->assertNull($old->fresh());
+    }
+
     public function test_the_school_admin_is_not_held_to_the_day(): void
     {
         $hw = $this->homework('admin');
@@ -88,5 +104,7 @@ class HomeworkSameDayEditTest extends TestCase
         Carbon::setTestNow('2027-01-03 10:00:00');
         $this->assertSame(200, $this->rename($hw, 'Corrected')->status());
         $this->assertSame('Corrected', $hw->fresh()->title);
+        $this->assertSame(200, app(HomeWorkController::class)->destroyHomeWork($hw->id)->status());
+        $this->assertNull($hw->fresh());
     }
 }

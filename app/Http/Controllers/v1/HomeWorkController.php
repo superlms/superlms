@@ -203,6 +203,12 @@ class HomeWorkController extends Controller
                 return $this->responseService->errorResponse('You can only delete homework you posted.', 403);
             }
 
+            // ... and only on the day it was set, until midnight, as with editing.
+            if (($user->role ?? null) === 'teacher' && !$homework->created_at?->isToday()) {
+                DB::rollBack();
+                return $this->responseService->errorResponse('Homework can only be deleted on the day it was set.', 403);
+            }
+
             $file = $homework->file;
             $homework->delete();
             DB::commit();
