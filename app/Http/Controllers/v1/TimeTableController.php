@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\v1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin\TeacherArrangement;
 use App\Models\Admin\TeacherTimeTable;
 use App\Models\Student\StudentDetail;
 use App\Models\Teacher\TeacherAttendance;
@@ -338,13 +339,46 @@ class TimeTableController extends Controller
             'absent_today' => TeacherAttendance::where('teacher_detail_id', $teacherDetail->id)
                 ->whereDate('attendance_date', $today->toDateString())->where('status', 0)->exists(),
             'total_classes' => $allTimeTables->count(),
-            'timetable_by_day' => $groupedTimeTables
+            'timetable_by_day' => $groupedTimeTables,
+            // Kept apart from the week: each is for its own date only.
+            'arrangements' => $this->arrangementsOf($teacherDetail),
         ];
 
         return $this->responseService->success(
             $response,
             'Timetable for next 7 days retrieved successfully'
         );
+    }
+
+    /**
+     * Other teachers' periods given to this one, from Monday of this week to
+     * the end of the next, each with its date and whose period it is.
+     */
+    private function arrangementsOf($teacherDetail)
+    {
+        $monday = Carbon::today()->startOfWeek(Carbon::MONDAY);
+
+        return TeacherArrangement::with([
+            'originalTeacher.user',
+            'timetable.teacher.user',
+            'timetable.standard',
+            'timetable.section',
+            'timetable.subject',
+            'timetable.todaysArrangement.substituteTeacher.user',
+        ])
+            ->where('substitute_teacher_id', $teacherDetail->id)
+            ->whereDate('date', '>=', $monday->toDateString())
+            ->whereDate('date', '<=', $monday->copy()->addDays(13)->toDateString())
+            ->orderBy('date')->orderBy('id')
+            ->get()
+            // A period deleted since has nothing to show.
+            ->filter(fn ($a) => $a->timetable && $a->timetable->is_active)
+            ->map(fn ($a) => array_merge($this->formatTimeTable($a->timetable), [
+                'arrangement_id' => $a->id,
+                'date' => $a->date->format('Y-m-d'),
+                'in_place_of' => $a->originalTeacher->user->name ?? null,
+            ]))
+            ->values();
     }
 
     /**

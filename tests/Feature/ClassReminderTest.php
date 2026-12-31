@@ -208,6 +208,40 @@ class ClassReminderTest extends TestCase
         $this->assertTrue($week()['absent_today']);
     }
 
+    public function test_arranged_periods_reach_the_substitute_and_mark_only_that_period(): void
+    {
+        Carbon::setTestNow('2026-12-31 08:00:00');
+        $stamps = ['created_at' => now(), 'updated_at' => now()];
+        $given = $this->period(1, more: $stamps);                      // id 1, as is the teacher's own id
+        $kept  = $this->period(1, '12:15:00', '13:00:00', $stamps);
+        $gone  = 999;
+        foreach ([[$kept, '2026-12-31'], [$given, '2027-01-02'], [$given, '2026-12-21'], [$gone, '2026-12-31']] as [$slot, $date]) {
+            DB::table('teacher_arrangements')->insert([
+                'original_teacher_id' => 1, 'substitute_teacher_id' => 2, 'teacher_time_table_id' => $slot, 'date' => $date,
+            ]);
+        }
+        $week = function (int $userId) {
+            $this->actingAs(\App\Models\User::find($userId));
+
+            return app(\App\Http\Controllers\v1\TimeTableController::class)
+                ->getTimeTable(\Illuminate\Http\Request::create('/', 'POST', ['type' => 'week']))->getData(true)['data'];
+        };
+
+        // The substitute: this week's, by date; not last week's, nor a deleted period.
+        $mine = $week(11);
+        $this->assertSame([], $mine['timetable_by_day']);
+        $this->assertSame(['2026-12-31', '2027-01-02'], array_column($mine['arrangements'], 'date'));
+        $this->assertSame('T10', $mine['arrangements'][0]['in_place_of']);
+        $this->assertSame('12:15:00', $mine['arrangements'][0]['start_time']);
+        $this->assertSame('Mathematics', $mine['arrangements'][0]['subject']);
+
+        // Its own teacher: only the period given away today is marked.
+        $own = $week(10);
+        $this->assertSame([], $own['arrangements']);
+        $this->assertSame([false, true], array_column($own['timetable_by_day'][0]['timetable'], 'has_substitute'));
+        $this->assertSame('T11', $own['timetable_by_day'][0]['timetable'][1]['substitute_details']['substitute_teacher_name']);
+    }
+
     public function test_a_school_holiday_an_inactive_teacher_and_a_module_off(): void
     {
         $this->period(1);

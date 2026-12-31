@@ -62,10 +62,11 @@ class TeacherTimeTable extends Model
             ->whereDate('date', now()->toDateString());
     }
 
-    // Or use a hasOne relationship
+    // Who takes this period today, when it is arranged. It is found by the
+    // period: 'original_teacher_id' holds a teacher's id, not the period's.
     public function todaysArrangement()
     {
-        return $this->hasOne(TeacherArrangement::class, 'original_teacher_id')
+        return $this->hasOne(TeacherArrangement::class, 'teacher_time_table_id')
             ->whereDate('date', now()->toDateString());
     }
 
