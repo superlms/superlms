@@ -124,6 +124,11 @@ class HomeWorkController extends Controller
                 return $this->responseService->errorResponse('You can only edit homework you posted.', 403);
             }
 
+            // ... and only on the day it was set, until midnight.
+            if ($isTeacher && !$homework->created_at?->isToday()) {
+                return $this->responseService->errorResponse('Homework can only be edited on the day it was set.', 403);
+            }
+
             $data = [
                 'standard_id' => $request->standard_id ?? $homework->standard_id,
                 'section_id'  => $request->section_id ?? $homework->section_id,
@@ -528,6 +533,7 @@ class HomeWorkController extends Controller
                 'name' => $h->subject->name,
                 'code' => $h->subject->code ?? null,
             ] : null,
+            'subject_image' => $h->subject?->iconUrl(),
             'standard'      => $h->standard->name ?? null,
             'standard_id'   => $h->standard_id,
             'section'       => $h->section->name ?? null,
