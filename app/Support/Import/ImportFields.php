@@ -184,15 +184,11 @@ class ImportFields
                 ['religion', 'धर्म'],
                 []),
 
+            // One address: a list with only a permanent one is read from that.
             'local_address' => self::field('Address', false, 'House 12, Gandhi Nagar',
-                ['address', 'local address', 'present address', 'current address', 'residential address', 'residence address', 'correspondence address', 'full address', 'village', 'pata', 'पता'],
+                ['address', 'local address', 'present address', 'current address', 'residential address', 'residence address', 'correspondence address', 'full address', 'village', 'pata', 'पता', 'permanent address', 'perm address', 'home address', 'sthayi pata', 'स्थायी पता'],
                 ['address', 'पता'],
-                ['permanent', 'email', 'mail', 'school', 'office']),
-
-            'permanent_address' => self::field('Permanent Address', false, 'House 12, Gandhi Nagar',
-                ['permanent address', 'perm address', 'home address', 'sthayi pata', 'स्थायी पता'],
-                ['permanent address', 'स्थायी पता'],
-                []),
+                ['email', 'mail', 'school', 'office']),
 
             'city' => self::field('City', false, 'Jaipur',
                 ['city', 'town', 'district', 'dist', 'city town', 'shahar', 'शहर', 'जिला', 'ज़िला'],

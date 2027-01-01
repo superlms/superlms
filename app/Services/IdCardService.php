@@ -349,7 +349,7 @@ class IdCardService
                     'Section'       => $p->section->name ?? '—',
                     'Father Name'   => $p->father_name ?? '—',
                     'Mobile'        => $p->phone ?? '—',
-                    'Address'       => $p->local_address ?? ($p->permanent_address ?? '—'),
+                    'Address'       => $p->address ?? '—',
                 ];
 
                 $transport = method_exists($p, 'activeTransportation') ? $p->activeTransportation() : null;

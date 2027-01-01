@@ -141,8 +141,7 @@ class StudentExport
                 'State'                   => $dash($s->state),
                 'City'                    => $dash($s->city),
                 'Pincode'                 => $dash($s->pincode),
-                'Local Address'           => $dash($s->local_address),
-                'Permanent Address'       => $dash($s->permanent_address),
+                'Address'                 => $dash($s->address),
                 'Transportation Required' => $s->transportation_required ? 'Yes' : 'No',
                 'Transport Route'         => $dash($route->route_name ?? null),
                 'Attendance (P/Total)'    => $attStr,
@@ -156,7 +155,7 @@ class StudentExport
 
             $rows[] = $row;
 
-            // PDF card: 21 fields in three rows of seven, with attendance and
+            // PDF card: 20 fields in rows of seven, with attendance and
             // both fee heads on a summary strip underneath.
             $status = ($s->user->is_active ?? false) ? 'Active' : 'Inactive';
             $recordsByClass[$classLabel][] = [
@@ -184,8 +183,7 @@ class StudentExport
                     'Apaar ID'           => $dash($s->appar_id),
                     'Registration No'    => $dash($s->registration_number),
 
-                    'Local Address'      => $dash($s->local_address),
-                    'Permanent Address'  => $dash($s->permanent_address),
+                    'Address'            => $dash($s->address),
                     'City'               => $dash($s->city),
                     'State'              => $dash($s->state),
                     'Pincode'            => $dash($s->pincode),
@@ -269,7 +267,7 @@ class StudentExport
                     [['Gender', $s->gender ? ucfirst($s->gender) : null], ['DOB', $s->dob?->format('d-m-Y')], ['Admitted', $s->date_of_admission?->format('d-m-Y')], ['Religion', $s->religion]],
                     [['Father', $s->father_name], ['Mother', $s->mother_name], ['Mobile', $s->phone], ['Email', $s->user->email ?? null]],
                     [['Aadhar', $s->aadhar_no], ['Apaar ID', $s->appar_id], ['Transport', $route ? $route->route_name : 'No'], ['Pincode', $s->pincode]],
-                    [['Address', $s->local_address], ['Permanent', $s->permanent_address], ['City', $s->city], ['State', $s->state]],
+                    [['Address', $s->address], ['City', $s->city], ['State', $s->state]],
                 ],
             ];
         }

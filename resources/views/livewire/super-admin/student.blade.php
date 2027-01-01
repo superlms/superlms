@@ -602,15 +602,10 @@
                                 @endif
                             </div>
 
-                            {{-- Full-width address textareas --}}
+                            {{-- Full-width address --}}
                             <div>
-                                <label class="{{ $saLb }}">Local Address</label>
-                                <textarea wire:model.defer="{{ $p }}LocalAddress" rows="2" maxlength="250" placeholder="Current/local address"
-                                    class="{{ $saIn }} resize-none"></textarea>
-                            </div>
-                            <div>
-                                <label class="{{ $saLb }}">Permanent Address</label>
-                                <textarea wire:model.defer="{{ $p }}PermanentAddress" rows="2" maxlength="250" placeholder="Permanent address (if different)"
+                                <label class="{{ $saLb }}">Address</label>
+                                <textarea wire:model.defer="{{ $p }}LocalAddress" rows="2" maxlength="250" placeholder="House no., street, area"
                                     class="{{ $saIn }} resize-none"></textarea>
                             </div>
 
@@ -698,8 +693,7 @@
                         'Apaar ID'          => $stuDet->appar_id ?? 'N/A',
                         'Registration No'   => $stuDet->registration_number ?? 'N/A',
                         'PEN Number'        => $stuDet->pen_no ?? 'N/A',
-                        'Local Address'     => $stuDet->local_address ?? 'N/A',
-                        'Permanent Address' => $stuDet->permanent_address ?? 'N/A',
+                        'Address'           => $stuDet->address ?? 'N/A',
                         'City'              => $stuDet->city ?? 'N/A',
                         'State'             => $stuDet->state ?? 'N/A',
                         'Pincode'           => $stuDet->pincode ?? 'N/A',

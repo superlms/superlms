@@ -68,7 +68,6 @@ class Student extends Component
     public $motherName      = '';
     public $religion        = '';
     public $localAddress    = '';
-    public $permanentAddress = '';
     public $pincode          = '';
     public $aadharNo         = '';
     public $dateOfAdmission  = '';
@@ -470,7 +469,6 @@ class Student extends Component
             'aadharNo'          => 'nullable|digits:12',
             'pincode'           => 'nullable|digits:6',
             'localAddress'      => 'nullable|string|max:250',
-            'permanentAddress'  => 'nullable|string|max:250',
             'studentImage'      => 'nullable|image|max:1024', // 1 MB
             'transportationRequired' => 'boolean',
             'selectedRoute'     => $this->transportationRequired
@@ -496,8 +494,7 @@ class Student extends Component
             'registrationNumber.max'   => 'Registration number may not be longer than 25 characters.',
             'penNo.max'                => 'PEN number may not be longer than 30 characters.',
             'pincode.digits'           => 'Pincode must be exactly 6 digits.',
-            'localAddress.max'         => 'Local address may not be longer than 250 characters.',
-            'permanentAddress.max'     => 'Permanent address may not be longer than 250 characters.',
+            'localAddress.max'         => 'Address may not be longer than 250 characters.',
             'studentImage.max'         => 'Image must be 1 MB (1024 KB) or smaller.',
         ];
 
@@ -664,8 +661,7 @@ class Student extends Component
                     'dob'                    => $this->dob,
                     'gender'                 => $this->studentsGender,
                     'religion'               => $this->religion ?? null,
-                    'local_address'          => $this->localAddress ?? null,
-                    'permanent_address'      => $this->permanentAddress ?? null,
+                    ...StudentDetail::addressColumns($this->localAddress),
                     'city'                   => $this->selectedCity ?? null,
                     'state'                  => $this->selectedState ?? null,
                     'pincode'                => $this->pincode ?? null,
@@ -984,8 +980,7 @@ class Student extends Component
         $this->studentsClass     = (string) ($detail->standard_id ?? '');
         $this->studentsSection   = (string) ($detail->section_id ?? '');
         $this->religion          = (string) ($detail->religion ?? '');
-        $this->localAddress      = (string) ($detail->local_address ?? '');
-        $this->permanentAddress  = (string) ($detail->permanent_address ?? '');
+        $this->localAddress      = (string) ($detail->address ?? '');
         $this->selectedState     = $detail->state ?: null;
         $this->selectedCity      = $detail->city ?: null;
         $this->pincode           = (string) ($detail->pincode ?? '');
@@ -1267,7 +1262,6 @@ class Student extends Component
             'motherName',
             'religion',
             'localAddress',
-            'permanentAddress',
             'pincode',
             'aadharNo',
             'dateOfAdmission',

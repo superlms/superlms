@@ -218,6 +218,8 @@ class AdminStudentController extends ApiController
             'class'             => $d->standard->name ?? null,
             'section_id'        => $d->section_id,
             'section'           => $d->section->name ?? null,
+            // The one address; the permanent one goes along for apps that still show both.
+            'address'           => $d->address,
             'local_address'     => $d->local_address,
             'permanent_address' => $d->permanent_address,
             'state'             => $d->state,
@@ -252,6 +254,8 @@ class AdminStudentController extends ApiController
             'religion'        => 'nullable|string|max:100',
             'local_address'   => 'nullable|string',
             'permanent_address' => 'nullable|string',
+            // The one address of newer apps, in place of the two above.
+            'address'         => 'nullable|string|max:250',
             'state'           => 'nullable|string|max:100',
             'city'            => 'nullable|string|max:100',
             'appar_id'        => 'nullable|string',
@@ -480,8 +484,6 @@ class AdminStudentController extends ApiController
             'dob'                    => $request->dob,
             'gender'                 => $request->gender,
             'religion'               => $request->religion,
-            'local_address'          => $request->local_address,
-            'permanent_address'      => $request->permanent_address,
             'city'                   => $request->city,
             'state'                  => $request->state,
             'pincode'                => $request->pincode,
@@ -496,7 +498,10 @@ class AdminStudentController extends ApiController
             'organization_id'        => $orgId,
             'appar_id'               => $request->appar_id,
             'registration_number'    => $request->registration_number,
-        ];
+        ] + ($request->has('address')
+            ? StudentDetail::addressColumns($request->address)
+            // An app from before the addresses were merged sends the two.
+            : ['local_address' => $request->local_address, 'permanent_address' => $request->permanent_address]);
     }
 
     private function syncTransport(StudentDetail $detail, Request $request, int $orgId): void

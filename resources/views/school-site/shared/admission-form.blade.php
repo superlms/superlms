@@ -3,7 +3,7 @@
     the fields of the admin's Add Student form, in its order and with its
     marks — Full Name, Email, Mobile, Gender, Class, Date of Birth, Religion,
     Aadhar Number, Father's and Mother's Name, Apaar ID, Registration Number,
-    State, City, Pincode, Local and Permanent Address — with the student's
+    State, City, Pincode, Address — with the student's
     photo and a signature of 15 KB to 25 KB each. A bigger picture is made
     smaller in the browser until it is in that range; a smaller one is turned
     down. Section, date of admission and transport are not asked (user's ask
@@ -219,12 +219,8 @@
                        oninput="this.value=this.value.replace(/\D/g,'').slice(0,6)">
             </label>
             <label class="wide">
-                <span>Local Address</span>
-                <textarea name="local_address" data-label="Local Address" rows="2" maxlength="250" placeholder="Current/local address"></textarea>
-            </label>
-            <label class="wide">
-                <span>Permanent Address</span>
-                <textarea name="permanent_address" data-label="Permanent Address" rows="2" maxlength="250" placeholder="Permanent address (if different)"></textarea>
+                <span>Address</span>
+                <textarea name="local_address" data-label="Address" rows="2" maxlength="250" placeholder="House no., street, area"></textarea>
             </label>
         </div>
 

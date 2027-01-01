@@ -98,6 +98,30 @@ class StudentDetail extends Model
         });
     }
 
+    /**
+     * The student's one address. Local and permanent used to be asked for
+     * apart; a student who was given only a permanent one still shows it.
+     */
+    public function getAddressAttribute(): ?string
+    {
+        return trim((string) $this->local_address) !== '' ? $this->local_address : ($this->permanent_address ?: null);
+    }
+
+    /**
+     * What saving the one address writes. A permanent address saved before is
+     * left as it is, except when the address is cleared: it would show again.
+     *
+     * @return array<string, ?string>
+     */
+    public static function addressColumns(?string $address): array
+    {
+        $address = trim((string) $address);
+
+        return $address !== ''
+            ? ['local_address' => $address]
+            : ['local_address' => null, 'permanent_address' => null];
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

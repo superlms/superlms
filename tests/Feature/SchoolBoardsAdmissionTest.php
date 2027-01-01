@@ -350,7 +350,7 @@ class SchoolBoardsAdmissionTest extends TestCase
             foreach (['Student Profile Photo', 'Full Name', 'Email', 'Mobile', 'Gender', 'Class', 'Date of Birth', 'Class 10 Details',
                          'Class 10 Board', 'CBSE', 'UP Board', 'Other', 'Board Name', 'Class 10 Marks', 'out of', 'Class 10 Marksheet', 'up to 5 MB', 'Religion',
                          'Aadhar Number', "Father's Name", "Mother's Name", 'Apaar ID', 'Registration Number', 'State', 'City', 'Pincode',
-                         'Local Address', 'Permanent Address', 'Signature', 'Submit'] as $label) {
+                         'Address', 'Signature', 'Submit'] as $label) {
                 $pos = strpos($text, $label, $at + 1);
                 $this->assertNotFalse($pos, "{$tpl}: {$label}");
                 $this->assertGreaterThan($at, $pos, "{$tpl}: {$label} in the Add Student order");
@@ -415,7 +415,7 @@ class SchoolBoardsAdmissionTest extends TestCase
         $this->assertSame(['Full Name' => 'Kavya Sharma', 'Email' => 'parent@example.com', 'Mobile' => '9812345678', 'Gender' => 'Female',
             'Class' => 'Class 10', 'Date of Birth' => '15 Aug 2011', 'Religion' => 'Hindu', 'Aadhar Number' => '111122223333',
             "Father's Name" => 'Rajesh Sharma', "Mother's Name" => 'Meena Sharma', 'Apaar ID' => 'AP-1', 'State' => 'Uttar Pradesh', 'City' => 'Meerut',
-            'Pincode' => '250001', 'Local Address' => '7 Abu Lane'], $fields);
+            'Pincode' => '250001', 'Address' => '7 Abu Lane'], $fields);
         $this->assertSame(['Student Photo', 'Signature'], array_keys($web->files()));
 
         // Admissions: a pending admission from the website, the father as guardian, the pictures as its documents.

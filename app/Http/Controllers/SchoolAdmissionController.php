@@ -77,6 +77,7 @@ class SchoolAdmissionController extends Controller
             'city'                => 'nullable|string|max:80',
             'pincode'             => 'nullable|digits:6',
             'local_address'       => 'nullable|string|max:250',
+            // Sent only by a page opened before the two addresses were merged.
             'permanent_address'   => 'nullable|string|max:250',
             'photo'               => $image,
             'signature'           => $image,
@@ -146,8 +147,7 @@ class SchoolAdmissionController extends Controller
             'State'               => $v['state'] ?? '',
             'City'                => $v['city'] ?? '',
             'Pincode'             => $v['pincode'] ?? '',
-            'Local Address'       => $v['local_address'] ?? '',
-            'Permanent Address'   => $v['permanent_address'] ?? '',
+            'Address'             => ($v['local_address'] ?? null) ?: ($v['permanent_address'] ?? ''),
         ];
         $rows = [];
         foreach ($answers as $label => $value) {

@@ -75,7 +75,6 @@ class PersonCreator
                     'religion'                => ($d['religion'] ?? '') ?: null,
                     'phone'                   => $d['mobile'],
                     'local_address'           => ($d['local_address'] ?? '') ?: null,
-                    'permanent_address'       => ($d['permanent_address'] ?? '') ?: null,
                     'state'                   => ($d['state'] ?? '') ?: null,
                     'city'                    => ($d['city'] ?? '') ?: null,
                     'pincode'                 => ($d['pincode'] ?? '') ?: null,

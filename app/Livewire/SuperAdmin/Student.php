@@ -95,7 +95,6 @@ class Student extends Component
     public string $addMotherName       = '';
     public string $addReligion         = '';
     public string $addLocalAddress     = '';
-    public string $addPermanentAddress = '';
     public string $addState            = '';
     public string $addCity             = '';
     public string $addPincode          = '';
@@ -135,7 +134,6 @@ class Student extends Component
     public string $editMotherName        = '';
     public string $editReligion          = '';
     public string $editLocalAddress      = '';
-    public string $editPermanentAddress  = '';
     public string $editState             = '';
     public string $editCity              = '';
     public string $editPincode           = '';
@@ -403,8 +401,7 @@ class Student extends Component
         $this->editFatherName       = $detail->father_name ?? '';
         $this->editMotherName       = $detail->mother_name ?? '';
         $this->editReligion         = $detail->religion ?? '';
-        $this->editLocalAddress     = $detail->local_address ?? '';
-        $this->editPermanentAddress = $detail->permanent_address ?? '';
+        $this->editLocalAddress     = $detail->address ?? '';
         $this->editState            = $detail->state ?? '';
         $this->editCity             = $detail->city ?? '';
         $this->editPincode          = $detail->pincode ?? '';
@@ -502,7 +499,6 @@ class Student extends Component
             'editDateOfAdmission'  => 'nullable|date|before_or_equal:today',
             'editReligion'         => 'nullable|string|max:20',
             'editLocalAddress'     => 'nullable|string|max:250',
-            'editPermanentAddress' => 'nullable|string|max:250',
             'editPincode'          => 'nullable|digits:6',
             'editAadharNo'         => 'nullable|digits:12',
             'editStandardId'       => 'required|integer|exists:standards,id',
@@ -569,8 +565,7 @@ class Student extends Component
             'gender'                  => $this->editGender,
             'religion'                => $this->editReligion ?: null,
             'phone'                   => $this->editMobile,
-            'local_address'           => $this->editLocalAddress ?: null,
-            'permanent_address'       => $this->editPermanentAddress ?: null,
+            ...StudentDetail::addressColumns($this->editLocalAddress),
             'state'                   => $this->editState ?: null,
             'city'                    => $this->editCity ?: null,
             'pincode'                 => $this->editPincode ?: null,
@@ -743,7 +738,6 @@ class Student extends Component
         $this->addMotherName      = '';
         $this->addReligion        = '';
         $this->addLocalAddress    = '';
-        $this->addPermanentAddress = '';
         $this->addState           = '';
         $this->addCity            = '';
         $this->addPincode         = '';
@@ -874,7 +868,6 @@ class Student extends Component
             'addDateOfAdmission' => 'nullable|date|before_or_equal:today',
             'addReligion'        => 'nullable|string|max:20',
             'addLocalAddress'    => 'nullable|string|max:250',
-            'addPermanentAddress'=> 'nullable|string|max:250',
             'addPincode'         => 'nullable|digits:6',
             'addAadharNo'        => 'nullable|digits:12',
             'addStandardId'      => 'required|integer|exists:standards,id',
@@ -956,8 +949,7 @@ class Student extends Component
                     'gender'                  => $this->addGender,
                     'religion'                => $this->addReligion ?: null,
                     'phone'                   => $this->addMobile,
-                    'local_address'           => $this->addLocalAddress ?: null,
-                    'permanent_address'       => $this->addPermanentAddress ?: null,
+                    ...StudentDetail::addressColumns($this->addLocalAddress),
                     'state'                   => $this->addState ?: null,
                     'city'                    => $this->addCity ?: null,
                     'pincode'                 => $this->addPincode ?: null,

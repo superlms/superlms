@@ -859,7 +859,7 @@ class LmsToolbox
                 'date_of_admission' => optional($s->date_of_admission)->toDateString(),
                 'phone'             => $s->phone,
                 'email'             => $s->email,
-                'address'           => $s->local_address,
+                'address'           => $s->address,
                 'city'              => $s->city,
                 'transport'         => (bool) $s->transportation_required,
             ]),

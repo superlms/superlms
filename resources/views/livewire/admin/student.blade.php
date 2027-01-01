@@ -849,20 +849,13 @@
                             @endif
                         </div>
 
-                        {{-- Full-width address textareas --}}
+                        {{-- Full-width address --}}
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Local Address</label>
-                            <textarea wire:model.defer="localAddress" rows="2" maxlength="250" placeholder="Current/local address"
+                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Address</label>
+                            <textarea wire:model.defer="localAddress" rows="2" maxlength="250" placeholder="House no., street, area"
                                 class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none
                                        @error('localAddress') border-red-400 @enderror"></textarea>
                             @error('localAddress')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Permanent Address</label>
-                            <textarea wire:model.defer="permanentAddress" rows="2" maxlength="250" placeholder="Permanent address (if different)"
-                                class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none
-                                       @error('permanentAddress') border-red-400 @enderror"></textarea>
-                            @error('permanentAddress')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>
 
                         @if ($this->isOrphaned)
@@ -989,8 +982,7 @@
                         'Apaar ID'          => $stuDet->appar_id ?? 'N/A',
                         'Registration No'   => $stuDet->registration_number ?? 'N/A',
                         'PEN Number'        => $stuDet->pen_no ?: 'N/A',
-                        'Local Address'     => $stuDet->local_address ?? 'N/A',
-                        'Permanent Address' => $stuDet->permanent_address ?? 'N/A',
+                        'Address'           => $stuDet->address ?? 'N/A',
                         'City'              => $stuDet->city ?? 'N/A',
                         'State'             => $stuDet->state ?? 'N/A',
                         'Pincode'           => $stuDet->pincode ?? 'N/A',

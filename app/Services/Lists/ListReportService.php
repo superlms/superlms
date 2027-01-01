@@ -305,7 +305,7 @@ class ListReportService
                     'date_of_admission'   => fn ($r) => $fmtDate($r->date_of_admission),
                     'phone'               => fn ($r) => $r->phone,
                     'email'               => fn ($r) => $r->email,
-                    'local_address'       => fn ($r) => $r->local_address,
+                    'local_address'       => fn ($r) => $r->address,
                     'city'                => fn ($r) => $r->city,
                     'state'               => fn ($r) => $r->state,
                     'board'               => fn ($r) => $r->board,

@@ -70,7 +70,7 @@ class StudentPushNotifier
         'gender'                  => 'Gender',
         'religion'                => 'Religion',
         'local_address'           => 'Address',
-        'permanent_address'       => 'Permanent address',
+        'permanent_address'       => 'Address',
         'city'                    => 'City',
         'state'                   => 'State',
         'pincode'                 => 'Pincode',
