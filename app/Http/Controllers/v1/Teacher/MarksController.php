@@ -241,6 +241,9 @@ class MarksController extends ApiController
         if (!$this->teacherTeachesTriple($teacher->id, $user->organization_id, (int) $request->standard_id, (int) $request->section_id, (int) $request->subject_id)) {
             return $this->error('You do not teach this class+subject.', 403);
         }
+        if (!\App\Support\ExamClasses::has((int) $request->exam_id, (int) $request->standard_id)) {
+            return $this->error('This exam is not for this class.', 422);
+        }
 
         // Already saved?
         $exists = ExamCopy::where('organization_id', $user->organization_id)
@@ -396,6 +399,7 @@ class MarksController extends ApiController
             ->where('organization_id', $user->organization_id)
             ->get(['id', 'standard_id', 'section_id', 'subject_id'])
             ->filter(fn($r) => $r->standard && $r->section && $r->subject)
+            ->filter(fn($r) => \App\Support\ExamClasses::has($exam, $r->standard_id)) // only the classes the exam is for
             ->unique(fn($r) => $r->standard_id . '-' . $r->section_id . '-' . $r->subject_id)
             ->sortBy([
                 fn($a, $b) => [(int) $a->standard->order, $a->standard_id] <=> [(int) $b->standard->order, $b->standard_id],
@@ -599,6 +603,9 @@ class MarksController extends ApiController
 
         if (!$this->teacherTeachesTriple($teacher->id, $user->organization_id, $standardId, $sectionId, $subjectId)) {
             return [null, $this->error('You do not teach this class+subject.', 403)];
+        }
+        if (!\App\Support\ExamClasses::has($exam, $standardId)) {
+            return [null, $this->error('This exam is not for this class.', 422)];
         }
 
         // A to Z by name, as every student list reads; two of a name by roll number.

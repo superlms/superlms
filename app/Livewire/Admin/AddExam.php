@@ -10,6 +10,7 @@ use App\Models\Student\Section;
 use App\Models\Student\Standard;
 use App\Models\Student\Subject;
 use App\Support\AcademicYear;
+use App\Support\ExamClasses;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -45,6 +46,8 @@ class AddExam extends Component
     public $passingMarks   = '';
     public $usesGradingSystem = false;
     public $editId         = null;
+    /** Multi Exam: the classes ticked for the exam (ids as strings, for the boxes). */
+    public array $examClassIds = [];
 
     // ─── Modal states ───────────────────────────────────────────────────────
     public $open               = false;
@@ -63,6 +66,7 @@ class AddExam extends Component
     public $filterExamType     = '';
     public $filterTerm         = '';
     public $filterStatus       = '';
+    public $filterClass        = '';
 
     // ─── Syllabus filters (Exam → Class → Section → Subject) ────────────────
     public $syllabusFilterExam     = '';
@@ -158,6 +162,7 @@ class AddExam extends Component
         'filterExamType'           => ['except' => '', 'history' => false],
         'filterTerm'               => ['except' => '', 'history' => false],
         'filterStatus'             => ['except' => '', 'history' => false],
+        'filterClass'              => ['except' => '', 'history' => false],
         'syllabusFilterExam'       => ['except' => '', 'history' => false],
         'syllabusFilterStandard'   => ['except' => '', 'history' => false],
         'syllabusFilterSection'    => ['except' => '', 'history' => false],
@@ -266,11 +271,12 @@ class AddExam extends Component
     public function updatedFilterExamType(): void     { $this->resetPage(); $this->loadStatistics(); }
     public function updatedFilterTerm(): void          { $this->resetPage(); $this->loadStatistics(); }
     public function updatedFilterStatus(): void       { $this->resetPage(); $this->loadStatistics(); }
+    public function updatedFilterClass(): void        { $this->resetPage(); $this->loadStatistics(); }
     public function updatedPerPage(): void            { $this->resetPage(); }
 
     public function clearExamFilters(): void
     {
-        $this->reset(['search', 'filterAcademicYear', 'filterExamType', 'filterTerm', 'filterStatus']);
+        $this->reset(['search', 'filterAcademicYear', 'filterExamType', 'filterTerm', 'filterStatus', 'filterClass']);
         $this->resetPage();
     }
 
@@ -302,6 +308,22 @@ class AddExam extends Component
 
     // ─── Exam: Add / Edit ───────────────────────────────────────────────────
 
+    /**
+     * Whether the exam form asks for classes: the school has Multi Exam, or the
+     * exam being edited is already for some classes only.
+     */
+    public function asksClasses(): bool
+    {
+        return ExamClasses::on((int) Auth::user()->organization_id)
+            || ($this->editId && ExamClasses::of(
+                Exam::where('organization_id', Auth::user()->organization_id)->find($this->editId)) !== null);
+    }
+
+    public function toggleAllExamClasses(bool $all): void
+    {
+        $this->examClassIds = $all ? array_map(fn ($s) => (string) $s['id'], $this->allStandards) : [];
+    }
+
     public function onAddExam(): void
     {
         $this->resetExamForm();
@@ -328,8 +350,17 @@ class AddExam extends Component
             $rules['passingMarks'] = 'required|integer|min:1|lt:totalMarks';
         }
 
+        $asksClasses = $this->asksClasses();
+        if ($asksClasses) {
+            $rules['examClassIds']   = 'required|array|min:1';
+            $rules['examClassIds.*'] = ['integer', \Illuminate\Validation\Rule::in(array_column($this->allStandards, 'id'))];
+        }
+
         $this->validate($rules, [
-            'academicYear.in' => 'Pick the academic year from the list.',
+            'academicYear.in'       => 'Pick the academic year from the list.',
+            'examClassIds.required' => 'Select at least one class.',
+            'examClassIds.min'      => 'Select at least one class.',
+            'examClassIds.*.in'     => 'Pick the classes from the list.',
         ]);
 
         try {
@@ -351,6 +382,12 @@ class AddExam extends Component
 
             if (Schema::hasColumn('exams', 'uses_grading_system')) {
                 $examData['uses_grading_system'] = $this->usesGradingSystem;
+            }
+
+            // Not asked = not touched: an exam keeps the classes it has.
+            if ($asksClasses) {
+                $had = $this->editId ? ExamClasses::of($this->ownExam($this->editId)) : null;
+                $examData['class_ids'] = ExamClasses::clean((int) Auth::user()->organization_id, $this->examClassIds, $had);
             }
 
             if ($this->editId) {
@@ -389,6 +426,8 @@ class AddExam extends Component
         $this->totalMarks      = $exam->total_marks;
         $this->passingMarks    = $exam->passing_marks;
         $this->usesGradingSystem = (bool) ($exam->uses_grading_system ?? false);
+        $classIds              = ExamClasses::of($exam) ?? array_column($this->allStandards, 'id');
+        $this->examClassIds    = array_values(array_map('strval', array_intersect(array_column($this->allStandards, 'id'), $classIds)));
         $this->open            = true;
     }
 
@@ -397,7 +436,7 @@ class AddExam extends Component
         $this->reset([
             'examName', 'term', 'academicYear', 'startDate', 'endDate', 'description',
             'isPublished', 'examType', 'totalMarks', 'passingMarks',
-            'usesGradingSystem', 'editId',
+            'usesGradingSystem', 'editId', 'examClassIds',
         ]);
         $this->loadAcademicYearOptions();
         $this->open = false;
@@ -423,6 +462,7 @@ class AddExam extends Component
                 'Start Date'    => $exam->start_date?->format('d M Y') ?? 'N/A',
                 'End Date'      => $exam->end_date?->format('d M Y') ?? 'N/A',
                 'Exam Type'     => $this->examTypes[$exam->exam_type] ?? $exam->exam_type,
+                'Classes'       => ExamClasses::label($exam, $this->classNames()),
                 'Total Marks'   => ($exam->uses_grading_system ?? false) ? 'N/A (Grading)' : $exam->total_marks,
                 'Passing Marks' => ($exam->uses_grading_system ?? false) ? 'N/A (Grading)' : $exam->passing_marks,
                 'Status'        => $exam->statusLabel(),
@@ -432,6 +472,12 @@ class AddExam extends Component
             ],
         ];
         $this->showViewModal = true;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, string> the school's classes, in class order */
+    private function classNames()
+    {
+        return Standard::where('organization_id', Auth::user()->organization_id)->inClassOrder()->pluck('name', 'id');
     }
 
     public function closeViewModal(): void
@@ -745,6 +791,12 @@ class AddExam extends Component
 
     public function updatedSylModalExamId($value): void
     {
+        // A class this exam is not for is let go.
+        if ($this->sylModalStandardId && !ExamClasses::has($value, $this->sylModalStandardId)) {
+            $this->sylModalStandardId = '';
+            $this->updatedSylModalStandardId('');
+        }
+
         // Refresh existing selections if subject already chosen
         if ($value && $this->sylModalSubjectId && $this->sylModalStandardId) {
             $this->updatedSylModalSubjectId($this->sylModalSubjectId);
@@ -775,6 +827,11 @@ class AddExam extends Component
             'sylModalChapterIds.required' => 'Please select at least one chapter.',
             'sylModalChapterIds.min'      => 'Please select at least one chapter.',
         ]);
+
+        if (!ExamClasses::has($this->sylModalExamId, $this->sylModalStandardId)) {
+            $this->addError('sylModalStandardId', 'This exam is not for this class.');
+            return;
+        }
 
         $orgId = Auth::user()->organization_id;
         // The syllabus as it was — its teachers hear when it changes (not when it is first set).
@@ -929,7 +986,23 @@ class AddExam extends Component
         $this->resetPage();
     }
 
-    public function updatedFilterPaperExam(): void    { $this->resetPage(); }
+    public function updatedFilterPaperExam($value): void
+    {
+        if ($this->filterPaperStandard && !ExamClasses::has($value, $this->filterPaperStandard)) {
+            $this->filterPaperStandard = '';
+            $this->updatedFilterPaperStandard('');
+        }
+        $this->resetPage();
+    }
+
+    public function updatedPaperExam($value): void
+    {
+        if ($this->paperStandard && !ExamClasses::has($value, $this->paperStandard)) {
+            $this->paperStandard = '';
+            $this->updatedPaperStandard('');
+        }
+    }
+
     public function updatedFilterPaperSubject(): void { $this->resetPage(); }
 
     public function updatedFilterPaperSection(): void
@@ -1151,6 +1224,11 @@ class AddExam extends Component
             'paperFile.mimes'        => 'The paper must be a PDF file.',
             'paperFile.max'          => 'The PDF must be 2 MB or smaller.',
         ]);
+
+        if (!ExamClasses::has($this->paperExam, $this->paperStandard)) {
+            $this->addError('paperStandard', 'This exam is not for this class.');
+            return;
+        }
 
         try {
             $orgId = Auth::user()->organization_id;
@@ -1455,7 +1533,11 @@ class AddExam extends Component
         $paperBoard    = $this->activeTab === 'papers' ? $this->getPaperBoard() : null;
         $syllabusBoard = $this->activeTab === 'syllabus' ? $this->getSyllabusBoard() : null;
 
+        $classNames  = $this->classNames();
+        $asksClasses = $this->open && $this->asksClasses();
+
         return view('livewire.admin.add-exam', compact(
+            'classNames', 'asksClasses',
             'exams', 'syllabus', 'filterSections', 'filterSubjects',
             'examPapers', 'paperFilterSections', 'paperFilterSubjects', 'paperBoard', 'syllabusBoard'
         ));
@@ -1480,6 +1562,9 @@ class AddExam extends Component
         }
         if ($this->filterStatus) {
             $query->withStatus($this->filterStatus);
+        }
+        if ($this->filterClass) {
+            $query->forClass((int) $this->filterClass);
         }
 
         // Default sort: by exam start date, earliest first. Exams without a

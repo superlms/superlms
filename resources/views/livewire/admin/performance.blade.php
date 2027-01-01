@@ -95,7 +95,7 @@
                 <select wire:model.live="filterStandard" @disabled(!$filterExam)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
                     <option value="">Select Class</option>
-                    @foreach ($standards as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
+                    @foreach (\App\Support\ExamClasses::only($standards, $filterExam) as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
                 </select>
                 <select data-sole-section wire:model.live="filterSection" @disabled(!$filterStandard)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
@@ -141,7 +141,7 @@
                 <select wire:model.live="perfStandard" @disabled(!$perfExam)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
                     <option value="">Select Class</option>
-                    @foreach ($standards as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
+                    @foreach (\App\Support\ExamClasses::only($standards, $perfExam) as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
                 </select>
                 <select data-sole-section wire:model.live="perfSection" @disabled(!$perfStandard)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
@@ -186,7 +186,7 @@
                 <select wire:model.live="prStandard" @disabled(!$prExam)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
                     <option value="">Select Class</option>
-                    @foreach ($standards as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
+                    @foreach (\App\Support\ExamClasses::only($standards, $prExam) as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
                 </select>
                 <select data-sole-section wire:model.live="prSection" @disabled(!$prStandard)
                     class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed min-w-[120px]">
@@ -632,7 +632,7 @@
             <select wire:model.live="uploadStandard"
                 class="text-sm border border-gray-300 rounded-md px-3 py-1.5 bg-white focus:ring-1 focus:ring-gray-400 focus:border-gray-400 @error('uploadStandard') border-red-400 @enderror">
                 <option value="">Select class…</option>
-                @foreach ($standards as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
+                @foreach (\App\Support\ExamClasses::only($standards, $uploadExam) as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
             </select>
             <select data-sole-section wire:model.live="uploadSection" @disabled(!$uploadStandard)
                 class="text-sm border border-gray-300 rounded-md px-3 py-1.5 bg-white disabled:opacity-50 focus:ring-1 focus:ring-gray-400 focus:border-gray-400 @error('uploadSection') border-red-400 @enderror">

@@ -170,6 +170,7 @@ class FilterController extends ApiController
         $list = Exam::where('organization_id', $user->organization_id)
             ->where('is_published', true)
             ->when($request->filled('academic_year'), fn($q) => $q->where('academic_year', $request->academic_year))
+            ->tap(fn($q) => \App\Support\ExamClasses::scopeFor($q, $user))
             ->orderBy('start_date', 'desc')
             ->get(['id', 'exam_name', 'exam_type', 'academic_year', 'start_date', 'end_date'])
             ->map(fn($e) => [

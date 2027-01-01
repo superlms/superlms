@@ -921,6 +921,11 @@ class SeatingPlan extends Component
 
     public function updatedDsFilterExamId(): void
     {
+        // A class this exam is not for is let go (App\Support\ExamClasses).
+        if ($this->dsFilterStandardId && !\App\Support\ExamClasses::has($this->dsFilterExamId, $this->dsFilterStandardId)) {
+            $this->dsFilterStandardId = '';
+            $this->dsFilterSectionId  = '';
+        }
         $this->dsFilterSubjectId = '';
     }
 
@@ -954,6 +959,15 @@ class SeatingPlan extends Component
             ->where(fn ($q) => $q->where('section_id', $this->dsFilterSectionId)->orWhereNull('section_id'))
             ->orderByRaw('section_id IS NULL')  // the section's own sheet wins
             ->first();
+    }
+
+    public function updatedDsExamId(): void
+    {
+        if ($this->dsStandardId && !\App\Support\ExamClasses::has($this->dsExamId, $this->dsStandardId)) {
+            $this->dsStandardId = '';
+            $this->dsPapers     = [];
+            $this->updatedDsStandardId();
+        }
     }
 
     public function updatedDsStandardId(): void
@@ -1161,6 +1175,11 @@ class SeatingPlan extends Component
             'dsStandardId' => 'required|integer|exists:standards,id',
             'dsSectionId'  => 'nullable|integer|exists:sections,id',
         ]);
+
+        if (!\App\Support\ExamClasses::has($this->dsExamId, $this->dsStandardId)) {
+            $this->addError('dsStandardId', 'This exam is not for this class.');
+            return;
+        }
 
         $filled = collect($this->dsPapers)->filter(fn($p) => !empty($p['exam_date']));
         if ($filled->isEmpty()) {

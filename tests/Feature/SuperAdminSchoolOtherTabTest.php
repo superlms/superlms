@@ -61,7 +61,11 @@ class SuperAdminSchoolOtherTabTest extends TestCase
             $t->id(); $t->unsignedBigInteger('organization_id')->nullable(); $t->unsignedBigInteger('standard_id'); $t->string('name');
             $t->boolean('is_active')->default(true); $t->timestamps();
         });
+        Schema::create('exams', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('organization_id'); $t->string('exam_name'); $t->timestamps();
+        });
         foreach ([
+            '2027_01_01_120000_add_class_ids_to_exams_table',
             '2026_12_21_220000_create_data_imports_tables',
             '2026_05_27_000001_create_module_organization_table',
             '2026_06_17_000001_create_organization_payment_settings_table',
@@ -109,7 +113,7 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         }
         // Nothing ticked yet: names alone, no arrows.
         $this->assertSame(0, substr_count($html, 'data-other-open'));
-        $this->assertStringContainsString('0 of 9 on', $html);
+        $this->assertStringContainsString('0 of 10 on', $html);
     }
 
     public function test_a_page_opens_only_while_its_tool_is_ticked(): void
@@ -121,7 +125,7 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         $this->assertTrue(SchoolTools::on(Organization::find(1), 'bank'));
         $html = $this->html($page);
         $this->assertStringContainsString("wire:click=\"setDetailTab('bank')\" title=\"Open Bank Details\"", $html);
-        $this->assertStringContainsString('1 of 9 on', $html);
+        $this->assertStringContainsString('1 of 10 on', $html);
 
         $page->call('setDetailTab', 'bank')->assertSet('detailTab', 'bank')
             ->assertSee('Bank Account Details')->assertSee('Back to Other', false);
@@ -229,6 +233,20 @@ class SuperAdminSchoolOtherTabTest extends TestCase
         $this->assertFalse(Organization::find(1)->hasModule('fee_delete'));
         $this->assertTrue(Organization::find(1)->hasModule('fees'));
         $this->assertStringNotContainsString('moduleStates.fee_delete', $page->html());
+    }
+
+    public function test_multi_exam_is_ticked_here_and_has_no_page(): void
+    {
+        $page = $this->page()->call('setDetailTab', 'other');
+        $this->assertFalse(\App\Support\ExamClasses::on(1));
+
+        $page->call('toggleOther', 'multi_exam');
+        $this->assertTrue(\App\Support\ExamClasses::on(1));
+        $this->assertSame(0, substr_count($this->html($page), 'data-other-open'));
+        $this->assertArrayNotHasKey('sa_multi_exam', $page->instance()->shownModules());
+
+        $page->call('toggleOther', 'multi_exam');
+        $this->assertFalse(\App\Support\ExamClasses::on(1));
     }
 
     public function test_iti_is_ticked_here_and_its_arrow_opens_the_schools_iti(): void

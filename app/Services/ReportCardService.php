@@ -34,6 +34,7 @@ class ReportCardService
         // All published exams for the school.
         $exams = Exam::where('organization_id', $orgId)
             ->where('is_published', true)
+            ->forClass($standardId)
             ->orderBy('start_date')
             ->get();
 

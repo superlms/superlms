@@ -120,7 +120,7 @@ class LmsDataMap
         ],
         'exams' => [
             'model'  => \App\Models\Admin\Exam::class,
-            'label'  => 'Exams that have been set up.',
+            'label'  => 'Exams that have been set up. class_ids: the ids of the classes it is for; empty = every class.',
             'search' => ['exam_name', 'term', 'exam_type'],
         ],
         'exam_marks' => [

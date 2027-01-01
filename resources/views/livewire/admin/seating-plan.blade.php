@@ -96,7 +96,7 @@
                         <select wire:key="sf-class" wire:model.live="filterStandardId" @disabled(!$filterExamId)
                             class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 max-w-full sm:max-w-[13rem] truncate disabled:opacity-50 disabled:cursor-not-allowed">
                             <option value="">Select class…</option>
-                            @foreach ($standards as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
+                            @foreach (\App\Support\ExamClasses::only($standards, $filterExamId) as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
                         </select>
 
                         <select wire:key="sf-section" data-sole-section wire:model.live="filterSectionId" @disabled(!$filterStandardId)
@@ -132,7 +132,7 @@
                     <select wire:key="ds-class" wire:model.live="dsFilterStandardId" @disabled(!$dsFilterExamId)
                         class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 max-w-full sm:max-w-[13rem] truncate disabled:opacity-50 disabled:cursor-not-allowed">
                         <option value="">Select class…</option>
-                        @foreach ($standards as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
+                        @foreach (\App\Support\ExamClasses::only($standards, $dsFilterExamId) as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
                     </select>
 
                     <select wire:key="ds-section" data-sole-section wire:model.live="dsFilterSectionId" @disabled(!$dsFilterStandardId)
@@ -850,7 +850,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Exam <span class="text-red-500">*</span></label>
-                            <select wire:model="dsExamId" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
+                            <select wire:model.live="dsExamId" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">Select exam…</option>
                                 @foreach ($exams as $exam)<option value="{{ $exam->id }}">{{ $exam->exam_name }}</option>@endforeach
                             </select>
@@ -860,7 +860,7 @@
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Class <span class="text-red-500">*</span></label>
                             <select wire:model.live="dsStandardId" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm bg-white focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                                 <option value="">Select class…</option>
-                                @foreach ($standards as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
+                                @foreach (\App\Support\ExamClasses::only($standards, $dsExamId) as $std)<option value="{{ $std->id }}">{{ $std->name }}</option>@endforeach
                             </select>
                             @error('dsStandardId')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror
                         </div>
@@ -1037,7 +1037,7 @@
                             </div>
                         </div>
                         <div class="border border-gray-200 rounded-md p-3 max-h-40 overflow-y-auto space-y-1.5">
-                            @forelse ($standards as $std)
+                            @forelse (\App\Support\ExamClasses::only($standards, $generateForm['exam_id'] ?? null) as $std)
                                 @php
                                     $hasDs = in_array($std->id, $datesheetStdIds);
                                     // Seated in this exam already: shown, never generated again.

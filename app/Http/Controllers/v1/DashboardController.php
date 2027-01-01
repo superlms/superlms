@@ -54,7 +54,7 @@ class DashboardController extends ApiController
             ],
             'attendance'    => $this->studentAttendance($student, $orgId),
             'performance'   => $this->studentPerformance($student, $orgId),
-            'exams'         => ['upcoming' => $this->upcomingExams($orgId)],
+            'exams'         => ['upcoming' => $this->upcomingExams($orgId, $user)],
             'homework'      => $this->studentHomework($student, $orgId, $user->id),
             'today_classes' => $this->studentToday($student, $orgId),
             'notices'       => $this->notices($orgId, ['user', 'all'], $student->standard_id, true),
@@ -326,7 +326,7 @@ class DashboardController extends ApiController
 
         $today   = $this->teacherToday($teacher->id);
         $classes = $this->teacherClassAttendance($teacher->id, $orgId);
-        $exams   = $this->upcomingExams($orgId);
+        $exams   = $this->upcomingExams($orgId, $user);
 
         $hwQuery = fn() => HomeWork::where('organization_id', $orgId)->where('user_id', $user->id);
         $classSize = [];
@@ -625,11 +625,13 @@ class DashboardController extends ApiController
     }
 
     // ── Shared ─────────────────────────────────────────────────────────────────
-    protected function upcomingExams(int $orgId)
+    /** $user: the student or teacher looking — an exam for other classes is left out. */
+    protected function upcomingExams(int $orgId, $user = null)
     {
         return Exam::where('organization_id', $orgId)
             ->where('is_published', true)
             ->whereDate('end_date', '>=', now()->toDateString())
+            ->tap(fn($q) => \App\Support\ExamClasses::scopeFor($q, $user))
             ->orderBy('start_date')
             ->limit(5)
             ->get()

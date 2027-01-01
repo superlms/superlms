@@ -566,6 +566,7 @@
                             ask for a code emailed to you first. Unticking Bank Details, Online Payment or Second Name &amp; Logo
                             only hides its page here; what is saved on it stays. ITI adds an ITI screen to the school's More;
                             unticking it hides that screen and keeps its students and fees.
+                            Multi Exam lets the school pick the classes each exam is for; exams already added stay as they are.
                         </p>
 
                         <div class="border border-gray-200 rounded-md">

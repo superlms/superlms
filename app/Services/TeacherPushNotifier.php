@@ -582,6 +582,10 @@ class TeacherPushNotifier
                     $lines['dates'] = 'Dates: ' . $this->dateRange($exam->getRawOriginal('start_date'), $exam->getRawOriginal('end_date'))
                         . ' → ' . $this->dateRange($exam->start_date, $exam->end_date);
                 }
+                if ($exam->wasChanged('class_ids')) {
+                    $lines['classes'] = 'Classes: ' . \App\Support\ExamClasses::label($exam,
+                        \App\Models\Student\Standard::where('organization_id', $exam->organization_id)->inClassOrder()->pluck('name', 'id'));
+                }
                 if ($exam->wasChanged('description') && $this->norm($exam->getRawOriginal('description')) !== $this->norm($exam->description)) {
                     $lines['description'] = 'Description updated';
                 }
@@ -1038,6 +1042,22 @@ class TeacherPushNotifier
             ->get(['standard_id', 'subject_id'])
             ->map(fn ($r) => (int) $r->standard_id . '-' . (int) $r->subject_id)
             ->unique();
+
+        // An exam for some classes: the teachers of those classes, by their
+        // syllabus subjects where it has any.
+        if (($classes = \App\Support\ExamClasses::of($exam)) !== null) {
+            $ids = collect();
+            foreach ($classes as $standardId) {
+                $subjects = $pairs->filter(fn ($p) => str_starts_with($p, $standardId . '-'))
+                    ->map(fn ($p) => (int) explode('-', $p)[1])->values()->all()
+                    ?: TeacherTimeTable::where('organization_id', $orgId)->where('standard_id', $standardId)->pluck('subject_id')
+                        ->merge(TeacherSubject::where('organization_id', $orgId)->where('standard_id', $standardId)->pluck('subject_id'))
+                        ->filter()->unique()->values()->all();
+                $ids = $ids->merge($this->teachingRows($orgId, $standardId, null, $subjects)->pluck('user_id'));
+            }
+
+            return $ids->unique()->values()->all();
+        }
 
         if ($pairs->isEmpty()) {
             return User::where('organization_id', $orgId)->where('role', self::TEACHER)->pluck('id')->map(fn ($id) => (int) $id)->all();

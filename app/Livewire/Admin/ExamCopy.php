@@ -195,7 +195,16 @@ class ExamCopy extends Component
 
     public function updatedFilterSubject(): void { $this->resetPage(); $this->loadStatistics(); }
     public function updatedFilterStudent(): void { $this->resetPage(); $this->loadStatistics(); }
-    public function updatedFilterExam(): void    { $this->resetPage(); $this->loadStatistics(); }
+    public function updatedFilterExam(): void
+    {
+        // A class this exam is not for is let go (App\Support\ExamClasses).
+        if ($this->filterStandard && !\App\Support\ExamClasses::has($this->filterExam, $this->filterStandard)) {
+            $this->filterStandard = '';
+            $this->updatedFilterStandard('');
+        }
+        $this->resetPage();
+        $this->loadStatistics();
+    }
     public function updatedSearch(): void        { $this->resetPage(); }
 
     public function clearSubjectFilters(): void
@@ -269,6 +278,10 @@ class ExamCopy extends Component
     public function updatedUploadSubject(): void { $this->loadStudentPdfs(); }
     public function updatedUploadExam(): void
     {
+        if ($this->uploadStandard && !\App\Support\ExamClasses::has($this->uploadExam, $this->uploadStandard)) {
+            $this->uploadStandard = '';
+            $this->updatedUploadStandard('');
+        }
         $this->uploadSubject = '';
         $this->resetStudentPdfs();
         $this->loadSubjectsWithMarks();

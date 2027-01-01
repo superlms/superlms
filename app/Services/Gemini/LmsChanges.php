@@ -103,7 +103,7 @@ class LmsChanges
     ];
 
     /** No change touches these, on any record. */
-    private const LOCKED = ['id', 'organization_id', 'user_id', 'created_at', 'updated_at', 'deleted_at', 'email_verified_at', 'last_login_at'];
+    private const LOCKED = ['id', 'organization_id', 'user_id', 'created_at', 'updated_at', 'deleted_at', 'email_verified_at', 'last_login_at', 'class_ids'];
 
     /** Nor these on a login: who it is and what it may open. */
     private const LOCKED_ON_LOGINS = ['role', 'permissions', 'allowed_organization_id', 'ai_write_modules', 'organization_id'];

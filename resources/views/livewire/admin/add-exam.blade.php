@@ -125,7 +125,14 @@
                         <option value="completed">Completed</option>
                     </select>
 
-                    @if ($search || $filterAcademicYear || $filterExamType || $filterTerm || $filterStatus)
+                    <select wire:model.live="filterClass" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
+                        <option value="">All Classes</option>
+                        @foreach ($allStandards as $s)
+                            <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
+                        @endforeach
+                    </select>
+
+                    @if ($search || $filterAcademicYear || $filterExamType || $filterTerm || $filterStatus || $filterClass)
                         <button wire:click="clearExamFilters"
                             class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -154,7 +161,7 @@
 
                     <select wire:model.live="filterPaperStandard" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
                         <option value="">All Classes</option>
-                        @foreach ($allStandards as $s)
+                        @foreach (\App\Support\ExamClasses::only($allStandards, $filterPaperExam) as $s)
                             <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
                         @endforeach
                     </select>
@@ -206,7 +213,7 @@
                     <select wire:model.live="syllabusFilterStandard" @disabled(!$syllabusFilterExam)
                         class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700 disabled:opacity-50">
                         <option value="">Select Class</option>
-                        @foreach ($allStandards as $s)
+                        @foreach (\App\Support\ExamClasses::only($allStandards, $syllabusFilterExam) as $s)
                             <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
                         @endforeach
                     </select>
@@ -467,6 +474,34 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4">
+                    {{-- Multi Exam (Super Admin → the school → Other): the classes come first. Ticks are
+                         kept in the browser until Save, so quick ticks are never lost. --}}
+                    @if ($asksClasses)
+                        <div data-exam-classes>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="block text-sm font-medium text-gray-700">Classes <span class="text-red-500">*</span></label>
+                                <div class="flex items-center gap-2 text-xs">
+                                    <button type="button" wire:click="toggleAllExamClasses(true)" class="text-blue-600 hover:text-blue-800 font-medium">Select all</button>
+                                    <span class="text-gray-300">|</span>
+                                    <button type="button" wire:click="toggleAllExamClasses(false)" class="text-gray-500 hover:text-gray-700 font-medium">Clear</button>
+                                </div>
+                            </div>
+                            <div class="border border-gray-300 rounded-md p-3 max-h-44 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2">
+                                @forelse ($allStandards as $s)
+                                    <label wire:key="exam-class-{{ $s['id'] }}" class="flex items-center gap-2 text-sm text-gray-700 min-w-0 cursor-pointer">
+                                        <input type="checkbox" value="{{ $s['id'] }}" wire:model="examClassIds" class="rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                                        <span class="truncate">{{ $s['name'] }}</span>
+                                    </label>
+                                @empty
+                                    <p class="text-sm text-gray-400 col-span-full">No classes added yet.</p>
+                                @endforelse
+                            </div>
+                            @if ($errors->has('examClassIds') || $errors->has('examClassIds.*'))
+                                <p class="mt-1.5 text-xs text-red-500">{{ $errors->first('examClassIds') ?: $errors->first('examClassIds.*') }}</p>
+                            @endif
+                        </div>
+                    @endif
+
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Term <span class="text-red-500">*</span></label>
@@ -622,7 +657,7 @@
                     <select wire:model.live="sylModalStandardId"
                         class="text-sm border border-gray-300 rounded-md px-3 py-1.5 bg-white focus:ring-1 focus:ring-gray-400 focus:border-gray-400">
                         <option value="">Select class…</option>
-                        @foreach ($allStandards as $s)<option value="{{ $s['id'] }}">{{ $s['name'] }}</option>@endforeach
+                        @foreach (\App\Support\ExamClasses::only($allStandards, $sylModalExamId) as $s)<option value="{{ $s['id'] }}">{{ $s['name'] }}</option>@endforeach
                     </select>
                     @if (count($sylModalSections) > 1)
                         <select wire:model.live="sylModalSectionId"
@@ -785,7 +820,7 @@
                 <div class="flex-1 overflow-y-auto px-6 py-6 space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1.5">Exam <span class="text-red-500">*</span></label>
-                        <select wire:model.defer="paperExam" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
+                        <select wire:model.live="paperExam" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
                             <option value="">Select Exam</option>
                             @foreach ($allExams as $e)
                                 <option value="{{ $e['id'] }}">{{ $e['exam_name'] }} ({{ $e['academic_year'] }})</option>
@@ -799,7 +834,7 @@
                             <label class="block text-sm font-medium text-gray-700 mb-1.5">Class <span class="text-red-500">*</span></label>
                             <select wire:model.live="paperStandard" class="w-full px-3.5 py-2.5 border border-gray-300 rounded-md text-sm">
                                 <option value="">Select Class</option>
-                                @foreach ($allStandards as $s)
+                                @foreach (\App\Support\ExamClasses::only($allStandards, $paperExam) as $s)
                                     <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
                                 @endforeach
                             </select>

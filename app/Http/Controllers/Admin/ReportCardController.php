@@ -88,6 +88,7 @@ class ReportCardController extends Controller
         // Get all published exams
         $exams = Exam::where('organization_id', $orgId)
             ->where('is_published', true)
+            ->forClass($standardId)
             ->orderBy('start_date')
             ->get();
 

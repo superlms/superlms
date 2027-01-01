@@ -16,6 +16,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use WireUi\Traits\WireUiActions;
 use App\Support\AdmitCardSchedule;
+use App\Support\ExamClasses;
 use App\Support\NameOrder;
 
 /**
@@ -89,7 +90,15 @@ class AdmitCard extends Component
 
     // ─── Filter watchers ─────────────────────────────────────────────────────────
     public function updatedSearch(): void          { $this->resetPage(); }
-    public function updatedExamFilter(): void       { $this->resetPage(); }
+    public function updatedExamFilter(): void
+    {
+        // A class this exam is not for is let go (here and in the panels below).
+        if ($this->standardFilter && !ExamClasses::has($this->examFilter, $this->standardFilter)) {
+            $this->standardFilter = '';
+            $this->sectionFilter  = '';
+        }
+        $this->resetPage();
+    }
     public function updatedStandardFilter(): void   { $this->sectionFilter = ''; $this->resetPage(); }
     public function updatedSectionFilter(): void    { $this->resetPage(); }
     public function updatedStatusFilter(): void     { $this->resetPage(); }
@@ -120,6 +129,14 @@ class AdmitCard extends Component
         $this->resetValidation();
     }
 
+    public function updatedGenExam(): void
+    {
+        if ($this->genStandard && !ExamClasses::has($this->genExam, $this->genStandard)) {
+            $this->genStandard = '';
+            $this->genSection  = '';
+        }
+    }
+
     public function updatedGenStandard(): void
     {
         $this->genSection = '';
@@ -136,6 +153,11 @@ class AdmitCard extends Component
             'genStandard'   => 'class',
             'genPercentage' => 'percentage',
         ]);
+
+        if (!ExamClasses::has($this->genExam, $this->genStandard)) {
+            $this->addError('genStandard', 'This exam is not for this class.');
+            return;
+        }
 
         try {
             $exam = Exam::findOrFail($this->genExam);
@@ -184,6 +206,11 @@ class AdmitCard extends Component
         try {
             $exam    = Exam::where('organization_id', $this->orgId())->findOrFail($this->examFilter);
             $student = StudentDetail::where('organization_id', $this->orgId())->findOrFail($studentId);
+
+            if (!ExamClasses::has($exam, $student->standard_id)) {
+                $this->notification()->error('Not issued', 'This exam is not for this student\'s class.');
+                return;
+            }
 
             if ($this->createCardFor($student, $exam, 'none')) {
                 $this->notification()->success('Issued!', "Admit card issued for {$student->full_name}.");
@@ -306,7 +333,14 @@ class AdmitCard extends Component
     }
 
     /** Changing any of the panel's pickers rebuilds the list and the selection. */
-    public function updatedPrintExam(): void     { $this->syncPrintSelection(); }
+    public function updatedPrintExam(): void
+    {
+        if ($this->printStandard && !ExamClasses::has($this->printExam, $this->printStandard)) {
+            $this->printStandard = '';
+            $this->printSection  = '';
+        }
+        $this->syncPrintSelection();
+    }
     public function updatedPrintStandard(): void { $this->printSection = ''; $this->syncPrintSelection(); }
     public function updatedPrintSection(): void  { $this->syncPrintSelection(); }
     public function updatedPrintIncludeDone(): void { $this->syncPrintSelection(); }
@@ -508,6 +542,7 @@ class AdmitCard extends Component
         $orgId = $this->orgId();
 
         $studentQuery = StudentDetail::where('organization_id', $orgId);
+        if ($classes = ExamClasses::of($this->examFilter)) $studentQuery->whereIn('standard_id', $classes);
         if ($this->standardFilter) $studentQuery->where('standard_id', $this->standardFilter);
         if ($this->sectionFilter)  $studentQuery->where('section_id', $this->sectionFilter);
         $total = $studentQuery->count();

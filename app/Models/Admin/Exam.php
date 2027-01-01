@@ -9,12 +9,13 @@ use App\Support\Cascade;
 
 class Exam extends Model
 {
-    protected $fillable = ['organization_id', 'exam_name', 'term', 'academic_year', 'start_date', 'end_date', 'description', 'is_published', 'exam_type', 'total_marks', 'passing_marks', 'created_by', 'updated_by', 'status'];
+    protected $fillable = ['organization_id', 'exam_name', 'term', 'academic_year', 'start_date', 'end_date', 'description', 'is_published', 'exam_type', 'total_marks', 'passing_marks', 'created_by', 'updated_by', 'status', 'class_ids'];
     
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
         'is_published' => 'boolean',
+        'class_ids' => 'array', // null = every class (App\Support\ExamClasses)
     ];
 
     /** The five states an exam can read as. Derived, never stored. */
@@ -112,6 +113,21 @@ class Exam extends Model
 
             default => $query,
         };
+    }
+
+    /** Exams for this class (or any of these): those for every class, and those that name it. */
+    public function scopeForClass($query, $standardIds)
+    {
+        if (!\App\Support\ExamClasses::ready()) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($standardIds) {
+            $q->whereNull('exams.class_ids');
+            foreach ((array) $standardIds as $id) {
+                $q->orWhereJsonContains('exams.class_ids', (int) $id);
+            }
+        });
     }
 
     public function Organization()

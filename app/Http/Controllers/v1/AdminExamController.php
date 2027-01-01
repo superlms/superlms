@@ -10,6 +10,7 @@ use App\Models\Student\Section;
 use App\Models\Student\Standard;
 use App\Models\Student\Subject;
 use App\Support\AcademicYear;
+use App\Support\ExamClasses;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -82,6 +83,9 @@ class AdminExamController extends ApiController
             'uses_grading_system' => $grading,
             'is_published'  => (bool) $e->is_published,
             'is_completed'  => $e->isCompleted(),
+            // The classes it is for; null = every class.
+            'class_ids'     => ExamClasses::of($e),
+            'class_names'   => ExamClasses::of($e) === null ? null : ExamClasses::label($e, $this->classNames((int) $e->organization_id)),
             'status'        => $e->currentStatus(),
             'status_label'  => $e->statusLabel(),
             'created_by'    => $e->createdBy->name ?? null,
@@ -89,6 +93,14 @@ class AdminExamController extends ApiController
             // The panel's view shows when it was last changed.
             'updated_at'    => optional($e->updated_at)->toIso8601String(),
         ];
+    }
+
+    /** @var array<int, \Illuminate\Support\Collection> */
+    private array $classNamesMemo = [];
+
+    private function classNames(int $orgId)
+    {
+        return $this->classNamesMemo[$orgId] ??= Standard::where('organization_id', $orgId)->inClassOrder()->pluck('name', 'id');
     }
 
     /** GET /admin/exams/{id} — one exam, as the panel's view shows it. */
@@ -115,7 +127,8 @@ class AdminExamController extends ApiController
             ->when($request->filled('academic_year'), fn ($q) => $q->where('academic_year', $request->academic_year))
             ->when($request->filled('exam_type'), fn ($q) => $q->where('exam_type', $request->exam_type))
             ->when($request->filled('term'), fn ($q) => $q->where('term', $request->term))
-            ->when($request->filled('status'), fn ($q) => $q->withStatus($request->status));
+            ->when($request->filled('status'), fn ($q) => $q->withStatus($request->status))
+            ->when($request->filled('standard_id'), fn ($q) => $q->forClass((int) $request->standard_id));
 
         $paginator = $query->orderByRaw('start_date IS NULL, start_date ASC')->orderBy('id')
             ->paginate((int) $request->input('per_page', 10));
@@ -128,6 +141,10 @@ class AdminExamController extends ApiController
                 'academic_years' => $this->academicYears(),
                 'exam_types'     => self::EXAM_TYPES,
                 'terms'          => ['Term-1', 'Term-2'],
+                'classes'        => Standard::where('organization_id', $orgId)->where('is_active', true)
+                    ->inClassOrder()->get(['id', 'name']),
+                // On: the form asks for the exam's classes first (class_ids).
+                'multi_exam'     => ExamClasses::on((int) $orgId),
             ],
         ], 'Exams fetched.');
     }
@@ -165,11 +182,28 @@ class AdminExamController extends ApiController
             'is_published'  => 'nullable|boolean',
             'uses_grading_system' => 'nullable|boolean',
         ];
+        if ($this->takesClasses($request, $exam)) {
+            $rules['class_ids']   = 'required|array|min:1';
+            $rules['class_ids.*'] = ['integer', Rule::exists('standards', 'id')
+                ->where('organization_id', auth()->user()->organization_id)->where('is_active', true)];
+        }
         if (!$request->boolean('uses_grading_system')) {
             $rules['total_marks']   = 'required|integer|min:1';
             $rules['passing_marks'] = 'required|integer|min:1|lt:total_marks';
         }
         return $rules;
+    }
+
+    /**
+     * Whether the request sets the exam's classes: the school has Multi Exam
+     * (or the exam already has classes) and the app sent them. An app from
+     * before Multi Exam sends none: a new exam is then for every class, and an
+     * edited one keeps its own.
+     */
+    private function takesClasses(Request $request, ?Exam $exam = null): bool
+    {
+        return $request->has('class_ids')
+            && (ExamClasses::on((int) auth()->user()->organization_id) || ($exam && ExamClasses::of($exam) !== null));
     }
 
     private function examPayload(Request $request, int $orgId, int $userId, bool $isNew): array
@@ -203,7 +237,11 @@ class AdminExamController extends ApiController
         if ($err) return $err;
         if ($err = $this->validateWith($request, $this->examRules($request), self::YEAR_MESSAGE)) return $err;
 
-        $exam = Exam::create($this->examPayload($request, $user->organization_id, $user->id, true));
+        $data = $this->examPayload($request, $user->organization_id, $user->id, true);
+        if ($this->takesClasses($request)) {
+            $data['class_ids'] = ExamClasses::clean((int) $user->organization_id, $request->class_ids);
+        }
+        $exam = Exam::create($data);
         return $this->success($this->shapeExam($exam->load('createdBy')), 'Exam created successfully!');
     }
 
@@ -217,7 +255,11 @@ class AdminExamController extends ApiController
         if (!$exam) return $this->error('Exam not found.', 404);
         if ($err = $this->validateWith($request, $this->examRules($request, $exam), self::YEAR_MESSAGE)) return $err;
 
-        $exam->update($this->examPayload($request, $user->organization_id, $user->id, false));
+        $data = $this->examPayload($request, $user->organization_id, $user->id, false);
+        if ($this->takesClasses($request, $exam)) {
+            $data['class_ids'] = ExamClasses::clean((int) $user->organization_id, $request->class_ids, ExamClasses::of($exam));
+        }
+        $exam->update($data);
 
         return $this->success($this->shapeExam($exam->fresh('createdBy')), 'Exam updated successfully!');
     }
@@ -327,8 +369,8 @@ class AdminExamController extends ApiController
             'exams'     => Exam::where('organization_id', $orgId)
                 ->orderByRaw('start_date IS NULL, start_date ASC')->orderBy('id')
                 ->get(['id', 'exam_name', 'academic_year']),
-            'standards' => Standard::where('organization_id', $orgId)->where('is_active', true)
-                ->orderBy('order')->get(['id', 'name', 'code']),
+            'standards' => ExamClasses::only(Standard::where('organization_id', $orgId)->where('is_active', true)
+                ->orderBy('order')->get(['id', 'name', 'code']), $request->input('exam_id') ?: null),
             'sections'  => [],
             'subjects'  => [],
             'chapters'  => [],
@@ -666,6 +708,9 @@ class AdminExamController extends ApiController
             'file.mimes'           => 'The paper must be a PDF file.',
             'file.max'             => 'The PDF must be 1 MB or smaller.',
         ])) return $err;
+        if (!ExamClasses::has((int) $request->exam_id, (int) $request->standard_id)) {
+            return $this->error('This exam is not for this class.', 422);
+        }
 
         $data = [
             'exam_id'     => (int) $request->exam_id,

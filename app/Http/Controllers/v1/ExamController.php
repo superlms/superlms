@@ -14,6 +14,7 @@ use App\Models\Teacher\TeacherDetail;
 use App\Models\Teacher\TeacherSubject;
 use App\Services\Seating\SeatLocator;
 use App\Support\AdmitCardSchedule;
+use App\Support\ExamClasses;
 use App\Support\PdfFonts;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -46,7 +47,11 @@ class ExamController extends ApiController
         // are not directly tied to a class — the link is via the syllabus rows.
         $scopedIds = $this->scopedExamIds($user);
         if (is_array($scopedIds)) {
-            $query->whereIn('id', $scopedIds);
+            // An exam added for some classes goes by those classes alone, with
+            // or without a syllabus; one for every class by its syllabus, as above.
+            $query->where(fn ($q) => $q->whereIn('id', $scopedIds)
+                ->when(ExamClasses::ready(), fn ($w) => $w->orWhereNotNull('class_ids')));
+            ExamClasses::scopeFor($query, $user);
         }
 
         $exams = $query->paginate((int) $request->get('per_page', 20));

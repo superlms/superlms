@@ -201,6 +201,13 @@ class Performance extends Component
             $this->resetPage();
         }
 
+        // A class the exam picked is not for is let go (App\Support\ExamClasses).
+        if ($property === 'filterExam' && $this->filterStandard
+            && !\App\Support\ExamClasses::has($value, $this->filterStandard)) {
+            $this->filterStandard = '';
+            $this->updated('filterStandard', '');
+        }
+
         if ($property === 'filterStandard') {
             $this->filterSection = '';
             $this->filterSubject = '';
@@ -282,6 +289,10 @@ class Performance extends Component
 
     public function updatedUploadExam(mixed $value): void
     {
+        if ($this->uploadStandard && !\App\Support\ExamClasses::has($value, $this->uploadStandard)) {
+            $this->uploadStandard = '';
+            $this->updatedUploadStandard('');
+        }
         $this->editingStudents  = [];
         $this->uploadTotalMarks = 100;
 
@@ -343,6 +354,11 @@ class Performance extends Component
             'uploadSection.required'  => 'Please select a section.',
             'uploadSubject.required'  => 'Please select a subject.',
         ]);
+
+        if (!\App\Support\ExamClasses::has($this->uploadExam, $this->uploadStandard)) {
+            $this->notification()->error('Not saved', 'This exam is not for this class.');
+            return;
+        }
 
         $max = max(1, (int) $this->uploadTotalMarks);
         $orgId = Auth::user()->organization_id;
@@ -423,7 +439,14 @@ class Performance extends Component
     }
 
     // ─── Performers tab (exams-style cascading filter) ───────────────────────
-    public function updatedPerfExam(): void     { $this->loadPerformers(); }
+    public function updatedPerfExam(): void
+    {
+        if ($this->perfStandard && !\App\Support\ExamClasses::has($this->perfExam, $this->perfStandard)) {
+            $this->perfStandard = '';
+            $this->updatedPerfStandard('');
+        }
+        $this->loadPerformers();
+    }
     public function updatedPerfStandard(mixed $value): void
     {
         $this->perfSection  = '';
@@ -604,6 +627,10 @@ class Performance extends Component
     // ─── Progress Report tab: Exam → Class → Section, then a student ────────
     public function updatedPrExam(): void
     {
+        if ($this->prStandard && !\App\Support\ExamClasses::has($this->prExam, $this->prStandard)) {
+            $this->prStandard = '';
+            $this->updatedPrStandard('');
+        }
         $this->prStudent = '';
         $this->progressViewStudent = null;
     }

@@ -1013,6 +1013,9 @@ class AdminSeatingController extends ApiController
         if (!Standard::where('organization_id', $orgId)->whereKey($standardId)->exists()) {
             return $this->error('Select a class.', 422);
         }
+        if (!\App\Support\ExamClasses::has($examId, $standardId)) {
+            return $this->error('This exam is not for this class.', 422);
+        }
         if ($sectionId && !Section::where('standard_id', $standardId)->whereKey($sectionId)->exists()) {
             return $this->error('Select a section of this class.', 422);
         }

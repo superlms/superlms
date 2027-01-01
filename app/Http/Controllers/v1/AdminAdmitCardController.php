@@ -136,7 +136,10 @@ class AdminAdmitCardController extends ApiController
                 && ($sec === false || (int) $r->section_id === (int) $sec))
             ->sum('c');
 
-        $classes = Standard::where('organization_id', $orgId)->inClassOrder()->get(['id', 'name'])
+        // Only the classes the exam is for.
+        $examClasses = \App\Support\ExamClasses::of($examId);
+        $classes = Standard::where('organization_id', $orgId)->inClassOrder()
+            ->when($examClasses, fn ($q) => $q->whereIn('id', $examClasses))->get(['id', 'name'])
             ->map(fn ($s) => [
                 'id'       => $s->id,
                 'name'     => $s->name,
@@ -152,7 +155,8 @@ class AdminAdmitCardController extends ApiController
                     ])->values(),
             ])->values();
 
-        $total  = StudentDetail::where('organization_id', $orgId)->count();
+        $total  = StudentDetail::where('organization_id', $orgId)
+            ->when($examClasses, fn ($q) => $q->whereIn('standard_id', $examClasses))->count();
         $issued = ModelAdmitCard::where('organization_id', $orgId)->where('exam_id', $examId)->count();
 
         return $this->success([
@@ -456,6 +460,9 @@ class AdminAdmitCardController extends ApiController
         $exam    = Exam::where('organization_id', $orgId)->find($request->exam_id);
         $student = StudentDetail::where('organization_id', $orgId)->find($request->student_id);
         if (!$exam || !$student) return $this->error('Exam or student not found.', 404);
+        if (!\App\Support\ExamClasses::has($exam, $student->standard_id)) {
+            return $this->error('This exam is not for this student\'s class.', 422);
+        }
 
         if ($this->createCardFor($student, $exam, $user->id)) {
             return $this->success(null, "Admit card issued for {$student->full_name}.", 201);
@@ -486,6 +493,9 @@ class AdminAdmitCardController extends ApiController
         $criteria = $request->input('criteria', 'none');
         $percentage = (int) $request->input('percentage', 75);
         $exam = Exam::where('organization_id', $orgId)->findOrFail($request->exam_id);
+        if (!\App\Support\ExamClasses::has($exam, $request->standard_id)) {
+            return $this->error('This exam is not for this class.', 422);
+        }
 
         $students = StudentDetail::with(['standard', 'section'])
             ->where('organization_id', $orgId)

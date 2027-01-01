@@ -584,8 +584,11 @@ class AnalyticsController extends DashboardController
         $exam = Exam::where('organization_id', $orgId)
             ->where('is_published', true)
             ->whereDate('start_date', '<=', now()->toDateString())
+            ->forClass($triples->pluck('standard_id')->unique()->all())
             ->orderByDesc('start_date')
             ->first();
+        // Of the teacher's classes, the ones this exam is for.
+        $triples = $triples->filter(fn($t) => !$exam || \App\Support\ExamClasses::has($exam, $t->standard_id))->values();
         $upload = null;
         if ($exam && $triples->isNotEmpty()) {
             $items = $triples->map(function ($t) use ($exam, $orgId) {

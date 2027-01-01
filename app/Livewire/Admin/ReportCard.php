@@ -148,6 +148,7 @@ class ReportCard extends Component
         // Get all active/published exams for this organization
         $exams = Exam::where('organization_id', $orgId)
             ->where('is_published', true)
+            ->forClass($this->issueStandard)
             ->get();
 
         if ($exams->isEmpty()) {

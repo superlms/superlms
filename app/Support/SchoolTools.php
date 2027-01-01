@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Schema;
  *   credentials   Send Credentials — the WhatsApp switch (App\Services\SchoolWhatsApp)
  *   fee_delete    Delete Fee — the module of that name (config/modules.php), off by default
  *   iti           ITI — the module of that name, off by default: More → ITI in the school
+ *   multi_exam    Multi Exam — the exam form asks for the classes first (App\Support\ExamClasses)
  *
  * The pages' ticks (and Import's) are rows of module_organization under keys
  * of their own — not of config('modules'), so they never hide a school's page
@@ -42,6 +43,7 @@ class SchoolTools
         'credentials' => 'Send Credentials',
         'fee_delete'  => 'Delete Fee',
         'iti'         => 'ITI',
+        'multi_exam'  => 'Multi Exam',
     ];
 
     /** The ones that are modules of the same key (config/modules.php). */
@@ -56,6 +58,7 @@ class SchoolTools
         'second_name' => 'sa_second_name',
         'bank'        => 'sa_bank',
         'payment'     => 'sa_payment',
+        'multi_exam'  => 'sa_multi_exam',
     ];
 
     /** Whether each item is ticked for this school. */
@@ -74,6 +77,7 @@ class SchoolTools
             'credentials' => SchoolWhatsApp::credentialsOn($id),
             'fee_delete'  => (bool) ($saved['fee_delete'] ?? (config('modules.fee_delete.default') ?? false)),
             'iti'         => (bool) ($saved['iti'] ?? (config('modules.iti.default') ?? false)),
+            'multi_exam'  => (bool) ($saved[self::FLAGS['multi_exam']] ?? false),
         ];
     }
 
@@ -88,6 +92,12 @@ class SchoolTools
         return $orgId > 0 && (bool) (self::saved((int) $orgId)[self::FLAGS['import']] ?? false);
     }
 
+    /** Multi Exam is on for this school: an exam is added for the classes picked. */
+    public static function multiExamOn(?int $orgId): bool
+    {
+        return $orgId > 0 && (bool) (self::saved((int) $orgId)[self::FLAGS['multi_exam']] ?? false);
+    }
+
     /** Whether this item can be ticked here at all (its tables are there). */
     public static function available(string $item): bool
     {
@@ -95,11 +105,12 @@ class SchoolTools
             'custom_fee'  => CustomFee::tracked(),
             'biometric'   => Biometric::tracked(),
             'credentials' => SchoolWhatsApp::tracked(),
+            'multi_exam'  => ExamClasses::ready(),
             default       => array_key_exists($item, self::ITEMS),
         };
     }
 
-    /** Tick or untick one kept in module_organization (Import, the pages, Delete Fee, ITI). */
+    /** Tick or untick one kept in module_organization (Import, the pages, Delete Fee, ITI, Multi Exam). */
     public static function setFlag(int $orgId, string $item, bool $on): void
     {
         $key = in_array($item, self::MODULES, true) ? $item : (self::FLAGS[$item] ?? null);

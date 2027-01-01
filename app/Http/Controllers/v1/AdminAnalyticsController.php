@@ -683,6 +683,9 @@ class AdminAnalyticsController extends DashboardController
             ->whereNotNull('standard_id')
             ->get(['standard_id', 'section_id', 'subject_id'])
             ->unique(fn($r) => $r->standard_id . '-' . ($r->section_id ?? 0) . '-' . $r->subject_id);
+        // Only the classes this exam is for.
+        $triples = \App\Support\ExamClasses::of($exam) === null ? $triples
+            : $triples->whereIn('standard_id', \App\Support\ExamClasses::of($exam));
         if ($triples->isEmpty()) return null;
 
         $marks = ExamCopy::where('organization_id', $orgId)

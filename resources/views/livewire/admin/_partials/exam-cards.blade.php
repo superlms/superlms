@@ -41,6 +41,11 @@
                     <div>Ends <b>{{ $exam->end_date?->format('d M Y') ?? '—' }}</b></div>
                 </div>
                 <div class="sc-info">
+                    {{-- Only an exam for some classes says so; the others are for all. --}}
+                    @if (\App\Support\ExamClasses::of($exam) !== null)
+                        @php $forClasses = \App\Support\ExamClasses::label($exam, $classNames); @endphp
+                        <p class="truncate" title="{{ $forClasses }}">For <b>{{ $forClasses }}</b></p>
+                    @endif
                     @if ($graded)
                         <p>Marked by <b>grades</b></p>
                     @else

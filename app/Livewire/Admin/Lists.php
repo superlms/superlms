@@ -91,6 +91,15 @@ class Lists extends Component
         $this->resetErrorBag();
     }
 
+    /** A class the exam picked is not for is let go (App\Support\ExamClasses). */
+    public function updatedExamId(): void
+    {
+        if ($this->standardId && !\App\Support\ExamClasses::has($this->examId, $this->standardId)) {
+            $this->standardId = '';
+            $this->sectionId  = '';
+        }
+    }
+
     public function updatedStandardId(): void
     {
         $this->sectionId = '';

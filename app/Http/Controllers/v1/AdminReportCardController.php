@@ -236,7 +236,7 @@ class AdminReportCardController extends ApiController
             ->unique('student_detail_id')
             ->keyBy('student_detail_id');
 
-        $exams = Exam::where('organization_id', $orgId)->where('is_published', true)->get();
+        $exams = Exam::where('organization_id', $orgId)->where('is_published', true)->forClass($standardId)->get();
 
         if ($exams->isEmpty()) {
             return $this->success([
