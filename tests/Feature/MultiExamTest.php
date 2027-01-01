@@ -225,6 +225,8 @@ class MultiExamTest extends TestCase
         $a = $this->exam('Only one', [$one]);
         $this->exam('Only two', [$two]);
 
+        // The class comes straight after the search, before the other filters.
+        Livewire::test(AddExam::class)->assertSeeInOrder(['Search exam name...', 'All Classes', 'All Types', 'All Terms', 'All Status']);
         $panel = Livewire::test(AddExam::class)->assertSee('All Classes')->set('filterClass', (string) $one);
         $this->assertSame(['Everyone', 'Only one'], $panel->viewData('exams')->pluck('exam_name')->all());
         $panel->call('clearExamFilters')->assertSet('filterClass', '');

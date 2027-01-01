@@ -102,6 +102,13 @@
                     <input wire:model.live.debounce.300ms="search" type="text" placeholder="Search exam name..."
                         class="text-xs bg-white border border-gray-200 rounded-md px-3 py-1.5 text-gray-700 w-48 focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
 
+                    <select wire:model.live="filterClass" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
+                        <option value="">All Classes</option>
+                        @foreach ($allStandards as $s)
+                            <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
+                        @endforeach
+                    </select>
+
                     <select wire:model.live="filterExamType" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
                         <option value="">All Types</option>
                         @foreach ($examTypes as $key => $label)
@@ -123,13 +130,6 @@
                         <option value="active">Active</option>
                         <option value="upcoming">Upcoming</option>
                         <option value="completed">Completed</option>
-                    </select>
-
-                    <select wire:model.live="filterClass" class="text-xs bg-white border border-gray-200 rounded-md px-2.5 py-1.5 text-gray-700">
-                        <option value="">All Classes</option>
-                        @foreach ($allStandards as $s)
-                            <option value="{{ $s['id'] }}">{{ $s['name'] }}</option>
-                        @endforeach
                     </select>
 
                     @if ($search || $filterAcademicYear || $filterExamType || $filterTerm || $filterStatus || $filterClass)
