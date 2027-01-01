@@ -16,7 +16,13 @@ use WireUi\Traits\WireUiActions;
 
 class Payroll extends Component
 {
-    use Concerns\RunsPayout, Concerns\KeepsStaffRecords, WireUiActions, WithFileUploads;
+    use Concerns\RunsPayout, Concerns\PaysByRazorpay, Concerns\KeepsOfficeSettings, Concerns\KeepsStaffRecords, WireUiActions, WithFileUploads;
+
+    /** Whose payroll the shared screens work on. */
+    protected function pay(): string
+    {
+        return \App\Support\StaffPayroll::class;
+    }
 
     // ─── Employee Types (superadmin-specific) ─────────────────────────────────
     public const EMP_TYPES = ['user', 'counsellor', 'team', 'management', 'other'];
@@ -910,76 +916,7 @@ class Payroll extends Component
      */
     private function salaryAccount(SuperAdminEmployee $emp): array
     {
-        $start = \App\Support\AcademicYear::start()->startOfMonth();
-        if ($emp->joining_date) {
-            $joined = Carbon::parse($emp->joining_date)->startOfMonth();
-            if ($joined->gt($start) && $joined->lte(now())) {
-                $start = $joined;
-            }
-        }
-        $now = now()->startOfMonth();
-
-        // Each month as the Payout tab and the salary slip have it.
-        $figures = \App\Support\StaffPayroll::figures(collect([$emp]), $start->format('Y-m'), $now->format('Y-m'))[$emp->id] ?? [];
-
-        // What was paid, by the month it is recorded against.
-        $payments = SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)
-            ->where('status', 'paid')
-            ->orderBy('payment_date')->orderBy('id')
-            ->get()->groupBy('month');
-
-        $months = [];
-        $totalPayable = $totalPaid = 0.0;
-        for ($m = $start->copy(); $m->lte($now); $m->addMonthNoOverflow()) {
-            $ym   = $m->format('Y-m');
-            $b    = $figures[$ym];
-            $paid = $payments->get($ym, collect());
-
-            $months[] = [
-                'ym'         => $ym,
-                'label'      => $m->format('F Y'),
-                'running'    => $m->equalTo($now),
-                'base'       => $b['base'],
-                'present'    => $b['present'],
-                'absent'     => $b['absent'],
-                'half'       => $b['half'],
-                'leave'      => $b['leave'],
-                'payable'    => (float) $b['net'],
-                'paid_leave' => $b['paid_leave'],
-                'cut_days'   => $b['cut_days'],
-                'per_day'    => (float) $b['per_day'],
-                'deduction'  => (float) $b['lop'],
-                'gross'      => (float) $b['gross'],
-                'cut'        => (float) $b['cut'],
-                'earnings'   => $b['earnings'],
-                'deductions' => $b['deductions'],
-                'days'       => $b['days'],
-                'paid_days'  => (float) $b['paid_days'],
-                'fixed'      => $b['fixed'],
-                'stale'      => $b['stale'],
-                'so_far'     => \App\Support\StaffPayroll::soFar($b),
-                'paid'       => (float) $paid->sum('amount'),
-                'payments'   => $paid->map(fn ($p) => [
-                    'id'     => $p->id,
-                    'amount' => (float) $p->amount,
-                    'date'   => $p->payment_date?->format('d M Y') ?? '—',
-                    'from'   => $p->paid_by,
-                    'remark' => $p->remark,
-                    'mode'   => $p->payment_mode,
-                    'ref'    => $p->transaction_id,
-                ])->values()->all(),
-            ];
-
-            $totalPayable += (float) $b['net'];
-            $totalPaid    += (float) $paid->sum('amount');
-        }
-
-        return [
-            'months'  => array_reverse($months),   // this month on top
-            'payable' => $totalPayable,
-            'paid'    => $totalPaid,
-            'balance' => $totalPayable - $totalPaid,
-        ];
+        return \App\Support\StaffPayroll::account($emp);
     }
 
     /**

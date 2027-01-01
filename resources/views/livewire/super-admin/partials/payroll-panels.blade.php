@@ -15,7 +15,7 @@
             <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
                 <div class="min-w-0">
                     <h2 class="text-lg font-semibold text-gray-900">{{ ['pay' => $poPaymentId ? 'Edit Payment' : 'Pay Salary', 'all' => 'Pay All Due', 'extras' => 'Extra Earnings & Deductions', 'settings' => 'Payroll Settings', 'raise' => 'Change Salary'][$panel] }}</h2>
-                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? 'Machine, timings, leaves and pay day' : ($panel === 'all' ? $poLabel : ($panel === 'raise' ? $rsEmp->name . ' · ' . $inr($rsEmp->salary) . ' a month' : $poRow['emp']->name . ' · ' . $poLabel)) }}</p>
+                    <p class="text-xs text-gray-500 mt-0.5 truncate">{{ $panel === 'settings' ? ($P::MACHINE ? 'Machine, timings, leaves and pay day' : 'Leaves, pay day and weekly off') : ($panel === 'all' ? $poLabel : ($panel === 'raise' ? $rsEmp->name . ' · ' . $inr($rsEmp->salary) . ' a month' : $poRow['emp']->name . ' · ' . $poLabel)) }}</p>
                 </div>
                 <button type="button" wire:click="closePayoutPanels" aria-label="Close" class="w-8 h-8 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 flex-shrink-0"><x-icon name="x-mark" class="w-5 h-5" /></button>
             </div>
@@ -159,6 +159,7 @@
                 @endif
 
                 @if ($panel === 'settings')
+                    @if ($P::MACHINE)
                     <div class="space-y-3">
                         <h3 class="text-sm font-semibold text-gray-900">Office biometric machine</h3>
                         @foreach ($machines as $mc)
@@ -187,14 +188,17 @@
                             </dl>
                         @endif
                     </div>
+                    @endif
 
-                    <div class="space-y-3 border-t border-gray-100 pt-5">
+                    <div class="space-y-3 {{ $P::MACHINE ? 'border-t border-gray-100 pt-5' : '' }}">
                         <h3 class="text-sm font-semibold text-gray-900">Attendance rules</h3>
                         <div class="grid grid-cols-2 gap-4">
+                            @if ($P::MACHINE)
                             <div><label class="{{ $lab }}">Punch in time</label><input type="time" wire:model.defer="setIn" class="{{ $box }}">@error('setIn')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Punch out time</label><input type="time" wire:model.defer="setOut" class="{{ $box }}">@error('setOut')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Late after</label><input type="time" wire:model.defer="setLate" class="{{ $box }}">@error('setLate')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Half day after</label><input type="time" wire:model.defer="setHalf" class="{{ $box }}">@error('setHalf')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
+                            @endif
                             <div><label class="{{ $lab }}">Paid leaves a month</label><input type="number" min="0" max="31" wire:model.defer="setLeaves" class="{{ $box }}">@error('setLeaves')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                             <div><label class="{{ $lab }}">Pay salaries by (day of next month)</label><input type="number" min="1" max="28" wire:model.defer="setPayDay" class="{{ $box }}">@error('setPayDay')<p class="mt-1 text-xs text-red-500">{{ $message }}</p>@enderror</div>
                         </div>
@@ -207,8 +211,10 @@
                                 @endforeach
                             </div>
                         </div>
+                        @if ($P::MACHINE)
                         <label class="flex items-start gap-2.5 text-sm text-gray-700"><input type="checkbox" wire:model.defer="setAbsent" class="mt-0.5 rounded border-gray-300 text-blue-600">
                             <span>Mark Absent at night who did not punch<span class="block text-xs text-gray-500">Not on the weekly off, nor on a day nobody punched.</span></span></label>
+                        @endif
                     </div>
                 @endif
             </div>

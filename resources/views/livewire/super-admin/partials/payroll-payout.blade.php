@@ -77,7 +77,7 @@
                                     <div class="min-w-0"><b>{{ $e->name }}</b><small>{{ $e->code }} · {{ $e->designation ?: $typeName($e->type) }}</small></div>
                                 </div></td>
                                 <td><b>{{ $inr($f['base']) }}</b></td>
-                                <td>{{ \App\Support\StaffPayroll::days($f['paid_days']) }} / {{ $f['days'] }}
+                                <td>{{ $P::days($f['paid_days']) }} / {{ $f['days'] }}
                                     @if ($f['stale'])
                                         <small>Attendance changed · <button type="button" wire:click="recalculate({{ $e->id }})" class="font-semibold hover:underline" style="color:#0f766e">Recalculate</button></small>
                                     @elseif ($f['present'] + $f['absent'] + $f['half'] + $f['leave'] > 0)

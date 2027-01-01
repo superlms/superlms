@@ -5,6 +5,7 @@ namespace App\Http\Controllers\v1;
 use App\Livewire\Admin\Payroll as PayrollPage;
 use App\Models\Admin\AdminEmployee;
 use App\Models\Teacher\TeacherDetail;
+use App\Support\SchoolPayroll;
 use Illuminate\Support\Carbon;
 
 /**
@@ -46,7 +47,7 @@ class TeacherSalaryController extends ApiController
                 'payable'  => 0.0,
                 'paid'     => 0.0,
                 'balance'  => 0.0,
-                'paid_leaves_a_month' => PayrollPage::PAID_LEAVES_A_MONTH,
+                'paid_leaves_a_month' => SchoolPayroll::paidLeaves(),
             ], 'No salary set up yet.');
         }
 
@@ -63,11 +64,11 @@ class TeacherSalaryController extends ApiController
                     ? Carbon::parse($employee->joining_date)->format('Y-m-d')
                     : null,
             ],
-            'months'   => $account['months'],
+            'months'   => SchoolPayroll::forApp($account['months']),
             'payable'  => (float) $account['payable'],
             'paid'     => (float) $account['paid'],
             'balance'  => (float) $account['balance'],
-            'paid_leaves_a_month' => PayrollPage::PAID_LEAVES_A_MONTH,
+            'paid_leaves_a_month' => SchoolPayroll::paidLeaves(),
         ], 'Salary fetched.');
     }
 }

@@ -8,15 +8,15 @@
 @php
     $money = fn ($v) => '₹' . number_format((float) $v, 0);
     $day   = fn ($d) => $d ? \Carbon\Carbon::parse($d)->format('d M Y') : '—';
-    $num   = fn ($n) => \App\Support\StaffPayroll::days((float) $n);
+    $num   = fn ($n) => $P::days((float) $n);
     // How a month stands: its words and colour.
-    $stand = function (array $m) {
+    $stand = function (array $m) use ($P) {
         $left = $m['payable'] - $m['paid'];
         return match (true) {
             $m['running'] && $m['paid'] <= 0 => ['Running', ''],
             $left <= 0                       => [$left < 0 ? 'Paid extra' : 'Paid', $left < 0 ? 'warn' : 'ok'],
             $m['paid'] > 0                   => ['Part paid', 'warn'],
-            now()->startOfDay()->gt(\App\Support\StaffPayroll::dueDate($m['ym'])) => ['Unpaid', 'bad'],
+            now()->startOfDay()->gt($P::dueDate($m['ym'])) => ['Unpaid', 'bad'],
             default                          => ['To pay', 'warn'],
         };
     };
@@ -31,7 +31,7 @@
         $left   = max(0, round($m['payable'] - $m['paid'], 2));
         $over   = $m['paid'] - $m['payable'];
         $marked = $m['present'] + $m['absent'] + $m['half'] + $m['leave'] > 0;
-        $due    = \App\Support\StaffPayroll::dueDate($m['ym']);
+        $due    = $P::dueDate($m['ym']);
         $modes  = \App\Livewire\SuperAdmin\Payroll::MODES;
         $going  = $monthPayouts->first(fn ($p) => $p->going() && !$p->is_test);
         $toPay  = !$m['running'] && $left > 0 && !$going;
@@ -86,7 +86,7 @@
     </div>
 
     {{-- The transfer to the bank, above what was paid --}}
-    @if ($toPay || $monthPayouts->isNotEmpty())
+    @if ($P::TRANSFERS && ($toPay || $monthPayouts->isNotEmpty()))
         <section class="sa-card min-w-0">
             <div class="p-5 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <div class="min-w-0 flex-1" style="flex-basis: 260px">
@@ -166,9 +166,9 @@
                 <div class="px-5 pt-5"><h3 class="sa-card-title">Pay Salary</h3><p class="sa-card-sub">{{ $m['paid'] > 0 ? $money($m['paid']) . ' of ' . $money($m['payable']) . ' paid' : 'Not paid yet' }} · pay by {{ $due->format('d M Y') }}</p>
                     <p class="mt-4 text-[26px] leading-none font-bold tabular-nums" style="color:#0c2620;letter-spacing:-.03em">{{ $money($left) }}</p></div>
                 <div class="px-5 pb-5 pt-5 mt-auto">
-                    <button type="button" class="pr-btn w-full" wire:click="openRazorpay({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Pay Salary</button>
+                    <button type="button" class="pr-btn w-full" wire:click="{{ $P::TRANSFERS ? 'openRazorpay' : 'openPayout' }}({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Pay Salary</button>
                     <div class="mt-3.5 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[13px] font-medium" style="color:#55645f">
-                        <button type="button" class="hover:underline" wire:click="openPayout({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Already paid? Record it</button>
+                        @if ($P::TRANSFERS)<button type="button" class="hover:underline" wire:click="openPayout({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Already paid? Record it</button>@endif
                         <button type="button" class="hover:underline" wire:click="downloadSlip({{ $salaryPerson->id }}, '{{ $m['ym'] }}')">Download Slip</button>
                     </div>
                 </div>
@@ -193,7 +193,7 @@
     {{-- ─── ONE PERSON: details, bank and split, then the months ─── --}}
     @php
         $heads = collect(\App\Livewire\SuperAdmin\Payroll::SPLIT)->map(fn ($x, $col) => ['label' => $x[0], 'kind' => $x[1], 'amount' => (float) $salaryPerson->$col])->values()
-            ->concat(\App\Support\StaffPayroll::ownHeads($salaryPerson))->filter(fn ($x) => (float) $x['amount'] > 0);
+            ->concat($P::ownHeads($salaryPerson))->filter(fn ($x) => (float) $x['amount'] > 0);
         $basic = (float) $salaryPerson->salary - $heads->where('kind', 'earning')->sum('amount');
         $cuts  = $heads->where('kind', 'deduction');
         $lines = [

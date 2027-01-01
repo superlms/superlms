@@ -9,7 +9,7 @@
             'Employee ID' => $e->code, 'Mobile' => $e->mobile, 'Email' => $e->email,
             'Joining Date' => $e->joining_date ? \Carbon\Carbon::parse($e->joining_date)->format('d M Y') : null,
             'PAN' => $e->pan, 'UAN' => $e->uan, 'Address' => $e->address,
-        ]],
+        ] + ($moreDetails ?? [])],
         ['Bank Details', [
             'Bank' => $e->bank_name, 'Account Holder' => $e->bank_holder_name, 'Account No.' => $e->bank_account_no, 'IFSC' => $e->bank_ifsc, 'Branch' => $e->bank_branch,
         ]],
@@ -70,7 +70,7 @@
 
             <section class="pr-part flex flex-wrap gap-x-6 gap-y-2">
                 <button type="button" wire:click="openRaise({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#0f766e">Increase / decrease salary</button>
-                <button type="button" wire:click="toggleEmployee({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#6b7c76">{{ $e->is_active ? 'Left the company? Take them off the payouts' : 'Working again? Put them back on the payouts' }}</button>
+                <button type="button" wire:click="toggleEmployee({{ $e->id }})" class="text-[13px] font-semibold hover:underline" style="color:#6b7c76">{{ $e->is_active ? 'Left the ' . $P::PLACE . '? Take them off the payouts' : 'Working again? Put them back on the payouts' }}</button>
             </section>
         </div>
 

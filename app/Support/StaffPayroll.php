@@ -5,10 +5,13 @@ namespace App\Support;
 use App\Livewire\SuperAdmin\Payroll;
 use App\Models\SuperAdmin\SuperAdminAttendance;
 use App\Models\SuperAdmin\SuperAdminEmployee;
+use App\Models\SuperAdmin\SuperAdminEmployeeDocument;
 use App\Models\SuperAdmin\SuperAdminPayslip;
 use App\Models\SuperAdmin\SuperAdminSalaryAdjustment;
 use App\Models\SuperAdmin\SuperAdminSalaryChange;
 use App\Models\SuperAdmin\SuperAdminSalaryPayment;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -32,6 +35,100 @@ use Illuminate\Support\Facades\Schema;
  */
 class StaffPayroll
 {
+    // ── Whose payroll it is ─────────────────────────────────────────────────
+    // A school's (Admin → Payroll) is App\Support\SchoolPayroll: the same sums
+    // over its own people. Everything that differs is in this block.
+
+    /** The employee's key on every record. */
+    public const KEY = 'super_admin_employee_id';
+
+    /** Salaries sent through Razorpay, and the office's own biometric machine. */
+    public const TRANSFERS = true;
+    public const MACHINE   = true;
+
+    /** Where the employees' documents are kept (S3, private). */
+    public const DOCS = 'superadmin/payroll/documents/';
+
+    public const PLACE = 'company';
+
+    protected const MODELS = [
+        'payments'    => SuperAdminSalaryPayment::class,
+        'adjustments' => SuperAdminSalaryAdjustment::class,
+        'payslips'    => SuperAdminPayslip::class,
+        'changes'     => SuperAdminSalaryChange::class,
+        'documents'   => SuperAdminEmployeeDocument::class,
+    ];
+
+    public static function staff(): Builder
+    {
+        return SuperAdminEmployee::query();
+    }
+
+    /** Its records of a kind (MODELS), and only its own. */
+    public static function rows(string $kind): Builder
+    {
+        return (static::MODELS[$kind])::query();
+    }
+
+    /** What a new record carries beside the employee. */
+    public static function own(): array
+    {
+        return [];
+    }
+
+    public static function ofType(Collection $people, string $type): Collection
+    {
+        return $people->where('type', $type);
+    }
+
+    /** The marked days of these people between two dates: plain rows of emp_id, date, status and note. */
+    public static function marks(Collection $employees, string $from, string $to): Collection
+    {
+        return SuperAdminAttendance::whereIn('super_admin_employee_id', $employees->pluck('id')->all())
+            ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
+            ->toBase()->get(['super_admin_employee_id as emp_id', 'date', 'status', 'note']);
+    }
+
+    /** @return list<int> 0 Sunday … 6 Saturday */
+    public static function weeklyOffs(): array
+    {
+        return StaffBiometric::settings()['weekly_offs'];
+    }
+
+    /** Late after, and the punch-out time: null where nobody is told late. */
+    public static function clock(): array
+    {
+        $s = StaffBiometric::settings();
+
+        return ['late_after' => $s['late_after'], 'punch_out' => $s['punch_out']];
+    }
+
+    /** Employee id => what is on its way to them through Razorpay for the month. */
+    protected static function goingIn(string $month)
+    {
+        return SalaryPayouts::goingIn($month);
+    }
+
+    /** The salary slip's head. */
+    protected static function letterhead(): array
+    {
+        $logo    = public_path('admin-image/SuperLMS logo.png');
+        $company = \App\Services\SuperAdminLedgerService::platformDetails();
+
+        return [
+            'platform' => ['cin' => static::cin($company['cin'])] + $company,
+            'logoSrc'  => is_file($logo) ? $logo : null,
+        ];
+    }
+
+    /** Whether the employees have the pay fields (HRA … UAN) yet. */
+    public static function payFieldsReady(): bool
+    {
+        return StaffBiometric::ready();
+    }
+
+    // ── The sums ────────────────────────────────────────────────────────────
+
     /** Whether the tables are there (not yet, for a moment, during a deploy). */
     public static function ready(): bool
     {
@@ -51,18 +148,18 @@ class StaffPayroll
     /** The employee's own heads in the split, and the documents kept for them (2026-12-26, later). */
     public static function splitReady(): bool
     {
-        return self::has('staff.payroll.split', fn () => Schema::hasColumn('super_admin_employees', 'salary_split'));
+        return static::has('staff.payroll.split', fn () => Schema::hasColumn('super_admin_employees', 'salary_split'));
     }
 
     public static function docsReady(): bool
     {
-        return self::has('staff.payroll.docs', fn () => Schema::hasTable('super_admin_employee_documents'));
+        return static::has('staff.payroll.docs', fn () => Schema::hasTable('super_admin_employee_documents'));
     }
 
     /** Increments and decrements, each from a month on. */
     public static function changesReady(): bool
     {
-        return self::has('staff.payroll.changes', fn () => Schema::hasTable('super_admin_salary_changes'));
+        return static::has('staff.payroll.changes', fn () => Schema::hasTable('super_admin_salary_changes'));
     }
 
     /** Absents a month that cost nothing (Payroll Settings). */
@@ -75,16 +172,16 @@ class StaffPayroll
      * The monthly salary in a month: the one before the first change that
      * starts later, or today's. $changes: this person's, oldest first.
      */
-    public static function salaryIn(SuperAdminEmployee $emp, string $month, ?Collection $changes = null): float
+    public static function salaryIn(Model $emp, string $month, ?Collection $changes = null): float
     {
-        $changes ??= self::changesReady()
-            ? SuperAdminSalaryChange::where('super_admin_employee_id', $emp->id)->orderBy('id')->get() : collect();
+        $changes ??= static::changesReady()
+            ? static::rows('changes')->where(static::KEY, $emp->id)->orderBy('id')->get() : collect();
         $later = $changes->first(fn ($c) => $c->from_month > $month);
 
         return (float) ($later ? $later->old_salary : $emp->salary);
     }
 
-    private static function has(string $key, \Closure $check): bool
+    protected static function has(string $key, \Closure $check): bool
     {
         if (!app()->bound($key)) {
             try {
@@ -99,7 +196,7 @@ class StaffPayroll
     }
 
     /** @return list<array{kind: string, label: string, amount: float}> */
-    public static function ownHeads(SuperAdminEmployee $emp): array
+    public static function ownHeads(Model $emp): array
     {
         $list = is_array($emp->salary_split) ? $emp->salary_split : [];
 
@@ -116,24 +213,22 @@ class StaffPayroll
      * A new split goes on the slips already kept too, where it changes nobody's
      * money: the same salary, and either nothing paid yet or the same net pay.
      */
-    public static function resplit(SuperAdminEmployee $emp): void
+    public static function resplit(Model $emp): void
     {
-        if (!self::ready()) {
+        if (!static::ready()) {
             return;
         }
-        $paid = SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)->where('status', 'paid')->pluck('month')->flip();
-        foreach (SuperAdminPayslip::where('super_admin_employee_id', $emp->id)->get() as $slip) {
+        $paid = static::rows('payments')->where(static::KEY, $emp->id)->where('status', 'paid')->pluck('month')->flip();
+        foreach (static::rows('payslips')->where(static::KEY, $emp->id)->get() as $slip) {
             $f = $slip->data['figures'];
             if ((float) $f['base'] !== (float) $emp->salary) {
                 continue;
             }
-            $marks  = SuperAdminAttendance::where('super_admin_employee_id', $emp->id)
-                ->whereDate('date', '>=', $slip->month . '-01')
-                ->whereDate('date', '<=', Carbon::parse($slip->month . '-01')->endOfMonth()->toDateString())->get();
-            $extras = SuperAdminSalaryAdjustment::where('super_admin_employee_id', $emp->id)->where('month', $slip->month)->orderBy('id')->get();
-            $new    = self::calculate($emp, $slip->month, $marks, $extras);
+            $marks  = static::marks(collect([$emp]), $slip->month . '-01', Carbon::parse($slip->month . '-01')->endOfMonth()->toDateString());
+            $extras = static::rows('adjustments')->where(static::KEY, $emp->id)->where('month', $slip->month)->orderBy('id')->get();
+            $new    = static::calculate($emp, $slip->month, $marks, $extras);
             if (!$paid->has($slip->month) || $new['net'] == $f['net']) {
-                $slip->update(['data' => ['figures' => $new, 'person' => self::person($emp)]]);
+                $slip->update(['data' => ['figures' => $new, 'person' => static::person($emp)]]);
             }
         }
     }
@@ -157,11 +252,11 @@ class StaffPayroll
 
     public static function dueDate(string $month): Carbon
     {
-        return Carbon::parse($month . '-01')->addMonthNoOverflow()->day(self::payDay())->startOfDay();
+        return Carbon::parse($month . '-01')->addMonthNoOverflow()->day(static::payDay())->startOfDay();
     }
 
     /** One month of one employee, worked out from its marks and extras. */
-    public static function calculate(SuperAdminEmployee $emp, string $month, Collection $marks, Collection $extras, ?float $salary = null): array
+    public static function calculate(Model $emp, string $month, Collection $marks, Collection $extras, ?float $salary = null): array
     {
         $base = $salary ?? (float) $emp->salary;
         $days = (int) Carbon::parse($month . '-01')->daysInMonth;
@@ -169,7 +264,7 @@ class StaffPayroll
 
         $absent    = (int) ($n['absent'] ?? 0);
         $half      = (int) ($n['half_day'] ?? 0);
-        $paidLeave = min($absent, self::paidLeaves());
+        $paidLeave = min($absent, static::paidLeaves());
         $cutDays   = ($absent - $paidLeave) + 0.5 * $half;
         $perDay    = $days > 0 ? $base / $days : 0;
         $byDays    = max(0, round($base - $cutDays * $perDay));
@@ -181,7 +276,7 @@ class StaffPayroll
             'Conveyance Allowance' => (float) $emp->conveyance,
             'Special Allowance'    => (float) $emp->special_allowance,
         ], fn ($v) => $v > 0);
-        $own = self::ownHeads($emp);
+        $own = static::ownHeads($emp);
         foreach ($own as $x) {
             if ($x['kind'] === 'earning') {
                 $parts[$x['label']] = ($parts[$x['label']] ?? 0) + (float) $x['amount'];
@@ -198,7 +293,7 @@ class StaffPayroll
 
         $deductions = [];
         if ($lop > 0) {
-            $deductions[] = $line('Loss of Pay (' . self::days($cutDays) . ' ' . ($cutDays == 1.0 ? 'day' : 'days') . ')', $lop);
+            $deductions[] = $line('Loss of Pay (' . static::days($cutDays) . ' ' . ($cutDays == 1.0 ? 'day' : 'days') . ')', $lop);
         }
         foreach (['Provident Fund' => $emp->pf, 'Professional Tax' => $emp->professional_tax, 'TDS (Income Tax)' => $emp->tds] as $label => $amount) {
             if ((float) $amount > 0) {
@@ -256,29 +351,26 @@ class StaffPayroll
     {
         $ids   = $employees->pluck('id')->all();
         $key   = fn ($id, $month) => $id . '|' . $month;
-        $marks = SuperAdminAttendance::whereIn('super_admin_employee_id', $ids)
-            ->whereDate('date', '>=', $from . '-01')
-            ->whereDate('date', '<=', Carbon::parse($to . '-01')->endOfMonth()->toDateString())
-            ->toBase()->get(['super_admin_employee_id', 'date', 'status'])      // thousands of rows: plain ones, the month read off the date
-            ->groupBy(fn ($r) => $key($r->super_admin_employee_id, substr((string) $r->date, 0, 7)));
+        $marks = static::marks($employees, $from . '-01', Carbon::parse($to . '-01')->endOfMonth()->toDateString())
+            ->groupBy(fn ($r) => $key($r->emp_id, substr((string) $r->date, 0, 7)));
 
         $extras = $slips = collect();
-        if (self::ready()) {
-            $extras = SuperAdminSalaryAdjustment::whereIn('super_admin_employee_id', $ids)->whereBetween('month', [$from, $to])
-                ->orderBy('id')->get()->groupBy(fn ($r) => $key($r->super_admin_employee_id, $r->month));
-            $slips = SuperAdminPayslip::whereIn('super_admin_employee_id', $ids)->whereBetween('month', [$from, $to])
-                ->get()->keyBy(fn ($r) => $key($r->super_admin_employee_id, $r->month));
+        if (static::ready()) {
+            $extras = static::rows('adjustments')->whereIn(static::KEY, $ids)->whereBetween('month', [$from, $to])
+                ->orderBy('id')->get()->groupBy(fn ($r) => $key($r->{static::KEY}, $r->month));
+            $slips = static::rows('payslips')->whereIn(static::KEY, $ids)->whereBetween('month', [$from, $to])
+                ->get()->keyBy(fn ($r) => $key($r->{static::KEY}, $r->month));
         }
 
-        $changes = self::changesReady()
-            ? SuperAdminSalaryChange::whereIn('super_admin_employee_id', $ids)->orderBy('id')->get()->groupBy('super_admin_employee_id') : collect();
+        $changes = static::changesReady()
+            ? static::rows('changes')->whereIn(static::KEY, $ids)->orderBy('id')->get()->groupBy(static::KEY) : collect();
 
         $out = [];
         for ($m = Carbon::parse($from . '-01'); $m->format('Y-m') <= $to; $m->addMonthNoOverflow()) {
             $ym = $m->format('Y-m');
             foreach ($employees as $emp) {
                 $k     = $key($emp->id, $ym);
-                $live  = self::calculate($emp, $ym, $marks->get($k, collect()), $extras->get($k, collect()), self::salaryIn($emp, $ym, $changes->get($emp->id, collect())));
+                $live  = static::calculate($emp, $ym, $marks->get($k, collect()), $extras->get($k, collect()), static::salaryIn($emp, $ym, $changes->get($emp->id, collect())));
                 $kept  = $slips->get($k)?->data['figures'] ?? null;
                 $out[$emp->id][$ym] = ($kept ?: $live) + [
                     'fixed' => (bool) $kept,
@@ -290,31 +382,112 @@ class StaffPayroll
         return $out;
     }
 
-    public static function of(SuperAdminEmployee $emp, string $month): array
+    /**
+     * One person's salary account: every month from 1 April of the running
+     * session (or the month they joined, when that is later) to this month —
+     * the attendance marked in it, the salary it works out to, and what was
+     * paid against it — with the totals. The running month is worked out on
+     * what is marked so far.
+     */
+    public static function account(Model $emp): array
     {
-        return self::figures(collect([$emp]), $month, $month)[$emp->id][$month];
+        $start = AcademicYear::start()->startOfMonth();
+        if ($emp->joining_date) {
+            $joined = Carbon::parse($emp->joining_date)->startOfMonth();
+            if ($joined->gt($start) && $joined->lte(now())) {
+                $start = $joined;
+            }
+        }
+        $now = now()->startOfMonth();
+
+        // Each month as the Payout tab and the salary slip have it.
+        $figures = static::figures(collect([$emp]), $start->format('Y-m'), $now->format('Y-m'))[$emp->id] ?? [];
+
+        // What was paid, by the month it is recorded against.
+        $payments = static::rows('payments')->where(static::KEY, $emp->id)
+            ->where('status', 'paid')
+            ->orderBy('payment_date')->orderBy('id')
+            ->get()->groupBy('month');
+
+        $months = [];
+        $totalPayable = $totalPaid = 0.0;
+        for ($m = $start->copy(); $m->lte($now); $m->addMonthNoOverflow()) {
+            $ym   = $m->format('Y-m');
+            $b    = $figures[$ym];
+            $paid = $payments->get($ym, collect());
+
+            $months[] = [
+                'ym'         => $ym,
+                'label'      => $m->format('F Y'),
+                'running'    => $m->equalTo($now),
+                'base'       => $b['base'],
+                'present'    => $b['present'],
+                'absent'     => $b['absent'],
+                'half'       => $b['half'],
+                'leave'      => $b['leave'],
+                'payable'    => (float) $b['net'],
+                'paid_leave' => $b['paid_leave'],
+                'cut_days'   => $b['cut_days'],
+                'per_day'    => (float) $b['per_day'],
+                'deduction'  => (float) $b['lop'],
+                'gross'      => (float) $b['gross'],
+                'cut'        => (float) $b['cut'],
+                'earnings'   => $b['earnings'],
+                'deductions' => $b['deductions'],
+                'days'       => $b['days'],
+                'paid_days'  => (float) $b['paid_days'],
+                'fixed'      => $b['fixed'],
+                'stale'      => $b['stale'],
+                'so_far'     => static::soFar($b),
+                'paid'       => (float) $paid->sum('amount'),
+                'payments'   => $paid->map(fn ($p) => [
+                    'id'     => $p->id,
+                    'amount' => (float) $p->amount,
+                    'date'   => $p->payment_date?->format('d M Y') ?? '—',
+                    'from'   => $p->paid_by,
+                    'remark' => $p->remark,
+                    'mode'   => $p->payment_mode,
+                    'ref'    => $p->transaction_id,
+                ])->values()->all(),
+            ];
+
+            $totalPayable += (float) $b['net'];
+            $totalPaid    += (float) $paid->sum('amount');
+        }
+
+        return [
+            'months'  => array_reverse($months),   // this month on top
+            'payable' => $totalPayable,
+            'paid'    => $totalPaid,
+            'balance' => $totalPayable - $totalPaid,
+        ];
+    }
+
+    public static function of(Model $emp, string $month): array
+    {
+        return static::figures(collect([$emp]), $month, $month)[$emp->id][$month];
     }
 
     /** Keep a finished month's figures as they are now (once). */
-    public static function fix(SuperAdminEmployee $emp, string $month): void
+    public static function fix(Model $emp, string $month): void
     {
-        if (!self::ready() || !self::over($month)) {
+        if (!static::ready() || !static::over($month)) {
             return;
         }
-        $figures = self::of($emp, $month);
+        $figures = static::of($emp, $month);
         unset($figures['fixed'], $figures['stale']);
 
-        SuperAdminPayslip::firstOrCreate(
-            ['super_admin_employee_id' => $emp->id, 'month' => $month],
-            ['data' => ['figures' => $figures, 'person' => self::person($emp)]]
+        static::rows('payslips')->firstOrCreate(
+            [static::KEY => $emp->id, 'month' => $month],
+            ['data' => ['figures' => $figures, 'person' => static::person($emp)]] + static::own()
         );
     }
 
     /** Work the month out afresh from today's salary, attendance and extras. */
     public static function release(int $empId, string $month): void
     {
-        if (self::ready()) {
-            SuperAdminPayslip::where('super_admin_employee_id', $empId)->where('month', $month)->delete();
+        if (static::ready()) {
+            static::rows('payslips')->where(static::KEY, $empId)->where('month', $month)->delete();
         }
     }
 
@@ -326,12 +499,12 @@ class StaffPayroll
     public static function payout(Collection $all, string $month, ?array $figures = null): Collection
     {
         $end      = Carbon::parse($month . '-01')->endOfMonth();
-        $payments = SuperAdminSalaryPayment::where('month', $month)->where('status', 'paid')->get()->groupBy('super_admin_employee_id');
+        $payments = static::rows('payments')->where('month', $month)->where('status', 'paid')->get()->groupBy(static::KEY);
         $people   = $all->filter(fn ($e) => $payments->has($e->id)
             || ($e->is_active && (!$e->joining_date || Carbon::parse($e->joining_date)->lte($end))))->values();
-        $figures ??= self::figures($people, $month, $month);
-        $due      = self::dueDate($month);
-        $going    = SalaryPayouts::goingIn($month);
+        $figures ??= static::figures($people, $month, $month);
+        $due      = static::dueDate($month);
+        $going    = static::goingIn($month);
 
         return $people->map(function ($emp) use ($figures, $payments, $month, $due, $going) {
             $f    = $figures[$emp->id][$month];
@@ -348,7 +521,7 @@ class StaffPayroll
                 'last'   => $payments->get($emp->id, collect())->max('payment_date'),
                 'status' => match (true) {
                     $left <= 0                 => $f['net'] > 0 || $paid > 0 ? 'paid' : 'nil',
-                    !self::over($month)        => 'running',
+                    !static::over($month)        => 'running',
                     now()->startOfDay()->gt($due) => 'overdue',
                     $paid > 0                  => 'part',
                     default                    => 'due',
@@ -375,11 +548,11 @@ class StaffPayroll
             return [];
         }
 
-        $paid = SuperAdminSalaryPayment::where('status', 'paid')->whereBetween('month', [$from, $to])->get()
-            ->groupBy(fn ($p) => $p->super_admin_employee_id . '|' . $p->month)->map->sum('amount');
+        $paid = static::rows('payments')->where('status', 'paid')->whereBetween('month', [$from, $to])->get()
+            ->groupBy(fn ($p) => $p->{static::KEY} . '|' . $p->month)->map->sum('amount');
 
         $out = [];
-        $figures ??= self::figures($live, $from, $to);
+        $figures ??= static::figures($live, $from, $to);
         foreach ($live as $emp) {
             $id     = $emp->id;
             $months = array_filter($figures[$id] ?? [], fn ($ym) => $ym >= $from && $ym <= $to, ARRAY_FILTER_USE_KEY);
@@ -408,8 +581,8 @@ class StaffPayroll
     public static function trend(Collection $all, string $month, array $figures, int $months = 6): array
     {
         $first = Carbon::parse($month . '-01')->subMonthsNoOverflow($months - 1);
-        $paid  = SuperAdminSalaryPayment::where('status', 'paid')->whereBetween('month', [$first->format('Y-m'), $month])->toBase()
-            ->get(['super_admin_employee_id', 'month', 'amount'])->groupBy(fn ($p) => $p->super_admin_employee_id . '|' . $p->month)->map(fn ($g) => (float) $g->sum('amount'));
+        $paid  = static::rows('payments')->where('status', 'paid')->whereBetween('month', [$first->format('Y-m'), $month])->toBase()
+            ->get([static::KEY, 'month', 'amount'])->groupBy(fn ($p) => $p->{static::KEY} . '|' . $p->month)->map(fn ($g) => (float) $g->sum('amount'));
         $out   = ['labels' => [], 'net' => [], 'paid' => [], 'left' => [], 'settled' => []];
         for ($m = $first; $m->format('Y-m') <= $month; $m->addMonthNoOverflow()) {
             $ym  = $m->format('Y-m');
@@ -435,7 +608,7 @@ class StaffPayroll
     }
 
     /** The company's CIN: Profile → Platform Details, or About App's when none is given there. */
-    private static function cin(string $saved): string
+    protected static function cin(string $saved): string
     {
         if ($saved !== '') {
             return $saved;
@@ -448,7 +621,7 @@ class StaffPayroll
     }
 
     /** The employee's details as the slip prints them. */
-    public static function person(SuperAdminEmployee $emp): array
+    public static function person(Model $emp): array
     {
         return [
             'name'        => (string) $emp->name,
@@ -465,12 +638,11 @@ class StaffPayroll
     }
 
     /** The slip's Total Working Days: the month without the weekly offs and the holidays marked. */
-    public static function workDays(SuperAdminEmployee $emp, string $month): int
+    public static function workDays(Model $emp, string $month): int
     {
         $first = Carbon::parse($month . '-01');
-        $offs  = StaffBiometric::settings()['weekly_offs'];
-        $free  = SuperAdminAttendance::where('super_admin_employee_id', $emp->id)->where('status', 'holiday')
-            ->whereDate('date', '>=', $first->toDateString())->whereDate('date', '<=', $first->copy()->endOfMonth()->toDateString())
+        $offs  = static::weeklyOffs();
+        $free  = static::marks(collect([$emp]), $first->toDateString(), $first->copy()->endOfMonth()->toDateString())->where('status', 'holiday')
             ->pluck('date')->map(fn ($d) => (int) Carbon::parse($d)->format('j'))->all();
 
         $n = 0;
@@ -482,21 +654,17 @@ class StaffPayroll
     }
 
     /** @return array{0: string, 1: string} the salary slip's bytes and file name */
-    public static function slip(SuperAdminEmployee $emp, string $month): array
+    public static function slip(Model $emp, string $month): array
     {
-        self::fix($emp, $month);
-        $kept    = self::ready() ? SuperAdminPayslip::where('super_admin_employee_id', $emp->id)->where('month', $month)->first() : null;
-        $logo    = public_path('admin-image/SuperLMS logo.png');
-        $company = \App\Services\SuperAdminLedgerService::platformDetails();
-        $data    = [
-            'platform' => ['cin' => self::cin($company['cin'])] + $company,
-            'logoSrc'  => is_file($logo) ? $logo : null,
+        static::fix($emp, $month);
+        $kept    = static::ready() ? static::rows('payslips')->where(static::KEY, $emp->id)->where('month', $month)->first() : null;
+        $data    = static::letterhead() + [
             'month'    => Carbon::parse($month . '-01'),
             'number'   => 'PS-' . str_replace('-', '', $month) . '-' . $emp->code,
-            'f'        => $kept?->data['figures'] ?? self::of($emp, $month),
-            'workDays' => self::workDays($emp, $month),
-            'person'   => $kept?->data['person'] ?? self::person($emp),
-            'payments' => SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)->where('month', $month)
+            'f'        => $kept?->data['figures'] ?? static::of($emp, $month),
+            'workDays' => static::workDays($emp, $month),
+            'person'   => $kept?->data['person'] ?? static::person($emp),
+            'payments' => static::rows('payments')->where(static::KEY, $emp->id)->where('month', $month)
                 ->where('status', 'paid')->orderBy('payment_date')->orderBy('id')->get(),
         ];
 

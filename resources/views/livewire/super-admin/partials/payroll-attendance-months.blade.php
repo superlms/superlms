@@ -2,7 +2,7 @@
      (admin/_partials/attendance-monthcards), so both read alike (2026-12-27).
      A day nobody marked reads as such; the weekly off is a holiday. --}}
 @php
-    $offs  = \App\Support\StaffBiometric::settings()['weekly_offs'];
+    $offs  = $P::weeklyOffs();
     $pct   = fn (array $n) => $n['working'] > 0 ? round(($n['present'] + 0.5 * $n['half_day']) / $n['working'] * 100) : 0;
     $blank = ['working' => 0, 'present' => 0, 'absent' => 0, 'half_day' => 0, 'leave' => 0, 'holiday' => 0];
     $sum   = $blank;

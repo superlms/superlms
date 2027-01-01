@@ -9,6 +9,7 @@ use App\Models\Admin\AdminEmployee;
 use App\Models\Admin\AdminSalaryPayment;
 use App\Models\Admin\Transportation;
 use App\Models\Teacher\TeacherAttendance;
+use App\Support\SchoolPayroll;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -546,6 +547,8 @@ class AdminPayrollController extends ApiController
             ]
         );
 
+        SchoolPayroll::fix($e, $month);   // a finished month keeps the figures it was paid on
+
         return $this->success(null, in_array($request->mode, ['online', 'bank_transfer'], true)
             ? 'Salary credited to employee account!'
             : 'Salary payment recorded!');
@@ -716,11 +719,11 @@ class AdminPayrollController extends ApiController
                 'bank_ifsc'        => $e->bank_ifsc,
                 'bank_holder_name' => $e->bank_holder_name,
             ],
-            'months'   => $account['months'],
+            'months'   => SchoolPayroll::forApp($account['months']),
             'payable'  => (float) $account['payable'],
             'paid'     => (float) $account['paid'],
             'balance'  => (float) $account['balance'],
-            'paid_leaves_a_month' => PayrollPage::PAID_LEAVES_A_MONTH,
+            'paid_leaves_a_month' => SchoolPayroll::paidLeaves(),
         ], 'Salary account fetched.');
     }
 

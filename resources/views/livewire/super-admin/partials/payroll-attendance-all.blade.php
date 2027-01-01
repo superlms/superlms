@@ -5,7 +5,7 @@
 @include('livewire.super-admin.partials.payroll-styles')
 @php
     $names  = ['present' => ['Present', '#0d9488'], 'absent' => ['Absent', '#ef4444'], 'half_day' => ['Half day', '#f59e0b'], 'leave' => ['Leave', '#3b82f6'], 'holiday' => ['Holiday', '#818cf8']];
-    $rules  = \App\Support\StaffBiometric::settings();
+    $rules  = $P::clock() + ['weekly_offs' => $P::weeklyOffs()];
     $on     = \Carbon\Carbon::parse($date);
     $off    = in_array($on->dayOfWeek, $rules['weekly_offs'], true);
     $dayOver = $on->isBefore(now()->startOfDay()) || now()->format('H:i') >= $rules['punch_out'];
@@ -40,7 +40,8 @@
                 @endforeach
                 @foreach ($people->values() as $i => $p)
                     @php
-                        $k = $marks[$p->id] ?? ['status' => null, 'remark' => '', 'in' => '', 'out' => ''];
+                        $k = $marks[$p->id] ?? ['status' => null, 'remark' => ''];
+                        $k += ['in' => '', 'out' => ''];
                         $text = $names[$k['status'] ?? ''][0] ?? ($k['status'] ? ucfirst($k['status']) : ($off ? 'Weekly off' : 'Not marked'));
                         $said = $k['remark'] !== '' && !preg_match('/^(In \d|No punch)/', $k['remark']) ? $k['remark'] : '';
                     @endphp
@@ -51,8 +52,8 @@
                             <span class="min-w-0"><b class="block truncate">{{ $p->name }}</b> <small class="block truncate" title="{{ $said }}">{{ $payRole($p) }}{{ $said !== '' ? ' · ' . $said : '' }}</small></span>
                         </span>
                         <span class="{{ $k['status'] === 'absent' ? 'bad' : '' }}">{{ $text }}</span>
-                        <span>{{ $k['in'] !== '' ? $clock($k['in']) : '—' }}@if ($k['in'] !== '' && substr($k['in'], 0, 5) > $rules['late_after'])<small class="block late">Late</small>@endif</span>
-                        <span>{{ $k['out'] !== '' ? $clock($k['out']) : '—' }}@if ($k['out'] !== '' && $dayOver && substr($k['out'], 0, 5) < $rules['punch_out'])<small class="block late">Left early</small>@endif</span>
+                        <span>{{ $k['in'] !== '' ? $clock($k['in']) : '—' }}@if ($k['in'] !== '' && $rules['late_after'] && substr($k['in'], 0, 5) > $rules['late_after'])<small class="block late">Late</small>@endif</span>
+                        <span>{{ $k['out'] !== '' ? $clock($k['out']) : '—' }}@if ($k['out'] !== '' && $rules['punch_out'] && $dayOver && substr($k['out'], 0, 5) < $rules['punch_out'])<small class="block late">Left early</small>@endif</span>
                     </button>
                 @endforeach
                 @if ($two && $people->count() % 2 === 1)<div class="row still"></div>@endif

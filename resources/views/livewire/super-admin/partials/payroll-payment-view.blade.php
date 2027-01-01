@@ -24,7 +24,7 @@
             </div>
             @if ($pv->employee && $pv->month < now()->format('Y-m'))
                 <div class="px-6 py-3.5 border-t border-gray-200 flex justify-end flex-shrink-0">
-                    <button type="button" class="pr-btn" wire:click="downloadSlip({{ $pv->super_admin_employee_id }}, '{{ $pv->month }}')"><x-icon name="arrow-down-tray" /> Download Slip</button>
+                    <button type="button" class="pr-btn" wire:click="downloadSlip({{ $pv->{$P::KEY} }}, '{{ $pv->month }}')"><x-icon name="arrow-down-tray" /> Download Slip</button>
                 </div>
             @endif
         </div>

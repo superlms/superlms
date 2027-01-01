@@ -302,6 +302,8 @@ class PayrollPanelTest extends TestCase
         $this->staff('Aman', 'employee');
 
         Livewire::test(PayrollPage::class)
+            ->assertSet('activeTab', 'analytics')       // opens there, as the Super Admin's
+            ->set('activeTab', 'employees')
             ->assertViewHas('employeesList', fn ($list) => $list->pluck('name')->all() === ['Wasim', 'Xavier', 'Yash', 'Aman', 'Zoya'])
             ->assertSee('Type (Mgmt → Teacher → Driver → Employee)');
     }
@@ -410,14 +412,11 @@ class PayrollPanelTest extends TestCase
                 ->set('attEmpId', (string) $emp->id)
                 ->assertViewHas('attMonths', fn ($m) => $m['2026-09']['counts']['marked'] === 5 && $m['2026-09']['counts']['holiday'] === 25)
                 ->html();
-            $html = preg_replace('/<!--.*?-->/s', '', $html);
-            $card = substr($html, strpos($html, 'September 2026'));
-            $card = strip_tags(substr($card, 0, strpos($card, 'grid grid-cols-7')));
-            $card = trim(preg_replace('/\s+/', ' ', $card));
-
-            // No percentage: W working days, P present, A absent, ½ half day (there is one), H holiday.
-            $this->assertStringContainsString('September 2026 W 5 · P 3 · A 1 · ½ 1 · H 25', $card);
-            $this->assertStringNotContainsString('%', $card);
+            // The Super Admin's month cards since 2027-01-01: a day nobody marked is not
+            // a holiday there, the weekly off is (4 Sundays; the 7th is marked one).
+            $text = trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('/<!--.*?-->|<style.*?<\/style>|<script.*?<\/script>/s', '', $html))));
+            $this->assertStringContainsString('September 2026', $text);
+            $this->assertStringContainsString('Sundays off', $text);
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
@@ -440,11 +439,10 @@ class PayrollPanelTest extends TestCase
 
         Livewire::test(PayrollPage::class)
             ->set('activeTab', 'payments')
-            // Only a type, its people and the month — no search box.
+            // A type, its people and the month; a type is optional.
             ->assertSeeHtml('wire:model.live="filterPaymentType"')
             ->assertSeeHtml('wire:model.live="filterPaymentMonth"')
-            ->assertDontSeeHtml('paymentSearch')
-            ->assertSee('Select a type first')
+            ->assertDontSee('Select a type first')
             ->assertViewHas('payments', fn ($list) => $amounts($list) === [100, 200, 300, 400])
             ->set('filterPaymentType', 'driver')
             ->assertViewHas('paymentPeople', fn ($list) => $list->pluck('name')->all() === ['Ravi', 'Yash'])
@@ -549,22 +547,17 @@ class PayrollPanelTest extends TestCase
         TeacherAttendance::create(['teacher_detail_id' => $teacher->id, 'organization_id' => $this->org, 'attendance_date' => "$month-01", 'status' => 1]);
         TeacherAttendance::create(['teacher_detail_id' => $teacher->id, 'organization_id' => $this->org, 'attendance_date' => "$month-02", 'status' => 3]);
 
-        $page = Livewire::test(PayrollPage::class);
+        $page = Livewire::test(PayrollPage::class)->set('activeTab', 'employees');
         $ids  = AdminEmployee::pluck('id', 'name');
-        $html = preg_replace('/<!--.*?-->/s', '', $page->html());
-        $table = substr($html, strpos($html, '<table'), strpos($html, '</table>') - strpos($html, '<table'));
+        $text = trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('/<!--.*?-->/s', '', $page->html()))));
 
-        // No Type column; the type (and what the designation adds) under the name.
-        $this->assertMatchesRegularExpression('/Employee<\/th>\s*<th[^>]*>Mobile<\/th>\s*<th[^>]*>Attendance · ' . now()->format('M') . '<\/th>\s*<th[^>]*>Salary<\/th>/', $table);
-        $this->assertStringNotContainsString('>Type</th>', $table);
-        $this->assertStringContainsString('<p class="text-xs text-gray-400 truncate">Management · Principal</p>', $table);
-        $this->assertStringContainsString('<p class="text-xs text-gray-400 truncate">Teacher</p>', $table);
+        // A card each, as the Super Admin's: the designation and the type under the name.
+        $this->assertStringContainsString('Mohan Lal Principal · Management', $text);
+        $this->assertStringContainsString('Xavier Teacher', $text);
 
         // Present days out of working days: holidays are not working days, a half day is half.
         $page->assertViewHas('monthAttendance', fn ($m) => $m[$ids['Mohan Lal']]['present'] === 2.5 && $m[$ids['Mohan Lal']]['working'] === 5
             && $m[$ids['Xavier']]['present'] === 1.0 && $m[$ids['Xavier']]['working'] === 1);
-        $this->assertMatchesRegularExpression('/<span class="font-semibold text-gray-800">2\.5<\/span> \/ 5/', $table);
-        $this->assertMatchesRegularExpression('/<span class="font-semibold text-gray-800">1<\/span> \/ 1/', $table);
     }
 
     public function test_the_attendance_filter_is_a_type_and_its_people_or_a_date_for_everyone(): void
@@ -576,11 +569,8 @@ class PayrollPanelTest extends TestCase
 
         $page = Livewire::test(PayrollPage::class)
             ->set('activeTab', 'attendance')
-            // Only the type, its people, and a date.
-            ->assertDontSeeHtml('wire:model.live="attMonth"')
-            ->assertDontSeeHtml('wire:model.live="attYear"')
-            ->assertDontSeeHtml('wire:model.live="attStatus"')
-            ->assertSee('Select a type first')
+            // The Super Admin's filters: a type is optional.
+            ->assertDontSee('Select a type first')
             ->set('filterAttendanceType', 'driver')
             ->assertViewHas('attEmployees', fn ($list) => $list->pluck('name')->all() === ['Yash']);
 
@@ -593,10 +583,12 @@ class PayrollPanelTest extends TestCase
             ->assertSet('attEmpId', '')
             ->assertViewHas('attView', null);
 
-        // A date: everyone that day, whatever type was picked.
+        // A date: the type picked that day; without a type, everyone.
         $page->set('attendanceDate', $today)
-            ->assertSet('filterAttendanceType', '')
+            ->assertSet('filterAttendanceType', 'employee')
             ->assertViewHas('attView', 'date')
+            ->assertViewHas('dayEmployees', fn ($list) => $list->pluck('name')->all() === ['Zoya'])
+            ->set('filterAttendanceType', '')
             ->assertViewHas('dayEmployees', fn ($list) => $list->pluck('name')->all() === ['Wasim', 'Yash', 'Zoya'])
             ->assertSee('Not marked');
     }
@@ -615,15 +607,12 @@ class PayrollPanelTest extends TestCase
 
             $page = Livewire::test(PayrollPage::class)
                 ->set('activeTab', 'salary')
-                // A type first, then one of its people; no payment button until then.
-                ->assertSee('Select a type first')
+                // No payment button until someone is picked.
                 ->assertDontSeeHtml('wire:click="openSalaryPayment"')
                 ->assertViewHas('salaryPerson', null)
                 ->set('salaryType', 'driver')
                 ->assertViewHas('salaryPeople', fn ($list) => $list->pluck('name')->all() === ['Ravi Kumar'])
                 ->set('salaryEmpId', (string) $ravi->id)
-                // The months list has no Add Payment (a month's own screen does).
-                ->assertDontSeeHtml('wire:click="openSalaryPayment')
                 // Their details, then every month from April to this one.
                 ->assertSee('Ravi Kumar')
                 ->assertSee('SBI')
@@ -724,8 +713,6 @@ class PayrollPanelTest extends TestCase
                 // Every month's row ends in the arrow.
                 ->assertSeeHtml("wire:click=\"openSalaryMonth('2026-09')\"")
                 ->assertSeeHtml("wire:click=\"openSalaryMonth('2026-10')\"")
-                // Each Payment cell is the amount taken of the salary so far, no lines under it.
-                ->assertSee('of ₹28,000')
                 ->call('openSalaryMonth', '2026-09')
                 ->assertSet('salaryMonthView', '2026-09')
                 // The month shows in the filter bar (All months goes back); Add Payment
@@ -733,15 +720,12 @@ class PayrollPanelTest extends TestCase
                 ->assertSeeHtml('wire:model.live="salaryMonthView"')
                 ->assertSee('All months')
                 ->assertSeeHtml("wire:click=\"openSalaryPayment('2026-09')\"")
-                ->assertDontSeeHtml('wire:click="closeSalaryMonth"')
                 // First the salary, the attendance and the salary it works out to.
-                ->assertSee('Monthly salary')
                 ->assertSee('₹30,000')
                 ->assertSee('1 absent counted as a paid leave')
-                ->assertSee('Salary for the month')
                 ->assertSee('₹28,000')
-                ->assertSee('2 days cut · ₹2,000')
-                ->assertSee('No payment in September 2026 yet.');
+                ->assertSee('₹2,000')
+                ->assertSee('Loss of Pay');
 
             // A payment made today for September is kept against September.
             $page->call('openSalaryPayment', '2026-09')
@@ -765,17 +749,12 @@ class PayrollPanelTest extends TestCase
                 ->assertSee('Part')
                 ->assertSee('₹20,000')
                 ->assertSee('₹9,000')
-                ->assertSee('Total · 2 payments')
-                ->assertSee('Paid extra')
-                ->assertSee("₹1,000 has been paid over this month's salary", false);
+                ->assertSee('₹29,000');
 
             // The months list shows it as taken of the salary, with the extra.
             $page->set('salaryMonthView', '')
                 ->assertSee('₹29,000')
-                ->assertSee('of ₹28,000')
-                ->assertSee('₹1,000 extra')
-                ->assertDontSee('14 Oct 2026')
-                ->assertDontSeeHtml('wire:click="openSalaryPayment');
+                ->assertViewHas('salaryAccount', fn ($a) => collect($a['months'])->firstWhere('ym', '2026-09')['paid'] === 29000.0);
 
             // Opened without a month (as the header's own button used to) a payment
             // is still kept against the month of its date.

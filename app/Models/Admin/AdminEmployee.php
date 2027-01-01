@@ -9,6 +9,8 @@ use App\Models\Teacher\TeacherDetail;
 use App\Traits\HasCommonScopes;
 use Illuminate\Database\Eloquent\Model;
 use App\Support\Cascade;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class AdminEmployee extends Model
 {
@@ -33,11 +35,33 @@ class AdminEmployee extends Model
         'photo',
         'is_active',
         'joining_date',
+        // The salary's split and monthly deductions (Payroll, 2027-01-01)
+        'hra',
+        'conveyance',
+        'special_allowance',
+        'pf',
+        'professional_tax',
+        'tds',
+        'pan',
+        'uan',
+        'salary_split',
+    ];
+
+    protected $casts = [
+        'salary_split' => 'array',
     ];
 
     protected $hidden = [
         'password',
     ];
+
+    /** Shown in Payroll and on the salary slip: a teacher's own Employee ID, else one from the row. */
+    public function getCodeAttribute(): string
+    {
+        $own = $this->teacher_detail_id ? trim((string) ($this->teacherDetail?->employee_id ?? '')) : '';
+
+        return $own !== '' ? $own : 'EMP' . str_pad((string) $this->id, 3, '0', STR_PAD_LEFT);
+    }
 
     public function organization()
     {
@@ -192,9 +216,20 @@ class AdminEmployee extends Model
         return $attendance?->status;
     }
 
-    /** Deleted: their attendance, salary and ID cards (Cascade::children) goes with it. */
+    /** Deleted: their attendance, salary, slips, documents (files too) and ID cards (Cascade::children) go with it. */
     protected static function booted(): void
     {
-        static::deleting(fn (self $m) => Cascade::children($m->getTable(), (int) $m->getKey()));
+        static::deleting(function (self $m) {
+            try {
+                if (Schema::hasTable('admin_employee_documents')) {
+                    foreach (AdminEmployeeDocument::where('admin_employee_id', $m->getKey())->pluck('file_path') as $key) {
+                        Storage::disk('s3')->delete($key);
+                    }
+                }
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            Cascade::children($m->getTable(), (int) $m->getKey());
+        });
     }
 }

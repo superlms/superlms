@@ -153,7 +153,7 @@ class LedgerStatementController extends Controller
      * the gaps and is the only place a website address is kept. What is not
      * filled in is left off.
      */
-    protected function schoolDetails(int $orgId, ?Organization $org): array
+    public function schoolDetails(int $orgId, ?Organization $org): array
     {
         $info = null;
         try {

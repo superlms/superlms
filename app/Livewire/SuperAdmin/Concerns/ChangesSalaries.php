@@ -2,11 +2,7 @@
 
 namespace App\Livewire\SuperAdmin\Concerns;
 
-use App\Models\SuperAdmin\SuperAdminEmployee;
-use App\Models\SuperAdmin\SuperAdminSalaryChange;
-use App\Models\SuperAdmin\SuperAdminSalaryPayment;
 use App\Support\AcademicYear;
-use App\Support\StaffPayroll;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +19,7 @@ trait ChangesSalaries
 
     public function openRaise(int $empId): void
     {
-        if (!StaffPayroll::changesReady() || !SuperAdminEmployee::whereKey($empId)->exists()) {
+        if (!$this->pay()::changesReady() || !$this->pay()::staff()->whereKey($empId)->exists()) {
             return;
         }
         $this->closePayoutPanels();
@@ -55,8 +51,8 @@ trait ChangesSalaries
     private function raiseMonths(): array
     {
         $now  = now()->format('Y-m');
-        $last = SuperAdminSalaryChange::where('super_admin_employee_id', $this->poEmpId)->max('from_month');
-        $paid = SuperAdminSalaryPayment::where('super_admin_employee_id', $this->poEmpId)->where('status', 'paid')->where('month', '<', $now)->max('month');
+        $last = $this->pay()::rows('changes')->where($this->pay()::KEY, $this->poEmpId)->max('from_month');
+        $paid = $this->pay()::rows('payments')->where($this->pay()::KEY, $this->poEmpId)->where('status', 'paid')->where('month', '<', $now)->max('month');
         $from = max(
             AcademicYear::start()->format('Y-m'),
             (string) $last,
@@ -82,14 +78,14 @@ trait ChangesSalaries
         ], [], ['rsValue' => $this->rsBy === 'percent' ? 'percent' : 'amount', 'rsFrom' => 'month', 'rsNote' => 'reason']);
 
         $done = DB::transaction(function () {
-            $emp = SuperAdminEmployee::whereKey($this->poEmpId)->lockForUpdate()->first();
+            $emp = $this->pay()::staff()->whereKey($this->poEmpId)->lockForUpdate()->first();
             $old = (float) $emp?->salary;
             $new = $emp ? $this->raisedSalary($old) : null;
             if ($new === null || $new === $old || $new < 1 || $new > 99999999) {
                 return null;
             }
-            SuperAdminSalaryChange::create([
-                'super_admin_employee_id' => $emp->id,
+            $this->pay()::rows('changes')->create($this->pay()::own() + [
+                $this->pay()::KEY => $emp->id,
                 'from_month'              => $this->rsFrom,
                 'old_salary'              => $old,
                 'new_salary'              => $new,
@@ -113,17 +109,17 @@ trait ChangesSalaries
     /** The last change taken back: the salary before it returns. */
     public function undoRaise(int $id): void
     {
-        $change = SuperAdminSalaryChange::find($id);
-        $emp    = $change ? SuperAdminEmployee::find($change->super_admin_employee_id) : null;
-        $last   = $change ? SuperAdminSalaryChange::where('super_admin_employee_id', $change->super_admin_employee_id)->max('id') : null;
+        $change = $this->pay()::rows('changes')->find($id);
+        $emp    = $change ? $this->pay()::staff()->find($change->{$this->pay()::KEY}) : null;
+        $last   = $change ? $this->pay()::rows('changes')->where($this->pay()::KEY, $change->{$this->pay()::KEY})->max('id') : null;
         if (!$emp || $last != $id || (float) $emp->salary !== (float) $change->new_salary) {
             $this->notification()->error('Cannot undo', 'The salary was changed again after this.');
             return;
         }
         DB::transaction(function () use ($change, $emp) {
             // What was paid on the new salary keeps its figures.
-            foreach (SuperAdminSalaryPayment::where('super_admin_employee_id', $emp->id)->where('status', 'paid')->where('month', '>=', $change->from_month)->distinct()->pluck('month') as $ym) {
-                StaffPayroll::fix($emp, $ym);
+            foreach ($this->pay()::rows('payments')->where($this->pay()::KEY, $emp->id)->where('status', 'paid')->where('month', '>=', $change->from_month)->distinct()->pluck('month') as $ym) {
+                $this->pay()::fix($emp, $ym);
             }
             $emp->update(['salary' => $change->old_salary]);
             $change->delete();
@@ -135,19 +131,19 @@ trait ChangesSalaries
     /** Slips made but not paid, from that month on, are worked out afresh. */
     private function letGoFrom(int $empId, string $from): void
     {
-        $paid = SuperAdminSalaryPayment::where('super_admin_employee_id', $empId)->where('status', 'paid')->pluck('month')->all();
-        \App\Models\SuperAdmin\SuperAdminPayslip::where('super_admin_employee_id', $empId)->where('month', '>=', $from)->whereNotIn('month', $paid)->delete();
+        $paid = $this->pay()::rows('payments')->where($this->pay()::KEY, $empId)->where('status', 'paid')->pluck('month')->all();
+        $this->pay()::rows('payslips')->where($this->pay()::KEY, $empId)->where('month', '>=', $from)->whereNotIn('month', $paid)->delete();
     }
 
     private function raiseView(): array
     {
-        $emp = $this->showRaise ? SuperAdminEmployee::find($this->poEmpId) : null;
+        $emp = $this->showRaise ? $this->pay()::staff()->find($this->poEmpId) : null;
 
         return [
             'rsEmp'     => $emp,
             'rsMonths'  => $emp ? $this->raiseMonths() : [],
             'rsNew'     => $emp ? $this->raisedSalary((float) $emp->salary) : null,
-            'rsHistory' => $emp ? SuperAdminSalaryChange::where('super_admin_employee_id', $emp->id)->latest('id')->get() : collect(),
+            'rsHistory' => $emp ? $this->pay()::rows('changes')->where($this->pay()::KEY, $emp->id)->latest('id')->get() : collect(),
         ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Admin;
 
+use App\Livewire\SuperAdmin\Concerns\KeepsStaffRecords;
+use App\Livewire\SuperAdmin\Concerns\RunsPayout;
 use App\Models\Admin\AdminAttendance;
 use App\Models\Admin\AdminEmployee;
 use App\Models\Admin\AdminSalaryPayment;
@@ -11,6 +13,7 @@ use App\Models\Admin\Transportation;
 use App\Models\Teacher\TeacherAttendance;
 use App\Models\Teacher\TeacherDetail;
 use App\Models\User;
+use App\Support\SchoolPayroll;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -23,9 +26,28 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use WireUi\Traits\WireUiActions;
 
+/**
+ * The school's Payroll. Since 2027-01-01 it is the Super Admin's Payroll over
+ * the school's own people (user's ask: "exact superadmin payroll jaisa"): the
+ * same tabs, cards, Payout, slips and documents, from the same traits and
+ * partials, with SchoolPayroll for the sums. What is the school's alone stays
+ * here: teachers and drivers listed by themselves, one row per person, the add
+ * forms, and attendance kept in two places.
+ */
 class Payroll extends Component
 {
-    use WireUiActions, WithFileUploads;
+    use RunsPayout, KeepsStaffRecords, WireUiActions, WithFileUploads;
+
+    /** Whose payroll the shared screens work on: this school's. */
+    protected function pay(): string
+    {
+        return SchoolPayroll::class;
+    }
+
+    // Salaries are not sent from here, only recorded (Razorpay is the company's).
+    private function transferGoing(int $empId, string $month): bool { return false; }
+    private function madeByRazorpay(int $paymentId): bool { return false; }
+    private function closeRazorpay(): void {}
 
     // ─── Org ──────────────────────────────────────────────────────────────────
     private function orgId(): int
@@ -35,8 +57,8 @@ class Payroll extends Component
 
     // ─── Active Tab ───────────────────────────────────────────────────────────
     // A tab switch is one step for the header's Back.
-    #[Url(history: true, except: 'employees')]
-    public string $activeTab = 'employees';
+    #[Url(history: true, except: 'analytics')]
+    public string $activeTab = 'analytics';
 
     /**
      * The order staff are listed in across every tab: management first, then
@@ -179,6 +201,12 @@ class Payroll extends Component
     public string $filterPaymentEmpId = '';
     public string $filterPaymentMonth = '';
     public string $paymentSearch      = '';
+    public ?int   $viewPaymentId      = null;     // a payment's details, in a slide-in
+
+    // ─── Payroll settings (the school's own) ──────────────────────────────────
+    public array $setOffs   = ['0'];
+    public       $setLeaves = 1;
+    public       $setPayDay = 7;
 
     // ─────────────────────────────────────────────────────────────────────────
     public function mount(): void
@@ -319,8 +347,9 @@ class Payroll extends Component
                 ->update(['admin_employee_id' => $keeper->id]);
             EmployeeIdCard::where('admin_employee_id', $driver->id)
                 ->update(['admin_employee_id' => $keeper->id]);
+            $this->foldPayRecords($keeper, $driver);
 
-            foreach (['email', 'mobile', 'address', 'bank_name', 'bank_account_no', 'bank_holder_name', 'bank_branch', 'bank_ifsc', 'photo', 'joining_date'] as $field) {
+            foreach (['email', 'mobile', 'address', 'bank_name', 'bank_account_no', 'bank_holder_name', 'bank_branch', 'bank_ifsc', 'photo', 'joining_date', 'pan', 'uan'] as $field) {
                 if (blank($keeper->getAttribute($field)) && filled($driver->getAttribute($field))) {
                     $keeper->setAttribute($field, $driver->getAttribute($field));
                 }
@@ -333,11 +362,41 @@ class Payroll extends Component
         });
     }
 
+    /**
+     * The same for what the slips are made of: documents, extras and the split
+     * move over. A month either row had a slip of is worked out afresh, on the
+     * two salaries together, and so are the salaries of the months before an
+     * increment.
+     */
+    private function foldPayRecords(AdminEmployee $keeper, AdminEmployee $driver): void
+    {
+        if (!SchoolPayroll::ready()) {
+            return;
+        }
+
+        foreach (['documents', 'adjustments'] as $kind) {
+            SchoolPayroll::rows($kind)->where('admin_employee_id', $driver->id)->update(['admin_employee_id' => $keeper->id]);
+        }
+        $months = SchoolPayroll::rows('payslips')->where('admin_employee_id', $driver->id)->pluck('month');
+        SchoolPayroll::rows('payslips')->where('admin_employee_id', $driver->id)->delete();
+        SchoolPayroll::rows('payslips')->where('admin_employee_id', $keeper->id)->whereIn('month', $months)->delete();
+        SchoolPayroll::rows('changes')->where('admin_employee_id', $driver->id)->delete();
+        foreach (SchoolPayroll::rows('changes')->where('admin_employee_id', $keeper->id)->get() as $c) {
+            $c->update(['old_salary' => (float) $c->old_salary + (float) $driver->salary, 'new_salary' => (float) $c->new_salary + (float) $driver->salary]);
+        }
+
+        foreach (array_keys(self::SPLIT) as $col) {
+            $keeper->setAttribute($col, (float) $keeper->getAttribute($col) + (float) $driver->getAttribute($col));
+        }
+        $keeper->salary_split = array_merge(SchoolPayroll::ownHeads($keeper), SchoolPayroll::ownHeads($driver)) ?: null;
+    }
+
     // ─── Employee CRUD ────────────────────────────────────────────────────────
 
     public function openEmpModal($id = null): void
     {
         $this->resetEmpForm();
+        $this->closeEmpDetailModal();     // Edit is on the View panel, which would lie over the form
 
         if ($id) {
             $emp = AdminEmployee::forOrganization($this->orgId())->find($id);
@@ -363,6 +422,7 @@ class Payroll extends Component
             $this->empTeacherDetailId = $emp->teacher_detail_id;
             // An entry being edited already has its type.
             $this->empTypeChosen      = true;
+            $this->fillPayFields($emp);
         }
 
         $this->showTeacherForm = false;
@@ -442,12 +502,12 @@ class Payroll extends Component
             'empBranch'      => 'nullable|string|max:100',
             'empIfsc'        => 'nullable|regex:/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/',
             'empPhoto'       => 'nullable|image|max:1024', // 1 MB
-        ], [
+        ] + $this->payFieldRules(), [
             'empMobile.regex'    => 'Enter a valid 10-digit mobile number.',
             'empAccountNo.regex' => 'Account number must be 6–20 digits.',
             'empIfsc.regex'      => 'Enter a valid IFSC code (e.g. HDFC0001234).',
             'empPhoto.max'       => 'Photo must be 1 MB or smaller.',
-        ], [
+        ] + $this->payFieldMessages(), [
             // So a message under a field reads "The name field is required."
             'empName'        => 'name',
             'empEmail'       => 'email',
@@ -460,7 +520,17 @@ class Payroll extends Component
             'empHolderName'  => 'account holder',
             'empBranch'      => 'branch',
             'empPhoto'       => 'photo',
-        ]);
+        ] + $this->payFieldNames());
+
+        // The id comes from the browser: only an entry of this school is edited,
+        // and only a teacher of this school is linked.
+        if ($this->editEmpId && !AdminEmployee::forOrganization($this->orgId())->whereKey($this->editEmpId)->exists()) {
+            $this->closeEmpModal();
+            return;
+        }
+        if ($this->empTeacherDetailId && !TeacherDetail::where('organization_id', $this->orgId())->whereKey($this->empTeacherDetailId)->exists()) {
+            $this->empTeacherDetailId = null;
+        }
 
         $data = [
             'organization_id'   => $this->orgId(),
@@ -478,7 +548,7 @@ class Payroll extends Component
             'bank_branch'       => $this->empBranch,
             'bank_ifsc'         => $this->empIfsc ? strtoupper($this->empIfsc) : null,
             'joining_date'      => $this->empJoiningDate ?: null,
-        ];
+        ] + $this->payFieldData();
 
         if ($message = $this->samePersonConflict($data)) {
             $this->addError('empMobile', $message);
@@ -499,7 +569,7 @@ class Payroll extends Component
         }
 
         if ($this->editEmpId) {
-            AdminEmployee::find($this->editEmpId)->update($data);
+            AdminEmployee::forOrganization($this->orgId())->find($this->editEmpId)?->update($data);
         } else {
             AdminEmployee::create($data);
         }
@@ -542,13 +612,13 @@ class Payroll extends Component
             'empBranch'      => 'nullable|string|max:100',
             'empIfsc'        => 'nullable|regex:/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/',
             'empPhoto'       => 'nullable|image|max:1024', // 1 MB
-        ], [
+        ] + $this->payFieldRules(), [
             'empMobile.required' => 'Mobile number is required.',
             'empMobile.regex'    => 'Enter a valid 10-digit mobile number.',
             'empAccountNo.regex' => 'Account number must be 6–20 digits.',
             'empIfsc.regex'      => 'Enter a valid IFSC code (e.g. HDFC0001234).',
             'empPhoto.max'       => 'Photo must be 1 MB or smaller.',
-        ], [
+        ] + $this->payFieldMessages(), [
             'empName'        => 'name',
             'empEmail'       => 'email',
             'empMobile'      => 'mobile',
@@ -558,9 +628,10 @@ class Payroll extends Component
             'empSalary'      => 'salary',
             'empJoiningDate' => 'joining date',
             'empAddress'     => 'address',
-        ]);
+        ] + $this->payFieldNames());
 
         $org = $this->orgId();
+        $pay = $this->payFieldData();
 
         try {
             // The photo is kept twice, once for each record, so replacing it on
@@ -576,7 +647,7 @@ class Payroll extends Component
                 $payrollPhoto = Storage::disk('s3')->url($path);
             }
 
-            DB::transaction(function () use ($org, $driverPhoto, $payrollPhoto) {
+            DB::transaction(function () use ($org, $driverPhoto, $payrollPhoto, $pay) {
                 $user = User::create([
                     'name'            => $this->empName,
                     // users.email cannot be empty: a driver saved without one
@@ -626,7 +697,7 @@ class Payroll extends Component
                     'bank_ifsc'        => $this->empIfsc ? strtoupper($this->empIfsc) : null,
                     'photo'            => $payrollPhoto,
                     'joining_date'     => $this->empJoiningDate ?: null,
-                ]);
+                ] + $pay);
             });
         } catch (\Throwable $e) {
             logger()->error('Payroll driver save error: ' . $e->getMessage());
@@ -704,6 +775,12 @@ class Payroll extends Component
             : null;
     }
 
+    /** The View panel's Delete (the shared screen's name for it). */
+    public function confirmDeleteEmployee($id): void
+    {
+        $this->deleteEmployee($id);
+    }
+
     public function cancelDeleteEmployee(): void
     {
         $this->pendingDeleteEmpId = null;
@@ -712,6 +789,7 @@ class Payroll extends Component
     public function doDeleteEmployee(): void
     {
         if ($this->pendingDeleteEmpId) {
+            $this->closeEmpDetailModal();
             AdminEmployee::forOrganization($this->orgId())->find($this->pendingDeleteEmpId)?->delete();
             $this->notification()->success('Employee deleted!');
         }
@@ -756,6 +834,7 @@ class Payroll extends Component
             $details['Branch']  = $employee->bank_branch ?? 'N/A';
         }
 
+        $this->fillSplit($employee);
         $this->selectedEmployee   = $employee;
         $this->employeeDetails    = $details;
         $this->showEmpDetailModal = true;
@@ -794,6 +873,7 @@ class Payroll extends Component
             'drvActive',
             'drvRoutes',
         ]);
+        $this->resetPayFields();
         $this->empType = 'employee';
     }
 
@@ -814,6 +894,9 @@ class Payroll extends Component
         $this->closeMarkPanel();
         $this->showSalaryPayPanel = false;
         $this->salaryMonthView    = '';
+        $this->closePayoutPanels();
+        $this->closeDocPanel();
+        $this->viewPaymentId = null;
     }
 
     // ─── Mark Attendance panel: everyone at once ──────────────────────────────
@@ -1060,23 +1143,19 @@ class Payroll extends Component
         $this->attendanceDraft = [];
     }
 
-    /** Clear the draft when the date changes; picking a date switches to date-mode: everyone, that day. */
+    /** Clear the draft when the date changes; picking a date switches to date-mode: everyone that day, or the type picked. */
     public function updatedAttendanceDate(): void
     {
         $this->attendanceDraft = [];
         if ($this->attendanceDate !== '') {
-            $this->attEmpId             = '';
-            $this->filterAttendanceType = '';
+            $this->attEmpId = '';
         }
     }
 
-    /** Picking a type starts over on that type's people (and leaves the date view). */
+    /** Picking a type starts over on that type's people; a date stays, for that type. */
     public function updatedFilterAttendanceType(): void
     {
         $this->attEmpId = '';
-        if ($this->filterAttendanceType !== '') {
-            $this->attendanceDate = '';
-        }
     }
 
     /** Picking an employee switches to employee-mode (clears the date filter). */
@@ -1145,7 +1224,7 @@ class Payroll extends Component
     /** Saved status for a non-teacher on the current date (teachers read from teacher module). */
     public function getAttendanceStatus($empId): ?string
     {
-        $emp = AdminEmployee::find($empId);
+        $emp = AdminEmployee::forOrganization($this->orgId())->find($empId);
         if (!$emp) return null;
         return $emp->getAttendanceStatusForDate($this->attendanceDate);
     }
@@ -1207,6 +1286,10 @@ class Payroll extends Component
             if ($this->marksAsTeacher($emp)) {
                 $rec = $teachers->get($emp->teacher_detail_id);
                 $out[$emp->id] = ['status' => $rec ? ($this->teacherMarkLabel($rec->status) ?: null) : null, 'remark' => (string) ($rec->remarks ?? '')];
+                // The school's biometric machine, where it has one.
+                if ($rec && ($rec->punch_in ?? null)) {
+                    $out[$emp->id] += ['in' => (string) $rec->punch_in, 'out' => (string) ($rec->punch_out ?? '')];
+                }
             } else {
                 $rec = $staff->get($emp->id);
                 $out[$emp->id] = ['status' => $rec ? (string) $rec->status : null, 'remark' => (string) ($rec->note ?? '')];
@@ -1298,7 +1381,7 @@ class Payroll extends Component
                 $ds = $d->format('Y-m-d');
 
                 if ($d->lt($start) || $d->gt($end)) {
-                    $cells[] = ['day' => $n, 'date' => $ds, 'status' => null, 'in_period' => false, 'dim' => false];
+                    $cells[] = ['day' => $n, 'date' => $ds, 'status' => null, 'marked' => false, 'in_period' => false, 'dim' => false];
                     continue;
                 }
 
@@ -1318,6 +1401,7 @@ class Payroll extends Component
                     'day'       => $n,
                     'date'      => $ds,
                     'status'    => $status,
+                    'marked'    => isset($map[$ds]),
                     'in_period' => true,
                     // The status filter fades the days that don't match rather
                     // than pulling them out and breaking the calendar grid.
@@ -1352,6 +1436,12 @@ class Payroll extends Component
         $this->reset(['paymentSearch', 'filterPaymentType', 'filterPaymentEmpId', 'filterPaymentMonth']);
     }
 
+    /** The eye on a payment's row: its details in a slide-in. */
+    public function viewPayment(?int $id = null): void
+    {
+        $this->viewPaymentId = $id && SchoolPayroll::rows('payments')->whereKey($id)->exists() ? $id : null;
+    }
+
     /** Another type starts over on its people. */
     public function updatedFilterPaymentType(): void
     {
@@ -1366,42 +1456,52 @@ class Payroll extends Component
         return $this->salaryMonth < now()->format('Y-m');
     }
 
+    /** month => what the school's people have kept, added or changed for it (read once a request). */
+    private array $paySheets = [];
+
+    private function paySheet(string $month): array
+    {
+        return $this->paySheets[$month] ??= SchoolPayroll::ready() ? [
+            'extras'  => SchoolPayroll::rows('adjustments')->where('month', $month)->orderBy('id')->get()->groupBy('admin_employee_id'),
+            'slips'   => SchoolPayroll::rows('payslips')->where('month', $month)->get()->keyBy('admin_employee_id'),
+            'changes' => SchoolPayroll::rows('changes')->orderBy('id')->get()->groupBy('admin_employee_id'),
+        ] : ['extras' => collect(), 'slips' => collect(), 'changes' => collect()];
+    }
+
     /**
-     * Attendance-based payable for an employee in the selected salary month.
-     * Present / leave / unmarked days are paid in full. The month's first
-     * absent is a paid leave and costs nothing; each absent after it is a full
-     * per-day cut (eight absents cut seven days), and each half day a half cut.
+     * What an employee is to be paid for the selected salary month, from the
+     * attendance handed in: SchoolPayroll's own sum, so the app, the Payout tab
+     * and the slip say one figure. Present / leave / unmarked days are paid in
+     * full; the month's first absents (one, or as Settings say) are paid
+     * leaves, each after them cuts a day and a half day half of one; then the
+     * split's deductions and the month's extras. A month whose slip is kept
+     * reads that slip.
      */
     private function salaryBreakdown(AdminEmployee $emp, $adminGrouped, $teacherGrouped, ?string $month = null): array
     {
-        $base = (float) $emp->salary;
-        // The month being worked out: the one named, else the salary tab's.
-        $daysInMonth = (int) Carbon::parse(($month ?: $this->salaryMonth) . '-01')->daysInMonth;
+        $month = $month ?: $this->salaryMonth;
+        $marks = $emp->isTeacher() && isset($teacherGrouped[$emp->id])
+            ? collect($teacherGrouped[$emp->id])->map(fn ($r) => (object) ['status' => $this->teacherMarkLabel($r->status)])
+            : collect($adminGrouped->get($emp->id, collect()));
 
-        if ($emp->isTeacher() && isset($teacherGrouped[$emp->id])) {
-            $records = $teacherGrouped[$emp->id];
-            $present = $records->where('status', 1)->count();
-            $absent  = $records->where('status', 0)->count();
-            // Only 2 is a half day. 3 is the Attendance module's Holiday: it used
-            // to be counted here too, and cost the teacher half a day's pay.
-            $halfDay = $records->where('status', 2)->count();
-            $leave   = 0;
-        } else {
-            $records = $adminGrouped->get($emp->id, collect());
-            $present = $records->where('status', 'present')->count();
-            $absent  = $records->where('status', 'absent')->count();
-            $halfDay = $records->where('status', 'half_day')->count();
-            $leave   = $records->where('status', 'leave')->count();
-        }
+        $sheet = $this->paySheet($month);
+        $f     = $sheet['slips']->get($emp->id)?->data['figures'] ?? SchoolPayroll::calculate(
+            $emp, $month, $marks, $sheet['extras']->get($emp->id, collect()),
+            SchoolPayroll::salaryIn($emp, $month, $sheet['changes']->get($emp->id, collect()))
+        );
 
-        $perDay    = $daysInMonth > 0 ? $base / $daysInMonth : 0;
-        $paidLeave = min($absent, self::PAID_LEAVES_A_MONTH);
-        $cutDays   = ($absent - $paidLeave) + 0.5 * $halfDay;
-        $deduction = $cutDays * $perDay;
-        $payable   = max(0, round($base - $deduction));
-
-        return compact('present', 'absent', 'halfDay', 'leave', 'payable', 'paidLeave', 'cutDays')
-            + ['base' => $base, 'perDay' => $perDay, 'deduction' => max(0, $base - $payable)];
+        return [
+            'present'   => (int) $f['present'],
+            'absent'    => (int) $f['absent'],
+            'halfDay'   => (int) $f['half'],
+            'leave'     => (int) $f['leave'],
+            'payable'   => (float) $f['net'],
+            'paidLeave' => (int) $f['paid_leave'],
+            'cutDays'   => (float) $f['cut_days'],
+            'base'      => (float) $f['base'],
+            'perDay'    => (float) $f['per_day'],
+            'deduction' => max(0, (float) $f['base'] - (float) $f['net']),
+        ];
     }
 
     /** Another type starts over on its people. */
@@ -1461,91 +1561,10 @@ class Payroll extends Component
             : null;
     }
 
-    /**
-     * One person's salary account: every month from 1 April of the running
-     * session (or the month they joined, when that is later) to this month —
-     * the attendance marked in it, the salary it works out to (the same sum as
-     * everywhere else: absent a day's cut, a half day half of one), and what
-     * was paid in it — with the totals. The running month is worked out on
-     * what is marked so far.
-     */
+    /** One person's salary account, month by month with what was paid (SchoolPayroll::account). */
     private function salaryAccount(AdminEmployee $emp): array
     {
-        $start = \App\Support\AcademicYear::start()->startOfMonth();
-        if ($emp->joining_date) {
-            $joined = Carbon::parse($emp->joining_date)->startOfMonth();
-            if ($joined->gt($start) && $joined->lte(now())) {
-                $start = $joined;
-            }
-        }
-        $now = now()->startOfMonth();
-
-        // The period's attendance, by month.
-        $staff = AdminAttendance::forOrganization($this->orgId())
-            ->where('admin_employee_id', $emp->id)
-            ->where('date', '>=', $start->toDateString())
-            ->get()->groupBy(fn ($r) => Carbon::parse($r->date)->format('Y-m'));
-        $teacher = $this->marksAsTeacher($emp)
-            ? TeacherAttendance::where('teacher_detail_id', $emp->teacher_detail_id)
-                ->where('attendance_date', '>=', $start->toDateString())
-                ->get()->groupBy(fn ($r) => Carbon::parse($r->attendance_date)->format('Y-m'))
-            : collect();
-
-        // What was paid, by the month it is recorded against.
-        $payments = AdminSalaryPayment::forOrganization($this->orgId())
-            ->where('admin_employee_id', $emp->id)
-            ->where('status', 'paid')
-            ->orderBy('payment_date')->orderBy('id')
-            ->get()->groupBy('month');
-
-        $months = [];
-        $totalPayable = $totalPaid = 0.0;
-        for ($m = $start->copy(); $m->lte($now); $m->addMonthNoOverflow()) {
-            $ym = $m->format('Y-m');
-
-            $b = $this->salaryBreakdown(
-                $emp,
-                collect([$emp->id => $staff->get($ym, collect())]),
-                $teacher->has($ym) ? [$emp->id => $teacher->get($ym)] : [],
-                $ym
-            );
-            $paid = $payments->get($ym, collect());
-
-            $months[] = [
-                'ym'       => $ym,
-                'label'    => $m->format('F Y'),
-                'running'  => $m->equalTo($now),
-                'base'     => $b['base'],
-                'present'  => $b['present'],
-                'absent'   => $b['absent'],
-                'half'     => $b['halfDay'],
-                'leave'    => $b['leave'],
-                'payable'  => (float) $b['payable'],
-                'paid_leave' => $b['paidLeave'],
-                'cut_days'   => $b['cutDays'],
-                'per_day'    => (float) $b['perDay'],
-                'deduction'  => (float) $b['deduction'],
-                'paid'     => (float) $paid->sum('amount'),
-                'payments' => $paid->map(fn ($p) => [
-                    'id'     => $p->id,
-                    'amount' => (float) $p->amount,
-                    'date'   => $p->payment_date?->format('d M Y') ?? '—',
-                    'from'   => $p->paid_by,
-                    'remark' => $p->remark,
-                    'mode'   => $p->payment_mode,
-                ])->values()->all(),
-            ];
-
-            $totalPayable += (float) $b['payable'];
-            $totalPaid    += (float) $paid->sum('amount');
-        }
-
-        return [
-            'months'  => array_reverse($months),   // this month on top
-            'payable' => $totalPayable,
-            'paid'    => $totalPaid,
-            'balance' => $totalPayable - $totalPaid,
-        ];
+        return SchoolPayroll::account($emp);
     }
 
     /**
@@ -1620,6 +1639,8 @@ class Payroll extends Component
             'remark'            => $this->spRemark !== '' ? $this->spRemark : null,
         ]);
 
+        // A finished month keeps the figures it was paid on.
+        SchoolPayroll::fix($emp, $this->spMonth !== '' ? $this->spMonth : Carbon::parse($this->spDate)->format('Y-m'));
         $this->closeSalaryPayment();
         $this->notification()->success('Payment added', '₹' . number_format((float) $this->spAmount, 0) . ' to ' . $emp->name . '.');
     }
@@ -1694,6 +1715,12 @@ class Payroll extends Component
             'payRemark'        => 'nullable|string|max:500',
         ], [], ['payPaidBy' => 'paid by', 'payTransactionId' => 'transaction id']);
 
+        $emp = AdminEmployee::forOrganization($this->orgId())->find($this->payEmployeeId);
+        if (!$emp) {
+            $this->closePayModal();
+            return;
+        }
+
         // For online / bank transfer the money moves to the employee's account and
         // the payment is credited immediately; other modes are recorded as paid too.
         AdminSalaryPayment::updateOrCreate(
@@ -1713,13 +1740,52 @@ class Payroll extends Component
             ]
         );
 
+        SchoolPayroll::fix($emp, $this->salaryMonth);
+        $credited = in_array($this->payMode, ['online', 'bank_transfer'], true);   // closing the form resets it
         $this->closePayModal();
 
-        if (in_array($this->payMode, ['online', 'bank_transfer'])) {
+        if ($credited) {
             $this->notification()->success('Salary credited to employee account!');
         } else {
             $this->notification()->success('Salary payment recorded!');
         }
+    }
+
+    // ─── Settings ─────────────────────────────────────────────────────────────
+
+    public function openPaySettings(): void
+    {
+        $this->closePayoutPanels();
+        $s = SchoolPayroll::settings();
+        $this->setOffs   = array_map('strval', $s['weekly_offs']);
+        $this->setLeaves = $s['paid_leaves'];
+        $this->setPayDay = $s['pay_day'];
+        $this->showPaySettings = true;
+    }
+
+    public function savePaySettings(): void
+    {
+        $this->validate([
+            'setOffs'   => 'array|max:7',
+            'setOffs.*' => 'in:0,1,2,3,4,5,6',
+            'setLeaves' => 'required|integer|min:0|max:31',
+            'setPayDay' => 'required|integer|min:1|max:28',
+        ], [], ['setOffs' => 'weekly off', 'setLeaves' => 'paid leaves', 'setPayDay' => 'pay day']);
+        if (!SchoolPayroll::ready()) {
+            return;
+        }
+
+        if ((int) $this->setLeaves !== SchoolPayroll::paidLeaves()) {
+            // Months already paid keep the figures they were paid on.
+            foreach (SchoolPayroll::rows('payments')->with('employee')->where('status', 'paid')->where('month', '<', now()->format('Y-m'))->get()->unique(fn ($p) => $p->admin_employee_id . '|' . $p->month) as $p) {
+                if ($p->employee && SchoolPayroll::isMonth($p->month)) {
+                    SchoolPayroll::fix($p->employee, $p->month);
+                }
+            }
+        }
+        SchoolPayroll::saveSettings((int) $this->setLeaves, (int) $this->setPayDay, $this->setOffs);
+        $this->closePayoutPanels();
+        $this->notification()->success('Settings saved');
     }
 
     // ─── Render ───────────────────────────────────────────────────────────────
@@ -1741,7 +1807,7 @@ class Payroll extends Component
         }
 
         // ── Employees — single query, reuse everywhere ─────────────────────────
-        $allEmployees = AdminEmployee::forOrganization($orgId)->orderBy('name')->get();
+        $allEmployees = SchoolPayroll::staff()->orderBy('name')->get();
 
         // Employees tab: search + type + sort
         $employeesList = $allEmployees
@@ -1799,9 +1865,9 @@ class Payroll extends Component
         $allEmployeesForFilter = $allEmployees;
 
         // Mark Salary tab: the people of the type picked, and the one picked's account.
-        $salaryPeople  = $this->salaryType !== ''
-            ? $allEmployees->filter(fn ($e) => $e->hasType($this->salaryType))->sortBy(fn ($e) => mb_strtolower((string) $e->name))->values()
-            : collect();
+        // (A type is optional: without one, everyone.)
+        $byName        = fn ($c) => $c->sortBy(fn ($e) => mb_strtolower((string) $e->name))->values();
+        $salaryPeople  = $byName($this->salaryType !== '' ? SchoolPayroll::ofType($allEmployees, $this->salaryType) : $allEmployees);
         $salaryPerson  = $this->activeTab === 'salary' && $this->salaryEmpId !== ''
             ? $allEmployees->firstWhere('id', (int) $this->salaryEmpId)
             : null;
@@ -1851,8 +1917,8 @@ class Payroll extends Component
             }
         }
 
-        // The date view lists everyone that day, whatever type was last picked.
-        $dayEmployees = $attView === 'date' ? $this->sortByType($allEmployees) : collect();
+        // The date view: everyone that day, or the type picked beside it.
+        $dayEmployees = $attView === 'date' ? $attEmployees : collect();
         $dayMarks     = $attView === 'date' ? $this->dayMarks($this->attendanceDate, $allEmployees) : [];
 
         // ── Salary month attendance → breakdowns ───────────────────────────────
@@ -1869,7 +1935,7 @@ class Payroll extends Component
         }
 
         $salaryBreakdowns = [];
-        foreach ($salaryEmployees as $emp) {
+        foreach ($this->activeTab === 'salary' ? $salaryEmployees : [] as $emp) {
             $salaryBreakdowns[$emp->id] = $this->salaryBreakdown($emp, $salaryAdminGrouped, $salaryTeacherGrouped);
         }
 
@@ -1883,11 +1949,10 @@ class Payroll extends Component
         // ── Payments History ──────────────────────────────────────────────────
         // The people of the type picked on the Payments tab: the person dropdown's
         // options, and — until one of them is picked — whose payments are listed.
-        $paymentPeople = $this->filterPaymentType !== ''
-            ? $allEmployees->filter(fn ($e) => $e->hasType($this->filterPaymentType))->sortBy(fn ($e) => mb_strtolower((string) $e->name))->values()
-            : collect();
+        $paymentPeople = $byName($this->filterPaymentType !== '' ? SchoolPayroll::ofType($allEmployees, $this->filterPaymentType) : $allEmployees);
 
-        $payments = AdminSalaryPayment::forOrganization($orgId)
+        // Only its own tab lists them: every other tab opens without reading them all.
+        $payments = $this->activeTab !== 'payments' ? collect() : AdminSalaryPayment::forOrganization($orgId)
             ->with('employee')
             ->when($this->filterPaymentType !== '' && !$this->filterPaymentEmpId, fn ($q) => $q->whereIn('admin_employee_id', $paymentPeople->pluck('id')))
             ->when($this->filterPaymentEmpId, fn($q) => $q->where('admin_employee_id', $this->filterPaymentEmpId))
@@ -1925,6 +1990,7 @@ class Payroll extends Component
             'totalPaidAmount',
             'payments',
             'allEmployeesForFilter',
-        ));
+        ) + ['rzpOn' => false, 'rzpTest' => false, 'monthPayouts' => collect()]
+            + $this->payoutView($allEmployees) + $this->recordsView($allEmployees, $salaryPerson));
     }
 }

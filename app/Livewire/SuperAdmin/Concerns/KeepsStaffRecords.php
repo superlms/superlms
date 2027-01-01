@@ -2,11 +2,8 @@
 
 namespace App\Livewire\SuperAdmin\Concerns;
 
-use App\Models\SuperAdmin\SuperAdminAttendance;
-use App\Models\SuperAdmin\SuperAdminEmployee;
-use App\Models\SuperAdmin\SuperAdminEmployeeDocument;
-use App\Support\StaffPayroll;
 use App\Support\StaffPayrollAnalytics;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +12,8 @@ use Illuminate\Support\Str;
 /**
  * Super Admin → Payroll, 2026-12-26 (second ask): the salary's split made on
  * the employee's View, the Documents tab, and what the Analytics tab, the
- * cards and a month's own screen need.
+ * cards and a month's own screen need. Shared with the school's Payroll: whose
+ * records they are is pay()'s (StaffPayroll, or SchoolPayroll).
  */
 trait KeepsStaffRecords
 {
@@ -48,7 +46,7 @@ trait KeepsStaffRecords
 
     // ─── The salary's split ───────────────────────────────────────────────────
 
-    private function fillSplit(SuperAdminEmployee $emp): void
+    private function fillSplit(Model $emp): void
     {
         $this->split = [];
         foreach (array_keys(self::SPLIT) as $col) {
@@ -56,7 +54,7 @@ trait KeepsStaffRecords
         }
         $this->splitMore = array_map(
             fn ($x) => ['kind' => $x['kind'], 'label' => $x['label'], 'amount' => (string) (float) $x['amount']],
-            StaffPayroll::ownHeads($emp)
+            $this->pay()::ownHeads($emp)
         );
         $this->resetValidation();
     }
@@ -77,8 +75,8 @@ trait KeepsStaffRecords
 
     public function saveSplit(): void
     {
-        $emp = $this->selectedEmployee ? SuperAdminEmployee::find($this->selectedEmployee->id) : null;
-        if (!$emp || !StaffPayroll::splitReady()) {
+        $emp = $this->selectedEmployee ? $this->pay()::staff()->find($this->selectedEmployee->id) : null;
+        if (!$emp || !$this->pay()::splitReady()) {
             return;
         }
 
@@ -112,7 +110,7 @@ trait KeepsStaffRecords
         }
 
         $emp->update($cols + ['salary_split' => $own ?: null]);
-        StaffPayroll::resplit($emp);
+        $this->pay()::resplit($emp);
         $this->selectedEmployee = $emp->fresh();
         $this->fillSplit($this->selectedEmployee);
         $this->notification()->success('Salary split saved', 'The salary slip prints it from now on.');
@@ -135,7 +133,7 @@ trait KeepsStaffRecords
     /** The View slide-in of one employee's documents, or Add's with one empty row. */
     public function openDocPanel(int $empId, string $panel = 'view'): void
     {
-        if (!StaffPayroll::docsReady() || !SuperAdminEmployee::whereKey($empId)->exists()) {
+        if (!$this->pay()::docsReady() || !$this->pay()::staff()->whereKey($empId)->exists()) {
             return;
         }
         $this->closeDocPanel();
@@ -195,8 +193,8 @@ trait KeepsStaffRecords
     /** Each row becomes a document of its own; a row left wholly empty is skipped. */
     public function saveStaffDocs(): void
     {
-        $emp = SuperAdminEmployee::find($this->docPanelEmp);
-        if (!$emp || $this->docPanel !== 'add' || !StaffPayroll::docsReady()) {
+        $emp = $this->pay()::staff()->find($this->docPanelEmp);
+        if (!$emp || $this->docPanel !== 'add' || !$this->pay()::docsReady()) {
             $this->closeDocPanel();
             return;
         }
@@ -220,7 +218,7 @@ trait KeepsStaffRecords
         foreach ($full as $r) {
             $file = $this->docRowFiles[$r['id']];
             try {
-                SuperAdminEmployeeDocument::create(['super_admin_employee_id' => $emp->id, 'title' => trim($r['title']), 'uploaded_by' => Auth::id() ?: null]
+                $this->pay()::rows('documents')->create($this->pay()::own() + [$this->pay()::KEY => $emp->id, 'title' => trim($r['title']), 'uploaded_by' => Auth::id() ?: null]
                     + $this->keepStaffFile($file, $emp->id));
                 unset($this->docRowFiles[$r['id']]);
                 $this->docRows = array_values(array_filter($this->docRows, fn ($x) => $x['id'] !== $r['id']));
@@ -242,7 +240,7 @@ trait KeepsStaffRecords
     /** Store a file privately (these are a person's own papers). @return array the document's file columns */
     private function keepStaffFile($file, int $empId): array
     {
-        $key = $file->store('superadmin/payroll/documents/' . $empId, 's3');
+        $key = $file->store($this->pay()::DOCS . $empId, 's3');
         if (!$key || !Storage::disk('s3')->exists($key)) {
             throw new \RuntimeException('the file could not be stored');
         }
@@ -257,7 +255,7 @@ trait KeepsStaffRecords
 
     public function downloadStaffDoc(int $id)
     {
-        $doc = SuperAdminEmployeeDocument::find($id);
+        $doc = $this->pay()::rows('documents')->find($id);
         try {
             if ($doc) {
                 return Storage::disk('s3')->download($doc->file_path, $doc->downloadName());
@@ -272,11 +270,11 @@ trait KeepsStaffRecords
 
     public function editStaffDoc(int $id): void
     {
-        $doc = SuperAdminEmployeeDocument::find($id);
+        $doc = $this->pay()::rows('documents')->find($id);
         if ($doc) {
             $this->closeDocPanel();
             $this->docPanel     = 'edit';
-            $this->docPanelEmp  = (int) $doc->super_admin_employee_id;
+            $this->docPanelEmp  = (int) $doc->{$this->pay()::KEY};
             $this->editDocId    = $doc->id;
             $this->editDocTitle = (string) $doc->title;
         }
@@ -284,7 +282,7 @@ trait KeepsStaffRecords
 
     public function saveStaffDoc(): void
     {
-        $doc = SuperAdminEmployeeDocument::find($this->editDocId);
+        $doc = $this->pay()::rows('documents')->find($this->editDocId);
         if (!$doc) {
             $this->closeDocPanel();
             return;
@@ -296,7 +294,7 @@ trait KeepsStaffRecords
         $new = ['title' => trim($this->editDocTitle)];
         if ($this->editDocFile) {
             try {
-                $new += $this->keepStaffFile($this->editDocFile, (int) $doc->super_admin_employee_id);
+                $new += $this->keepStaffFile($this->editDocFile, (int) $doc->{$this->pay()::KEY});
                 $old  = $doc->file_path;
             } catch (\Throwable $e) {
                 report($e);
@@ -306,13 +304,13 @@ trait KeepsStaffRecords
         }
         $doc->update($new);
         $this->dropStaffFiles([$old]);
-        $this->openDocPanel((int) $doc->super_admin_employee_id);
+        $this->openDocPanel((int) $doc->{$this->pay()::KEY});
         $this->notification()->success('Document updated', $doc->title);
     }
 
     public function deleteStaffDoc(int $id): void
     {
-        $doc = SuperAdminEmployeeDocument::find($id);
+        $doc = $this->pay()::rows('documents')->find($id);
         if ($doc) {
             $this->dropStaffFiles([$doc->file_path]);
             $doc->delete();
@@ -323,10 +321,10 @@ trait KeepsStaffRecords
     /** The files of someone being deleted (their rows go with them). */
     private function dropStaffDocsOf(int $empId): void
     {
-        if (StaffPayroll::docsReady()) {
-            $docs = SuperAdminEmployeeDocument::where('super_admin_employee_id', $empId)->get();
+        if ($this->pay()::docsReady()) {
+            $docs = $this->pay()::rows('documents')->where($this->pay()::KEY, $empId)->get();
             $this->dropStaffFiles($docs->pluck('file_path')->all());
-            SuperAdminEmployeeDocument::whereKey($docs->modelKeys())->delete();
+            $this->pay()::rows('documents')->whereKey($docs->modelKeys())->delete();
         }
     }
 
@@ -349,13 +347,13 @@ trait KeepsStaffRecords
         $now = now()->format('Y-m');
 
         if ($this->activeTab === 'analytics') {
-            $out['stats'] = StaffPayrollAnalytics::build($all);
+            $out['stats'] = StaffPayrollAnalytics::build($all, $this->pay());
         }
 
         // Everyone's running month: on the cards, and in Salary Account before anyone is picked.
         if ($this->activeTab === 'employees' || ($this->activeTab === 'salary' && !$salaryPerson)) {
-            foreach (StaffPayroll::figures($all, $now, $now) as $id => $months) {
-                $out['nowPay'][$id] = StaffPayroll::soFar($months[$now]);
+            foreach ($this->pay()::figures($all, $now, $now) as $id => $months) {
+                $out['nowPay'][$id] = $this->pay()::soFar($months[$now]);
             }
         }
 
@@ -364,18 +362,18 @@ trait KeepsStaffRecords
             $out['attNow'] = $this->dayMarks(now()->toDateString(), $all);
         }
 
-        if ($salaryPerson && StaffPayroll::isMonth($this->salaryMonthView)) {
-            $out['monthDays'] = $this->monthDays($salaryPerson->id, $this->salaryMonthView);
+        if ($salaryPerson && $this->pay()::isMonth($this->salaryMonthView)) {
+            $out['monthDays'] = $this->monthDays($salaryPerson, $this->salaryMonthView);
         }
 
-        if ($this->activeTab === 'documents' && StaffPayroll::docsReady()) {
-            $out['docPeople'] = $all->when($this->docType !== '', fn ($c) => $c->where('type', $this->docType))->values();
-            $out['docCounts'] = SuperAdminEmployeeDocument::selectRaw('super_admin_employee_id, COUNT(*) as n, MAX(created_at) as last')
-                ->groupBy('super_admin_employee_id')->get()->keyBy('super_admin_employee_id');
+        if ($this->activeTab === 'documents' && $this->pay()::docsReady()) {
+            $out['docPeople'] = ($this->docType !== '' ? $this->pay()::ofType($all, $this->docType) : $all)->values();
+            $out['docCounts'] = $this->pay()::rows('documents')->selectRaw($this->pay()::KEY . ', COUNT(*) as n, MAX(created_at) as last')
+                ->groupBy($this->pay()::KEY)->get()->keyBy($this->pay()::KEY);
             $out['docList'] = $this->docEmpId !== '' ? $out['docPeople']->where('id', (int) $this->docEmpId)->values() : $out['docPeople'];
             $out['docEmp'] = $this->docPanel !== '' ? $all->firstWhere('id', (int) $this->docPanelEmp) : null;
             if ($out['docEmp']) {
-                $out['docs'] = SuperAdminEmployeeDocument::where('super_admin_employee_id', $out['docEmp']->id)->latest('id')->get();
+                $out['docs'] = $this->pay()::rows('documents')->where($this->pay()::KEY, $out['docEmp']->id)->latest('id')->get();
             }
         }
 
@@ -383,13 +381,11 @@ trait KeepsStaffRecords
     }
 
     /** A month's calendar for its own screen: the blank days before the 1st, then every day's mark. */
-    private function monthDays(int $empId, string $ym): array
+    private function monthDays(Model $emp, string $ym): array
     {
         $first = Carbon::parse($ym . '-01');
-        $marks = SuperAdminAttendance::where('super_admin_employee_id', $empId)
-            ->whereDate('date', '>=', $first->toDateString())
-            ->whereDate('date', '<=', $first->copy()->endOfMonth()->toDateString())
-            ->get()->keyBy(fn ($r) => (int) Carbon::parse($r->date)->format('j'));
+        $marks = $this->pay()::marks(collect([$emp]), $first->toDateString(), $first->copy()->endOfMonth()->toDateString())
+            ->keyBy(fn ($r) => (int) Carbon::parse($r->date)->format('j'));
 
         $days = [];
         for ($n = 1; $n <= $first->daysInMonth; $n++) {

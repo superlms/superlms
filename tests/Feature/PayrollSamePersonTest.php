@@ -303,10 +303,11 @@ class PayrollSamePersonTest extends TestCase
         $this->teacher('Anita', '9555555555');
 
         Livewire::test(PayrollPage::class)
+            ->set('activeTab', 'employees')
             ->set('empTypeFilter', 'driver')
             ->assertViewHas('employeesList', fn ($list) => $list->pluck('name')->all() === ['Ramesh Kumar'])
             ->assertViewHas('empStats', fn ($s) => $s['total'] === 2 && $s['teacher'] === 2 && $s['driver'] === 1)
             // Both types under the name, on the one row.
-            ->assertSeeHtml('<p class="text-xs text-gray-400 truncate">Teacher, Driver</p>');
+            ->assertSee('Teacher, Driver');
     }
 }

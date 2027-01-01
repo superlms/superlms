@@ -2,21 +2,20 @@
 
 namespace App\Support;
 
-use App\Models\SuperAdmin\SuperAdminAttendance;
-use App\Models\SuperAdmin\SuperAdminSalaryPayment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * Super Admin → Payroll → Analytics (2026-12-26): the staff, what they cost,
  * what has to go out now, what went out and when. Salaries are StaffPayroll's
- * figures, so every total agrees with the Payout tab.
+ * figures, so every total agrees with the Payout tab. A school's Payroll is the
+ * same with SchoolPayroll in its place ($P).
  */
 class StaffPayrollAnalytics
 {
     public const MONTHS = 12;
 
-    public static function build(Collection $all): array
+    public static function build(Collection $all, string $P = StaffPayroll::class): array
     {
         $now    = now()->format('Y-m');
         $prev   = now()->subMonthNoOverflow()->format('Y-m');
@@ -30,7 +29,7 @@ class StaffPayrollAnalytics
         }
         $starts = fn ($e) => $begins[$e->id];
 
-        $payments = SuperAdminSalaryPayment::with('employee')->where('status', 'paid')
+        $payments = $P::rows('payments')->with('employee')->where('status', 'paid')
             ->orderByDesc('payment_date')->orderByDesc('id')->get();
         $byDate   = $payments->groupBy(fn ($p) => $p->payment_date?->format('Y-m') ?? '');
         $paidIn   = fn (string $ym) => $byDate->get($ym, collect())->values();
@@ -38,11 +37,10 @@ class StaffPayrollAnalytics
 
         // ── Month by month ──
         // Worked out once, for everyone: the payout and the older dues below read the same.
-        $figures = StaffPayroll::figures($all, min($from->format('Y-m'), AcademicYear::start()->format('Y-m')), $now);
+        $figures = $P::figures($all, min($from->format('Y-m'), AcademicYear::start()->format('Y-m')), $now);
         $months  = ['labels' => [], 'salary' => [], 'paid' => [], 'out' => [], 'count' => [], 'people' => [], 'present' => []];
         $byFor   = $payments->groupBy('month');
-        $marks   = SuperAdminAttendance::whereDate('date', '>=', $from->toDateString())
-            ->whereDate('date', '<=', now()->toDateString())->toBase()->get(['date', 'status']);
+        $marks   = $P::marks($all, $from->toDateString(), now()->toDateString());
         $marksBy = $marks->groupBy(fn ($r) => substr((string) $r->date, 0, 7));
         for ($m = $from->copy(); $m->format('Y-m') <= $now; $m->addMonthNoOverflow()) {
             $ym  = $m->format('Y-m');
@@ -61,8 +59,8 @@ class StaffPayrollAnalytics
         }
 
         // ── What is due now: the month over, and older ones still open ──
-        $rows  = StaffPayroll::payout($all, $prev, $figures);
-        $older = StaffPayroll::olderDues($all, $prev, $figures);
+        $rows  = $P::payout($all, $prev, $figures);
+        $older = $P::olderDues($all, $prev, $figures);
         $left  = (float) $rows->sum('left');
 
         // ── The month running ──
@@ -70,7 +68,7 @@ class StaffPayrollAnalytics
         $full  = 0.0;
         foreach ($active as $e) {
             if ($starts($e) <= $now) {
-                $soFar += StaffPayroll::soFar($figures[$e->id][$now]);
+                $soFar += $P::soFar($figures[$e->id][$now]);
                 $full  += $figures[$e->id][$now]['net'];
             }
         }
@@ -107,8 +105,8 @@ class StaffPayrollAnalytics
         return [
             'prev'      => $prev,
             'prevLabel' => Carbon::parse($prev . '-01')->format('F Y'),
-            'due'       => StaffPayroll::dueDate($prev),
-            'nextDue'   => StaffPayroll::dueDate($now),
+            'due'       => $P::dueDate($prev),
+            'nextDue'   => $P::dueDate($now),
             'people'    => ['all' => $all->count(), 'active' => $active->count(), 'left' => $all->count() - $active->count(),
                 'new' => $active->filter(fn ($e) => $starts($e) === $now)->count()],
             'bill'      => (float) $active->sum('salary'),
