@@ -175,12 +175,23 @@ class AdminBookController extends ApiController
         ];
     }
 
+    /** The app's form sends no title (older builds still do): the book goes by its subject's name. */
+    private function nameBook(Request $request, int $orgId, ?Book $book = null): void
+    {
+        if (!$request->filled('title')) {
+            $request->merge(['title' => Book::titleFor(
+                $orgId, $request->standard_id, $request->section_id, $request->subject_id, $book,
+            )]);
+        }
+    }
+
     /** POST /admin/books (multipart) */
     public function store(Request $request)
     {
         [$user, $err] = $this->guard();
         if ($err) return $err;
         $orgId = $user->organization_id;
+        $this->nameBook($request, $orgId);
 
         if ($err = $this->validateWith($request, $this->rules($orgId, $request, null), [
             'title.unique' => 'A book with this name already exists for this class and section.',
@@ -215,6 +226,8 @@ class AdminBookController extends ApiController
 
         $book = Book::where('organization_id', $orgId)->find($id);
         if (!$book) return $this->error('Book not found.', 404);
+
+        $this->nameBook($request, $orgId, $book);
 
         if ($err = $this->validateWith($request, $this->rules($orgId, $request, (int) $id), [
             'title.unique' => 'A book with this name already exists for this class and section.',

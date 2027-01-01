@@ -151,6 +151,66 @@ class BookSectionsTest extends TestCase
         $this->assertSame(0, BookRow::count());
     }
 
+    /** The forms have no title field: the subject's name, numbered where it is taken. */
+    public function test_a_book_without_a_title_goes_by_its_subject(): void
+    {
+        $add = function (int $subject, array $sections) {
+            $c = new Book();
+            $c->standard_id = 1;
+            $c->updatedStandardId(1);
+            $c->subject_id = $subject;
+            $c->sectionIds = $sections;
+            $c->pdf_file = UploadedFile::fake()->create('book.pdf', 50, 'application/pdf');
+            $c->onSave();
+        };
+        $add(6, ['1']);
+        $add(6, ['1', '2']);
+        $add(7, []);
+        $add(7, []);
+        $this->assertSame(
+            ['Mathematics', 'Mathematics 2', 'Mathematics', 'Hindi', 'Hindi 2'],
+            BookRow::orderBy('id')->pluck('title')->all(),
+        );
+
+        // Saved again as it is, a book keeps its title; a new subject renames it.
+        $second = BookRow::where('title', 'Hindi 2')->first();
+        $this->assertSame('Hindi 2', BookRow::titleFor(4, 1, 0, 7, $second));
+        $this->assertSame('Mathematics', BookRow::titleFor(4, 1, 0, 6, $second));
+    }
+
+    public function test_editing_keeps_a_title_the_school_had_typed(): void
+    {
+        $id = BookRow::create(['organization_id' => 4, 'standard_id' => 1, 'section_id' => 0, 'subject_id' => 7,
+            'title' => 'Vasant Bhag 1', 'pdf_file' => 'https://cdn.test/a.pdf', 'is_active' => true])->id;
+
+        $c = new Book();
+        $c->onEditBook($id);
+        $c->is_active = false;
+        $c->onSave();
+
+        $row = BookRow::find($id);
+        $this->assertSame('Vasant Bhag 1', $row->title);
+        $this->assertFalse((bool) $row->is_active);
+    }
+
+    public function test_the_app_s_form_saves_without_a_title_and_an_older_one_with_it(): void
+    {
+        $api = app(\App\Http\Controllers\v1\AdminBookController::class);
+        $name = new \ReflectionMethod($api, 'nameBook');
+        $request = new \Illuminate\Http\Request(['standard_id' => 1, 'subject_id' => 7]);
+        $name->invoke($api, $request, 4);
+        $this->assertSame('Hindi', $request->title);
+
+        $older = new \Illuminate\Http\Request(['standard_id' => 1, 'subject_id' => 7, 'title' => 'NCERT Hindi']);
+        $name->invoke($api, $older, 4);
+        $this->assertSame('NCERT Hindi', $older->title);
+    }
+
+    public function test_the_form_has_no_title_field(): void
+    {
+        $this->assertStringNotContainsString('wire:model.defer="title"', file_get_contents(resource_path('views/livewire/admin/book.blade.php')));
+    }
+
     public function test_clear_empties_the_filters(): void
     {
         $c = new Book();

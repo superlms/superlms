@@ -353,6 +353,12 @@ class Book extends Component
         // A PDF is required for every book: always on add, and on edit only if
         // the book somehow has none yet (the stored file counts otherwise).
         $existing = $this->editId ? ModalBook::find($this->editId) : null;
+
+        // The form has no title field: the book goes by its subject's name.
+        if ($this->editId || $this->title === '') {
+            $this->title = ModalBook::titleFor($orgId, $this->standard_id, $sectionKey, $this->subject_id, $existing);
+        }
+
         $pdfRule  = (!$this->editId || empty($existing?->pdf_file)) ? 'required' : 'nullable';
 
         $this->validate([
@@ -458,7 +464,7 @@ class Book extends Component
         $this->title = trim((string) $this->title);
 
         $this->validate([
-            'title'        => 'required|string|max:100',
+            'title'        => 'nullable|string|max:100',
             'standard_id'  => 'required|exists:standards,id',
             'subject_id'   => 'required|exists:subjects,id',
             'sectionIds'   => 'array|min:1',
@@ -481,7 +487,7 @@ class Book extends Component
             $this->addError('sectionIds', 'Please tick the sections of this class.');
             return;
         }
-        $taken = ModalBook::where('organization_id', $orgId)
+        $taken = $this->title === '' ? collect() : ModalBook::where('organization_id', $orgId)
             ->where('standard_id', $this->standard_id)
             ->whereIn('section_id', $sections->keys())
             ->where('title', $this->title)
@@ -499,7 +505,9 @@ class Book extends Component
 
             foreach ($sections->keys() as $sectionId) {
                 ModalBook::create([
-                    'title'           => $this->title,
+                    // The form has no title field: the subject's name, free in that section.
+                    'title'           => $this->title !== '' ? $this->title
+                        : ModalBook::titleFor($orgId, $this->standard_id, $sectionId, $this->subject_id),
                     'standard_id'     => $this->standard_id,
                     'section_id'      => (int) $sectionId,
                     'subject_id'      => $this->subject_id,
@@ -546,7 +554,8 @@ class Book extends Component
         $this->editId = $book->id;
         $this->title = $book->title;
         $this->standard_id = $book->standard_id;
-        $this->section_id = $book->section_id;
+        // The whole class is stored as 0, which is no section to validate.
+        $this->section_id = $book->section_id ?: '';
         $this->subject_id = $book->subject_id;
         $this->is_active = $book->is_active;
 
