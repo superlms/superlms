@@ -214,6 +214,7 @@ class AdminStudentController extends ApiController
             'aadhar_no'         => $d->aadhar_no,
             'appar_id'          => $d->appar_id,
             'registration_number' => $d->registration_number,
+            'pen_no'            => $d->pen_no,
             'standard_id'       => $d->standard_id,
             'class'             => $d->standard->name ?? null,
             'section_id'        => $d->section_id,
@@ -260,6 +261,7 @@ class AdminStudentController extends ApiController
             'city'            => 'nullable|string|max:100',
             'appar_id'        => 'nullable|string',
             'registration_number' => 'nullable|string',
+            'pen_no'          => 'nullable|string|max:30',
             'is_active'       => 'nullable|boolean',
             'transportation_required' => 'nullable|boolean',
             'route_id'        => $transportRequired ? 'required|integer|exists:transportations,id' : 'nullable',
@@ -501,7 +503,9 @@ class AdminStudentController extends ApiController
         ] + ($request->has('address')
             ? StudentDetail::addressColumns($request->address)
             // An app from before the addresses were merged sends the two.
-            : ['local_address' => $request->local_address, 'permanent_address' => $request->permanent_address]);
+            : ['local_address' => $request->local_address, 'permanent_address' => $request->permanent_address])
+          // Only from an app that asks for it: an older one leaves the PEN saved on the panel.
+          + ($request->has('pen_no') ? ['pen_no' => trim((string) $request->pen_no) ?: null] : []);
     }
 
     private function syncTransport(StudentDetail $detail, Request $request, int $orgId): void

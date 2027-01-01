@@ -46,6 +46,17 @@ class StudentOneAddressTest extends TestCase
         $this->assertSame(['local_address' => 'A', 'permanent_address' => 'B'], $this->columns(['local_address' => 'A', 'permanent_address' => 'B']));
     }
 
+    public function test_the_pen_number_is_saved_only_when_the_app_sends_it(): void
+    {
+        $method = new \ReflectionMethod(AdminStudentController::class, 'detailData');
+        $data = fn (array $sent) => $method->invoke(app(AdminStudentController::class), new Request($sent), 1, 1, null, null, null);
+
+        $this->assertSame('20123456789', $data(['pen_no' => ' 20123456789 '])['pen_no']);
+        $this->assertNull($data(['pen_no' => null])['pen_no']);
+        // An app from before it was asked: what the panel saved is left alone.
+        $this->assertArrayNotHasKey('pen_no', $data(['name' => 'Kavya']));
+    }
+
     public function test_a_file_s_permanent_address_is_read_when_it_has_no_other(): void
     {
         $this->assertSame(1, ImportFields::guess('students', ['Name', 'Permanent Address'])['local_address']);
